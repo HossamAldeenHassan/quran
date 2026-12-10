@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="google" content="notranslate">
+  <meta name="theme-color" content="#0b3d2e">
+  <meta name="description" content="نور الإسلام – تطبيق إسلامي متكامل يعمل دون إنترنت: القرآن الكريم، المصحف الشريف، التفسير الميسر، مواقيت الصلاة، الأذكار، والأحاديث النبوية الصحيحة.">
+  <title>نور الإسلام – Noor Al Islam</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="lib/adhan.umd.min.js" defer></script>
+  <script src="js/app.js" defer></script>
+  <script src="js/search.js" defer></script>
+  <script src="js/audio.js" defer></script>
+  <script src="js/quran.js" defer></script>
+  <script src="js/hadith.js" defer></script>
+  <script src="js/adhkar.js" defer></script>
+  <script src="js/prayer.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <button id="back-btn" class="icon-btn" type="button" aria-label="رجوع" onclick="NoorApp.back()">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+    </button>
+    <a class="brand" href="#home" aria-label="نور الإسلام - الرئيسية">
+      <svg class="brand-icon" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+        <path fill="currentColor" d="M18.5 5.2a10.8 10.8 0 1 0 0 21.6 8.6 8.6 0 1 1 0-21.6z"/>
+        <polygon fill="currentColor" points="23,11 24.1,13.5 26.8,13.5 24.6,15.1 25.4,17.7 23,16.1 20.6,17.7 21.4,15.1 19.2,13.5 21.9,13.5"/>
+      </svg>
+      <span>نور الإسلام <small>Noor Al Islam</small></span>
+    </a>
+    <button id="theme-btn" class="icon-btn" type="button" aria-label="تبديل المظهر (نهاري / ورقي / ليلي)" title="تبديل المظهر" onclick="NoorApp.toggleTheme()">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>
+    </button>
+  </header>
+
+  <main id="app" role="main" tabindex="-1"></main>
+
+  <div id="audio-bar" class="audio-bar hidden" role="region" aria-label="مشغل التلاوة الصوتية"></div>
+
+  <nav id="nav" aria-label="التنقل الرئيسي">
+    <button type="button" data-route="home" onclick="NoorApp.go('home')">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+      <span>الرئيسية</span>
+    </button>
+    <button type="button" data-route="mushaf" onclick="NoorApp.go('mushaf')">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 4h5v8l-2.5-1.5L6 12V4z"/></svg>
+      <span>المصحف</span>
+    </button>
+    <button type="button" data-route="prayer" onclick="NoorApp.go('prayer')">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 2c-1.5 2-3 3.3-3 5a3 3 0 0 0 6 0c0-1.7-1.5-3-3-5zm7 9.5V10h-2V8.5c0-1.9-1.7-3.4-5-5-3.3 1.6-5 3.1-5 5V10H5v1.5L3 13v9h7v-5a2 2 0 0 1 4 0v5h7v-9l-2-1.5z"/></svg>
+      <span>الصلاة</span>
+    </button>
+    <button type="button" data-route="adhkar" onclick="NoorApp.go('adhkar')">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5v3m0 14v3M4.93 4.93l2.12 2.12m9.9 9.9l2.12 2.12M2 12h3m14 0h3M4.93 19.07l2.12-2.12m9.9-9.9l2.12-2.12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>الأذكار</span>
+    </button>
+    <button type="button" data-route="search" onclick="NoorApp.go('search')">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+      <span>بحث</span>
+    </button>
+  </nav>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="modal-root" class="modal-root hidden" role="dialog" aria-modal="true"></div>
+  <audio id="quran-audio" preload="none"></audio>
+</body>
+</html>
