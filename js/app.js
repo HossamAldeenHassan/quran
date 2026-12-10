@@ -321,99 +321,125 @@
       }
     } catch (e) {}
 
-    // 1. Featured Tasmie Card (Directly beneath Hero, above Continue Reading)
-    const tasmieCard =
-      '<div class="card tasmie-featured row">' +
-        '<div>' +
-          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-            '<b>' + icon('beads', 18) + ' التسميع الذكي من الحفظ</b>' +
-            '<span class="badge" style="font-size:0.75rem;padding:2px 8px">تجريبي</span>' +
-          '</div>' +
-          '<div class="mut" style="margin-top:4px">سمّع وأنت تقرأ، والتطبيق يتابع معك كلمة بكلمة</div>' +
-        '</div>' +
-        '<div class="actions-row" style="margin-top:0">' +
-          '<a class="btn btn-gold" href="./tarteel-test.html">' + icon('play', 16) + ' ابدأ التسميع</a>' +
-          '<a class="btn btn-outline" href="./tarteel-test.html?mode=finder">' + icon('search', 16) + ' البحث بالصوت</a>' +
-        '</div>' +
+    // 1. Compact Date Strip & Next Prayer Card
+    const hijriStr = formatDateSafe(now, 'islamic-umalqura');
+    const gregStr = formatDateSafe(now, 'gregory');
+    const dateStrip =
+      '<div class="hm-date-strip">' +
+        '<span>' + hijriStr + '</span>' +
+        '<span>' + gregStr + '</span>' +
       '</div>';
 
-    // 2. Continue Reading Card (Top reading priority right under Tasmie card)
+    const nextPrayerCard =
+      '<button class="hm-prayer" type="button" onclick="NoorApp.go(\'prayer\')">' +
+        '<div>' +
+          '<div class="hm-prayer-lbl">' + icon('clock', 14) + ' الصلاة القادمة</div>' +
+          '<div class="hm-prayer-main">' +
+            '<b id="home-np-name">' + (nextPrayer ? nextPrayer.name : 'مواقيت الصلاة') + '</b>' +
+            '<span id="home-np-time" class="hm-prayer-time">' + (nextPrayer ? N(nextPrayer.time) : '') + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<span id="home-np-cd" class="hm-prayer-pill">' + (nextPrayer ? 'باقي ' + N(nextPrayer.countdown) : 'عرض المواقيت') + '</span>' +
+      '</button>';
+
+    // 2. Compact Verse of the Day Card
+    const ayahCard =
+      '<div class="card hm-ayah-card">' +
+        '<div class="hm-kicker">آية اليوم</div>' +
+        '<div id="home-ayah" class="quran-text hm-ayah-text" translate="no">…</div>' +
+        '<small id="home-ayah-ref" class="mut"></small>' +
+      '</div>';
+
+    // 3. Compact Continue Reading Card
     const continueTarget = S.last ? String(S.last) : '1-1';
     const continueParts = continueTarget.split('-');
+    const estPct = Math.max(0, Math.min(100, Math.round(((Number(S.mp) || 1) / 604) * 100)));
     const continueSub = S.last
-      ? 'آخر موضع: سورة ' + N(continueParts[0]) + ' · الآية ' + N(continueParts[1] || 1)
-      : 'ابدأ القراءة من سورة الفاتحة';
+      ? 'سورة ' + N(continueParts[0]) + ' · الآية ' + N(continueParts[1] || 1) + ' · ' + N(estPct) + '٪ من المصحف'
+      : 'سُورَةُ ٱلْفَاتِحَةِ · الآية ١ · ٠٪ من المصحف';
     const continueCard =
-      '<div class="card row">' +
-        '<div>' +
-          '<b>' + icon('bookOpen', 18) + ' متابعة القراءة</b>' +
-          '<div class="mut" id="home-last-label">' + continueSub + '</div>' +
+      '<div class="card hm-continue">' +
+        '<div class="row" style="margin-bottom:8px">' +
+          '<b>' + icon('bookOpen', 17) + ' متابعة القراءة</b>' +
+          '<span class="mut" id="home-last-label" style="font-size:0.84rem">' + continueSub + '</span>' +
         '</div>' +
-        '<button class="btn" type="button" onclick="NoorApp.go(\'quran\',\'' + continueTarget + '\')">' + icon('play', 16) + ' اقرأ الآن</button>' +
+        '<button class="btn btn-gold hm-cta-full" type="button" onclick="NoorApp.go(\'quran\',\'' + continueTarget + '\')">' + icon('play', 16) + ' اقرأ الآن</button>' +
       '</div>';
 
-    // 2. Khatmah Progress Card
+    // 4. Compact Smart Memorization Card
+    const tasmieCard =
+      '<div class="card hm-tasmie">' +
+        '<div class="row" style="gap:8px">' +
+          '<div style="flex:1;min-width:170px">' +
+            '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+              '<b style="font-size:0.95rem">' + icon('beads', 17) + ' التسميع الذكي من الحفظ</b>' +
+              '<span class="hm-beta-pill">تجريبي</span>' +
+            '</div>' +
+            '<div class="mut" style="font-size:0.8rem;margin-top:2px">سمّع وأنت تقرأ، والتطبيق يتابع معك كلمة بكلمة</div>' +
+          '</div>' +
+          '<div class="actions-row" style="margin-top:0">' +
+            '<a class="btn btn-outline hm-sm-btn" href="./tarteel-test.html">ابدأ التسميع</a>' +
+            '<a class="btn btn-outline hm-sm-btn" href="./tarteel-test.html?mode=finder">' + icon('search', 14) + ' بالصوت</a>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    // 5. Compact Daily Wird Card
     let khatmahCard = '';
     try {
       if (window.NoorQuran && window.NoorQuran.getKhatmahSummary) {
         const ks = window.NoorQuran.getKhatmahSummary();
         if (ks.active) {
           khatmahCard =
-            '<div class="card">' +
-              '<div class="row">' +
-                '<b>' + icon('target', 18) + ' ورد الختمة اليوم (' + N(ks.pct) + '٪)</b>' +
-                '<span class="mut">' + N(ks.completedPages) + ' / ٦٠٤ صفحة</span>' +
+            '<div class="card hm-wird">' +
+              '<div class="row" style="margin-bottom:6px">' +
+                '<b style="font-size:0.94rem">' + icon('target', 17) + ' ورد اليوم (' + N(ks.pct) + '٪)</b>' +
+                '<span class="mut" style="font-size:0.8rem">' + N(ks.completedPages) + ' / ٦٠٤ صفحة</span>' +
               '</div>' +
-              '<div class="progress-bar"><div class="progress-fill" style="width:' + ks.pct + '%"></div></div>' +
+              '<div class="progress-bar" style="height:8px;margin:4px 0 8px"><div class="progress-fill" style="width:' + ks.pct + '%"></div></div>' +
               '<div class="row">' +
-                '<span class="mut">' + (ks.isDone ? 'مبارك إتمام الختمة!' : 'اليوم: صفحة ' + N(ks.fromPage) + ' – ' + N(ks.toPage)) + '</span>' +
+                '<span class="mut" style="font-size:0.8rem">' + (ks.isDone ? 'مبارك إتمام الختمة!' : 'اليوم: صـ ' + N(ks.fromPage) + ' – ' + N(ks.toPage)) + '</span>' +
                 '<div class="actions-row" style="margin-top:0">' +
-                  (ks.isDone ? '' : '<button class="btn" type="button" onclick="NoorApp.go(\'mushaf\',\'' + ks.fromPage + '\')">اقرأ الورد</button>') +
-                  '<button class="btn btn-outline" type="button" onclick="NoorApp.go(\'khatmah\')">التفاصيل</button>' +
+                  (ks.isDone ? '' : '<button class="btn hm-sm-btn" type="button" onclick="NoorApp.go(\'mushaf\',\'' + ks.fromPage + '\')">اقرأ الورد</button>') +
+                  '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'khatmah\')">التفاصيل</button>' +
                 '</div>' +
               '</div>' +
             '</div>';
         } else {
           khatmahCard =
-            '<div class="card row">' +
-              '<div><b>' + icon('target', 18) + ' ختمة القرآن الكريم</b><div class="mut">ابدأ خطة ورد يومي وتابع تقدمك دون إنترنت</div></div>' +
-              '<button class="btn btn-outline" type="button" onclick="NoorApp.go(\'khatmah\')">ابدأ ختمة</button>' +
+            '<div class="card hm-wird row">' +
+              '<div><b style="font-size:0.94rem">' + icon('target', 17) + ' ورد اليوم والختمة</b><div class="mut" style="font-size:0.8rem">ابدأ خطة ورد يومي وتابع تقدمك دون إنترنت</div></div>' +
+              '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'khatmah\')">ابدأ ختمة</button>' +
             '</div>';
         }
       }
     } catch (e) {}
 
     app.innerHTML =
-      '<div class="card hero">' +
-        '<div class="mut">' + formatDateSafe(now, 'islamic-umalqura') + '<br>' + formatDateSafe(now, 'gregory') + '</div>' +
-        '<button id="home-next-prayer" class="pill-next" type="button" onclick="NoorApp.go(\'prayer\')">' +
-          icon('clock', 18) + ' ' +
-          (nextPrayer ? 'الصلاة القادمة: ' + nextPrayer.name + ' (' + N(nextPrayer.time) + ') · بعد ' + N(nextPrayer.countdown) : 'مواقيت الصلاة') +
-        '</button>' +
-        '<div id="home-ayah" class="quran-text" translate="no" style="margin-top:12px;color:#ffffff">…</div>' +
-        '<small id="home-ayah-ref" class="accent-text"></small>' +
-      '</div>' +
-      tasmieCard +
+      dateStrip +
+      nextPrayerCard +
+      ayahCard +
       continueCard +
+      tasmieCard +
       khatmahCard +
-      '<div class="grid">' +
+      '<div class="hm-grid">' +
         TILES.map(function (t) {
           return (
-            '<button class="tile" type="button" onclick="NoorApp.go(\'' + t[0] + '\')">' +
-              '<span class="tile-icon-wrap">' + icon(t[1], 22) + '</span>' +
+            '<button class="hm-tile" type="button" onclick="NoorApp.go(\'' + t[0] + '\')">' +
+              '<span class="hm-tile-ic">' + icon(t[1], 19) + '</span>' +
               '<span>' + t[2] + '</span>' +
             '</button>'
           );
         }).join('') +
       '</div>' +
-      '<div class="card">' +
-        '<b>' + icon('scroll', 18) + ' حديث اليوم (صحيح)</b>' +
-        '<div id="home-hadith" style="margin-top:6px;line-height:1.9">…</div>' +
+      '<div class="card hm-daily">' +
+        '<b style="font-size:0.92rem">' + icon('scroll', 16) + ' حديث اليوم (صحيح)</b>' +
+        '<div id="home-hadith" style="margin-top:4px;font-size:0.9rem;line-height:1.8">…</div>' +
         '<small id="home-hadith-ref" class="mut"></small>' +
       '</div>' +
-      '<div class="card">' +
-        '<b>' + icon('sparkles', 18) + ' ذكر اليوم</b>' +
-        '<div id="home-dhikr" style="margin-top:6px;line-height:1.9">…</div>' +
+      '<div class="card hm-daily">' +
+        '<b style="font-size:0.92rem">' + icon('sparkles', 16) + ' ذكر اليوم</b>' +
+        '<div id="home-dhikr" style="margin-top:4px;font-size:0.9rem;line-height:1.8">…</div>' +
         '<small id="home-dhikr-ref" class="mut"></small>' +
       '</div>';
 
@@ -433,9 +459,14 @@
           }
           if (S.last) {
             const parts = String(S.last).split('-');
-            const sObj = qData.surahs[Number(parts[0]) - 1];
+            const sn = Number(parts[0]) || 1;
+            const an = Number(parts[1]) || 1;
+            const sObj = qData.surahs[sn - 1];
+            const aObj = sObj && sObj.ayahs[an - 1];
+            const pg = aObj ? aObj.page : (Number(S.mp) || 1);
+            const pct = Math.max(0, Math.min(100, Math.round((pg / 604) * 100)));
             const lbl = document.getElementById('home-last-label');
-            if (sObj && lbl) lbl.textContent = sObj.name + ' · الآية ' + N(parts[1] || 1);
+            if (sObj && lbl) lbl.textContent = sObj.name + ' · الآية ' + N(an) + ' · ' + N(pct) + '٪ من المصحف';
           }
         }).catch(function () {});
       }
@@ -482,8 +513,8 @@
     app.innerHTML =
       '<h2>' + icon('settings', 22) + ' الإعدادات</h2>' +
       '<div class="card" style="border-color:var(--gold)">' +
-        '<b>' + icon('beads', 18) + ' مختبر التلاوة التجريبي (التسميع الصوتي)</b>' +
-        '<p class="mut">تجربة تتبع التلاوة بالذكاء الاصطناعي محليًا دون إنترنت عبر نموذج Tilawa Lite (~٢٥ ميجا عند الطلب، يتتبع دقة الكلمات ولا يقيّم أحكام التجويد).</p>' +
+        '<b>' + icon('beads', 18) + ' التسميع الذكي والبحث بالصوت</b>' +
+        '<p class="mut">تتبع التلاوة بالذكاء الاصطناعي محليًا دون إنترنت عبر Tilawa Lite (يتتبع دقة الكلمات ولا يقيّم أحكام التجويد).</p>' +
         '<a class="btn" href="./tarteel-test.html">' + icon('play', 18) + ' فتح مختبر التلاوة التجريبي</a>' +
       '</div>' +
       '<div class="card">' +

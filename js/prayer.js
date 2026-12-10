@@ -440,7 +440,6 @@
       const prayers = [];
       for (let i = 0; i < times.length; i++) {
         const p = times[i];
-        if (p.name === 'الشروق') continue;
         prayers.push({
           name: p.name,
           time12: N(p.time),
@@ -538,7 +537,10 @@
       const loc = getCoords();
       const items = [];
       let nextId = 100;
-      const nowMs = Date.now();
+      const qDeg = (typeof window.adhan !== 'undefined')
+      ? Math.round(window.adhan.Qibla(new window.adhan.Coordinates(loc.lat, loc.lng)))
+      : null;
+    const nowMs = Date.now();
 
       for (let dayOff = 0; dayOff <= 1; dayOff++) {
         const dayTimes = calculateForOffset(dayOff);
@@ -668,10 +670,18 @@
     const cdEl = document.getElementById('prayer-countdown');
     const nmEl = document.getElementById('prayer-next-name');
     const homeEl = document.getElementById('home-next-prayer');
+    const homeNpName = document.getElementById('home-np-name');
+    const homeNpTime = document.getElementById('home-np-time');
+    const homeNpCd = document.getElementById('home-np-cd');
     const N = window.NoorApp.N;
+    const tmEl = document.getElementById('prayer-next-time');
     if (cdEl) cdEl.textContent = N(info.countdown);
-    if (nmEl) nmEl.textContent = info.name + ' (' + N(info.time) + ')';
+    if (nmEl) nmEl.textContent = info.name;
+    if (tmEl) tmEl.textContent = N(info.time);
     if (homeEl) homeEl.textContent = 'الصلاة القادمة: ' + info.name + ' (' + N(info.time) + ') · بعد ' + N(info.countdown);
+    if (homeNpName) homeNpName.textContent = info.name;
+    if (homeNpTime) homeNpTime.textContent = N(info.time);
+    if (homeNpCd) homeNpCd.textContent = 'باقي ' + N(info.countdown);
     checkNotifications(info.nowParts);
   }
 
@@ -912,6 +922,45 @@
     }
   }
 
+
+  const PRAYER_ICON_PATHS = {
+    'الفجر': 'M13.2,3.4 a8.2,8.2 0 1,0 6.6,13.1 a6.6,6.6 0 1,1 -6.6,-13.1 z M17.6,3.2 l0.9,2.1 2.1,0.9 -2.1,0.9 -0.9,2.1 -0.9,-2.1 -2.1,-0.9 2.1,-0.9 z',
+    'الشروق': 'M12,9 a3.6,3.6 0 1,0 0,7.2 a3.6,3.6 0 1,0 0,-7.2 z M11.3,3.6 h1.4 v2.4 h-1.4 z M3.4,10.6 l1,-1 1.7,1.7 -1,1 z M18.9,10.6 l1,1 -1.7,1.7 -1,-1 z M2.4,17.6 h19.2 v1.4 h-19.2 z',
+    'الظهر': 'M12,8 a4,4 0 1,0 0,8 a4,4 0 1,0 0,-8 z M11.3,1.2 h1.4 v2.6 h-1.4 z M11.3,20.2 h1.4 v2.6 h-1.4 z M1.2,11.3 h2.6 v1.4 h-2.6 z M20.2,11.3 h2.6 v1.4 h-2.6 z',
+    'العصر': 'M12,8 a4,4 0 1,0 0,8 a4,4 0 1,0 0,-8 z M11.3,1.2 h1.4 v2.6 h-1.4 z M11.3,20.2 h1.4 v2.6 h-1.4 z M1.2,11.3 h2.6 v1.4 h-2.6 z M20.2,11.3 h2.6 v1.4 h-2.6 z',
+    'المغرب': 'M12,7.4 a3.6,3.6 0 1,0 0,7.2 a3.6,3.6 0 1,0 0,-7.2 z M11.3,2.4 h1.4 v2.4 h-1.4 z M3.4,8.6 l1,-1 1.7,1.7 -1,1 z M18.9,8.6 l1,1 -1.7,1.7 -1,-1 z M2.4,16.2 h19.2 v1.4 h-19.2 z M12,20.8 l2.6,-3 h-5.2 z',
+    'العشاء': 'M12,3.2 a8.8,8.8 0 1,0 0,17.6 a8.8,8.8 0 1,0 0,-17.6 z'
+  };
+
+  function prayerIcon(name) {
+    const d = PRAYER_ICON_PATHS[name];
+    if (!d) return '';
+    return '<svg class="ic" viewBox="0 0 24 24" fill="#46695A"><path d="' + d + '"/></svg>';
+  }
+
+  function nightBounds() {
+    const t = calculateForOffset(0), tm = calculateForOffset(1);
+    if (!t.length || !tm.length) return null;
+    let m = null, f = null;
+    for (let i = 0; i < t.length; i++) if (t[i].name === 'المغرب') m = t[i];
+    for (let i = 0; i < tm.length; i++) if (tm[i].name === 'الفجر') f = tm[i];
+    if (!m || !f) return null;
+    const a = m.date.getTime(), b = f.date.getTime();
+    return { mid: new Date(a + (b - a) / 2), third: new Date(a + (b - a) * 2 / 3) };
+  }
+
+  function hijriFull(d) {
+    try {
+      return new Intl.DateTimeFormat('ar-EG-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+    } catch (e) { return ''; }
+  }
+
+  function gregFull(d) {
+    try {
+      return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+    } catch (e) { return ''; }
+  }
+
   function renderPrayer() {
     const app = document.getElementById('app');
     const S = window.NoorApp.S;
@@ -920,15 +969,43 @@
     const info = getNextPrayerInfo();
     const loc = getCoords();
     const methodLabel = getMethodLabel(S.m || 5);
+    const qDeg = (typeof window.adhan !== 'undefined')
+      ? Math.round(window.adhan.Qibla(new window.adhan.Coordinates(loc.lat, loc.lng)))
+      : null;
+    const nowMs = Date.now();
+    let actName = '';
+    for (let i = 0; i < times.length; i++) {
+      if (times[i].name !== 'الشروق' && times[i].date.getTime() > nowMs) { actName = times[i].name; break; }
+    }
+    const tableHtml = '<div class="ph-table">' +
+      times.map(function (p) {
+        return '<div class="ph-row' + (p.name === actName ? ' act' : '') + '">' + prayerIcon(p.name) +
+          '<b>' + p.name + '</b><span class="tm">' + N(p.time) + '</span></div>';
+      }).join('') + '</div>';
+    const nb = nightBounds();
+    const nightHtml = nb
+      ? '<div class="ph-night"><div><span>منتصف الليل</span><b>' + N(getParts(nb.mid, getTz()).time12) + '</b></div>' +
+        '<div><span>الثلث الأخير</span><b>' + N(getParts(nb.third, getTz()).time12) + '</b></div></div>'
+      : '';
 
     app.innerHTML =
       '<h2>مواقيت الصلاة العالمية (دون إنترنت)</h2>' +
-      '<div class="card hero">' +
-        '<div style="font-weight:700;color:#f4d97a">' + loc.name + ' • ' + methodLabel + '</div>' +
-        '<div class="mut" style="font-size:0.84rem;margin-top:2px">' + getTz() + '</div>' +
-        '<div style="margin-top:6px">الصلاة القادمة: <b id="prayer-next-name" class="accent-text">' + (info ? info.name + ' (' + N(info.time) + ')' : '—') + '</b></div>' +
-        '<div id="prayer-countdown" style="font-size:2.1rem;font-weight:700;color:#f4d97a;margin-top:4px">' + N(info ? info.countdown : '00:00:00') + '</div>' +
+      '<div class="ph">' +
+        '<div class="ph-top">' +
+          '<div><div class="ph-city">' + loc.name + '</div>' +
+            '<div class="ph-hij">' + hijriFull(new Date()) + '<br>' + gregFull(new Date()) + '</div></div>' +
+          '<div class="ph-qib"><div class="ph-compass"><div class="ph-needle" style="transform:rotate(' + (qDeg === null ? 0 : qDeg) + 'deg)"></div></div>' +
+            '<div class="ph-deg">القبلة ' + (qDeg === null ? '—' : N(String(qDeg)) + '°') + '</div></div>' +
+        '</div>' +
+        '<div class="ph-mid">' +
+          '<div><div class="ph-lbl" id="prayer-next-name">' + (info ? info.name : '—') + '</div>' +
+            '<div class="ph-time" id="prayer-next-time">' + (info ? N(info.time) : '—') + '</div></div>' +
+          '<div class="ph-pill">باقي <span id="prayer-countdown">' + N(info ? info.countdown : '00:00:00') + '</span></div>' +
+        '</div>' +
+        '<div class="ph-hij" style="margin-top:10px;color:#8FB3A2;font-size:0.72rem">' + methodLabel + ' · ' + getTz() + '</div>' +
       '</div>' +
+      tableHtml +
+      (nightHtml) +
       '<div class="card">' +
         '<div class="row" style="margin-bottom:8px">' +
           '<input id="prayer-city-q" type="search" value="' + (window.NoorSearch ? window.NoorSearch.escapeHtml(cityFilterQuery) : cityFilterQuery) + '" placeholder="ابحث عن مدينة أو دولة (عربي / English)…" aria-label="البحث عن مدينة" style="flex:1;min-width:190px" oninput="NoorPrayer.filterCityList(this.value)">' +
@@ -951,9 +1028,7 @@
           '</select>' +
         '</div>' +
       '</div>' +
-      times.map(function (p) {
-        return '<div class="card row prayer-row ' + (info && info.name === p.name ? 'next-up' : '') + '"><b>' + p.name + '</b><span>' + N(p.time) + '</span></div>';
-      }).join('') +
+
       '<div class="mut">الحساب الحالي: ' + methodLabel + ' · حساب فلكي محلي ١٠٠٪ عبر مكتبة Adhan.js لأي نقطة على وجه الأرض.</div>' +
       '<div class="card">' +
         '<b>' + window.NoorApp.icon('bell', 18) + ' التنبيهات والأذان</b>' +

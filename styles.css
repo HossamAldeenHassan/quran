@@ -1107,3 +1107,195 @@ body.sepia .mushaf-page {
     animation: none !important;
   }
 }
+
+/* ===== Prayer page v2 (hero + table) ===== */
+.ph{position:relative;border-radius:22px;overflow:hidden;background:linear-gradient(150deg,#0C3E2B,#072A1D 60%,#04180F);border:1px solid rgba(212,175,55,.45);padding:16px 16px 14px;color:#fff;margin-bottom:14px}
+.ph::after{content:"";position:absolute;inset:0;background-image:radial-gradient(circle at 12% 18%,rgba(212,175,55,.16),transparent 42%),radial-gradient(circle at 88% 82%,rgba(212,175,55,.10),transparent 46%);pointer-events:none}
+.ph-top{display:flex;align-items:center;justify-content:space-between;gap:10px;position:relative;z-index:1}
+.ph-city{font-weight:700;font-size:.95rem;color:#EAF4EE}
+.ph-hij{font-size:.72rem;color:#9FBFAF;text-align:left;line-height:1.5}
+.ph-mid{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:14px;position:relative;z-index:1}
+.ph-lbl{font-size:.78rem;color:#D4AF37;font-weight:700;letter-spacing:.4px}
+.ph-time{font-size:2.9rem;font-weight:700;line-height:1;letter-spacing:-1px;margin-top:2px}
+.ph-time small{font-size:1rem;font-weight:400;opacity:.8;margin-inline-start:4px}
+.ph-pill{display:inline-block;margin-top:10px;background:rgba(212,175,55,.16);border:1px solid rgba(212,175,55,.5);color:#E8C86A;border-radius:999px;padding:5px 12px;font-size:.8rem;font-weight:700}
+.ph-qib{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:78px}
+.ph-compass{width:62px;height:62px;border-radius:50%;border:1px solid rgba(212,175,55,.55);position:relative;background:radial-gradient(circle,rgba(255,255,255,.06),transparent 70%)}
+.ph-needle{position:absolute;left:50%;top:50%;width:0;height:0;transform-origin:50% 50%;transition:transform .25s ease}
+.ph-needle::before{content:"";position:absolute;left:-1px;top:-26px;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:26px solid #D4AF37}
+.ph-needle::after{content:"";position:absolute;left:-1px;top:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:26px solid rgba(255,255,255,.25)}
+.ph-deg{font-size:.72rem;color:#9FBFAF}
+.ph-table{background:#FBF9F4;border:1px solid #E8DECD;border-radius:18px;overflow:hidden;margin-bottom:14px}
+.ph-row{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid #EFE7D8}
+.ph-row:last-child{border-bottom:0}
+.ph-row b{font-size:.92rem;color:#22392F;font-weight:700}
+.ph-row .ic{width:20px;height:20px;flex:0 0 20px;opacity:.75}
+.ph-row .tm{margin-inline-start:auto;font-size:.95rem;font-weight:700;color:#3D5B4C;font-variant-numeric:tabular-nums}
+.ph-row.act{background:#F3EAD3}
+.ph-row.act b,.ph-row.act .tm{color:#96702A}
+.ph-row.act .ic{opacity:1}
+.ph-night{display:flex;background:#0A3A28;color:#CFE2D5;border-radius:14px;overflow:hidden;margin-bottom:14px}
+.ph-night div{flex:1;padding:10px 12px;font-size:.78rem;display:flex;justify-content:space-between;gap:6px}
+.ph-night div+div{border-inline-start:1px solid rgba(255,255,255,.12)}
+.ph-night b{color:#E8C86A}
+
+/* ===== Compact Home v2 ===== */
+.hm-date-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  padding: 2px 4px 8px;
+}
+
+.hm-prayer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: right;
+  font-family: inherit;
+  background: linear-gradient(135deg, #0b3d2e, #145b46);
+  color: #ffffff;
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  border-radius: 16px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+}
+
+.hm-prayer-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  color: #d7ebe2;
+}
+
+.hm-prayer-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: 1.05rem;
+}
+
+.hm-prayer-time {
+  font-size: 1.18rem;
+  font-weight: 700;
+  color: #f4d97a;
+}
+
+.hm-prayer-pill {
+  background: #d4af37;
+  color: #141d19;
+  font-weight: 700;
+  font-size: 0.8rem;
+  padding: 6px 11px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.hm-ayah-card {
+  text-align: center;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.hm-kicker {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+.hm-ayah-text {
+  font-size: 1.3rem;
+  line-height: 2;
+  margin: 2px 0 4px;
+}
+
+.hm-continue, .hm-tasmie, .hm-wird, .hm-daily {
+  padding: 11px 14px;
+  margin-bottom: 10px;
+}
+
+.hm-cta-full {
+  width: 100%;
+  min-height: 44px;
+  font-size: 0.94rem;
+}
+
+.hm-beta-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.hm-sm-btn {
+  min-height: 40px;
+  padding: 5px 11px;
+  font-size: 0.84rem;
+  border-radius: 10px;
+}
+
+.hm-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+
+@media (min-width: 640px) {
+  .hm-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.hm-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 76px;
+  margin: 0;
+  padding: 9px 6px;
+  text-align: center;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.8rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.hm-tile:hover {
+  transform: translateY(-1px);
+  border-color: var(--gold);
+}
+
+.hm-tile-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}

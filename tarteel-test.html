@@ -58,7 +58,7 @@
     </div>
 
     <div class="card" style="border-right:4px solid var(--gold)">
-      <b>ملاحظة مهمّة:</b> يتتبّع المحرك دقة الكلمات وتحديد الآية فقط، <b>ولا يقيّم أحكام التجويد أو التشكيل</b>. يعمل النموذج محليًا على جهازك (يُحمَّل ~٢٥ ميجا مرة واحدة ويُحفظ للعمل دون إنترنت).
+      <b>ملاحظة مهمّة:</b> يتتبّع المحرك دقة الكلمات وتحديد الآية فقط، <b>ولا يقيّم أحكام التجويد أو التشكيل</b>. تعمل المعالجة الصوتية محليًا على جهازك دون إرسال صوتك لأي خادم.
     </div>
 
     <div class="card">
@@ -69,11 +69,12 @@
     </div>
 
     <div class="card">
-      <h3 style="margin-top:0">تجهيز نموذج التعرف الصوتي (~٢٥ ميجا لمرة واحدة)</h3>
+      <h3 style="margin-top:0;font-size:1rem">نموذج التعرف الصوتي (Tilawa Lite)</h3>
       <div class="actions-row" style="margin-top:0">
-        <button id="btn-load-model" class="btn" type="button">تحميل وتجهيز نموذج Tilawa Lite</button>
-        <span id="model-status" class="badge">غير محمّل</span>
+        <button id="btn-load-model" class="btn" type="button">تجهيز النموذج</button>
+        <span id="model-status" class="badge">في انتظار التجهيز</span>
       </div>
+      <div id="model-offline-hint" class="mut" style="font-size:0.84rem;margin-top:8px"></div>
       <div class="progress-bar" style="margin-top:10px">
         <div id="model-progress" class="progress-fill" style="width:0%"></div>
       </div>
@@ -169,6 +170,7 @@
     const reviewListEl = document.getElementById('review-list');
     const btnClearReview = document.getElementById('btn-clear-review');
     const statusEl = document.getElementById('model-status');
+    const hintEl = document.getElementById('model-offline-hint');
     const progEl = document.getElementById('model-progress');
     const statLoad = document.getElementById('stat-load');
     const statBackend = document.getElementById('stat-backend');
@@ -298,6 +300,7 @@
           const mod = await import('@tilawa/core/web');
           const instance = await mod.createTilawa({
             tier: 'lite',
+            assetBase: new URL('./', location.href).href,
             wasmPaths: new URL('./lib/tilawa/ort/', location.href).href,
             providers: ['wasm'],
             telemetry: false,
@@ -892,7 +895,32 @@
     btnFinderStart.addEventListener('click', startFinder);
     btnFinderStop.addEventListener('click', () => stopFinder(true));
 
+    async function updateOfflineModelHint() {
+      if (!hintEl) return;
+      const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+      if (isNative) {
+        hintEl.textContent = 'جاهز للعمل دون إنترنت (الموديل مدمج داخل التطبيق)';
+        if (statusEl && !tilawa) statusEl.textContent = 'مدمج أوفلاين ✓';
+        return;
+      }
+      let isCached = false;
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          for (const k of keys) {
+            const c = await caches.open(k);
+            const hit = await c.match('https://tilawa.dev/v3/models/tilawa-v3-lite-c16-l256-int8/1/model.onnx');
+            if (hit) { isCached = true; break; }
+          }
+        }
+      } catch (e) {}
+      hintEl.textContent = isCached
+        ? 'جاهز للعمل دون إنترنت (محفوظ محليًا في المتصفح).'
+        : 'يُحفظ النموذج تلقائيًا في المتصفح عند التشغيل الأول للعمل لاحقًا دون إنترنت.';
+    }
+
     renderReviewList();
+    updateOfflineModelHint();
     if (new URLSearchParams(location.search).get('mode') === 'finder') {
       switchMode('finder');
     }
