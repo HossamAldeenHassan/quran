@@ -1,17 +1,21 @@
-// يجهّز مجلد www للتطبيق مع الحفاظ على www/models (موديل التسميع الصوتي)
+// يجهّز مجلد www للتطبيق مع الحفاظ على الملفات الثقيلة (موديل التسميع + المرجع)
 import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = process.cwd();
 const WWW = path.join(ROOT, 'www');
-const KEEP = path.join(WWW, 'models');
-const TMP = path.join(ROOT, '.models-keep');
+const KEEP = ['models', 'reference'];
+const TMP = path.join(ROOT, '.heavy-keep');
 
-// ١) نحفظ الموديل لو موجود
-if (fs.existsSync(KEEP)) {
-  fs.rmSync(TMP, { recursive: true, force: true });
-  fs.cpSync(KEEP, TMP, { recursive: true });
-  console.log('حفظنا www/models');
+// ١) نحفظ الملفات الثقيلة لو موجودة
+fs.rmSync(TMP, { recursive: true, force: true });
+fs.mkdirSync(TMP, { recursive: true });
+for (const d of KEEP) {
+  const src = path.join(WWW, d);
+  if (fs.existsSync(src)) {
+    fs.cpSync(src, path.join(TMP, d), { recursive: true });
+    console.log('حفظنا www/' + d);
+  }
 }
 
 // ٢) نعيد بناء www
@@ -19,11 +23,15 @@ fs.rmSync(WWW, { recursive: true, force: true });
 fs.mkdirSync(path.join(WWW, 'data', 'align'), { recursive: true });
 
 for (const f of ['index.html', 'tarteel-test.html', 'hifz-test.html', 'styles.css', 'manifest.json', 'sw.js']) {
-  fs.copyFileSync(path.join(ROOT, f), path.join(WWW, f));
+  const src = path.join(ROOT, f);
+  if (fs.existsSync(src)) fs.copyFileSync(src, path.join(WWW, f));
 }
 
-for (const f of fs.readdirSync(path.join(ROOT, 'data'))) {
-  if (f.endsWith('.json')) fs.copyFileSync(path.join(ROOT, 'data', f), path.join(WWW, 'data', f));
+const dataDir = path.join(ROOT, 'data');
+if (fs.existsSync(dataDir)) {
+  for (const f of fs.readdirSync(dataDir)) {
+    if (f.endsWith('.json')) fs.copyFileSync(path.join(dataDir, f), path.join(WWW, 'data', f));
+  }
 }
 
 const align = path.join(ROOT, 'data', 'align', 'Alafasy_128kbps.json');
@@ -34,18 +42,26 @@ for (const d of ['js', 'fonts', 'lib', 'assets', 'audio']) {
   if (fs.existsSync(src)) fs.cpSync(src, path.join(WWW, d), { recursive: true });
 }
 
-// ٣) نرجّع الموديل
-if (fs.existsSync(TMP)) {
-  fs.cpSync(TMP, KEEP, { recursive: true });
-  fs.rmSync(TMP, { recursive: true, force: true });
-  console.log('رجّعنا www/models');
+// ٣) نرجّع الملفات الثقيلة
+for (const d of KEEP) {
+  const saved = path.join(TMP, d);
+  if (fs.existsSync(saved)) {
+    fs.cpSync(saved, path.join(WWW, d), { recursive: true });
+    console.log('رجّعنا www/' + d);
+  }
 }
+fs.rmSync(TMP, { recursive: true, force: true });
 
 const modelPath = path.join(WWW, 'models', 'tilawa-v3-lite-c16-l256-int8', '1', 'model.onnx');
+const refPath = path.join(WWW, 'reference', 'ref-v3.json');
 if (!fs.existsSync(modelPath)) {
   console.log('');
   console.log('تنبيه: مفيش موديل في www/models/tilawa-v3-lite-c16-l256-int8/1/model.onnx');
-  console.log('التسميع الصوتي مش هيشتغل من غير الملف ده.');
+  console.log('شغّل: npm run fetch:model');
+}
+if (!fs.existsSync(refPath)) {
+  console.log('');
+  console.log('تنبيه: مفيش مرجع في www/reference/ref-v3.json — شغّل: npm run fetch:model');
 }
 
 console.log('Prepared www directory');

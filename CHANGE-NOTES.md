@@ -10,12 +10,16 @@
 - الملفات الجديدة بتتولد من scripts/setup-android-widget.js:
   widget_sky_*.xml، widget_sil_*.xml، widget_pill_*.xml (١٨ ملف).
 
-## ٢. تصليح الصوت (الموديل)
-- سبب الرسالة «تعذّر تجهيز النموذج»: `npm run prepare:www` القديم كان بيعمل `rm -rf www`
-  فيمسح `www/models` (موديل التسميع).
-- اتعمل `scripts/prepare-www.mjs` بينسخ بدل ما يمسح، وبيسيب `www/models` زي ما هو.
-- الـ Service Worker بقى بيمسح كواش `noor-*` بس، وبيعامل `/models/` كملفات ثقيلة (مش بيتحذف).
-- لازم تتأكد إن مجلد `www/models/tilawa-v3-lite-c16-l256-int8/1/` موجود عندك بعد أي build.
+## ٢. تصليح الصوت (الموديل) — السبب الحقيقي
+- التطبيق بيطلب `models/tilawa-v3-lite-c16-l256-int8/1/model.onnx` من جوه الـ APK،
+  والملف ده مش موجود في المشروع أصلاً، عشان كده 404.
+- الحل: الملفات بقت بتتحط جوه `www`:
+  - `www/models/tilawa-v3-lite-c16-l256-int8/1/model.onnx` (٢٤ ميجا)
+  - `www/models/tilawa-v3-lite-c16-l256-int8/1/manifest.json`
+  - `www/reference/ref-v3.json` (٨ ميجا) — ده المرجع اللي المحرك بيقرأ منه.
+- `scripts/prepare-www.mjs` بقى بيحفظ `www/models` و`www/reference` قبل أي rebuild ويرجّعهم.
+- زودت `npm run fetch:model` — بينزّل التلاتة من tilawa.dev ويتحقق من sha256 (لو مش موجودين).
+- الملفات الكبيرة دي مش بتتحفظ في git، بتتحط في المشروع مرة واحدة.
 
 ## ٣. آية اليوم في الرئيسية
 - الكارت كان ناقص من HTML الرئيسية، اتضاف تحت الهيرو.
@@ -33,4 +37,5 @@
 3. `npm run prepare:www`
 4. `npx cap sync android`
 5. `npm run android:widget` (يولّد ملفات الودجت الجديدة)
-6. Build من Android Studio.
+6. `npm run fetch:model` لو الموديل مش موجود (أو فك `noor-model-v3.zip` في جذر المشروع)
+7. Build من Android Studio.

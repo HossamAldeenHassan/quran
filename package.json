@@ -6,7 +6,8 @@
   "scripts": {
     "prepare:www": "node scripts/prepare-www.mjs",
     "cap:sync": "npm run prepare:www && npx cap sync android",
-    "android:widget": "node scripts/setup-android-widget.js android"
+    "android:widget": "node scripts/setup-android-widget.js android",
+    "fetch:model": "node scripts/fetch-model.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^6.1.2",
