@@ -109,7 +109,7 @@ const ic_w_moon = `<?xml version="1.0" encoding="utf-8"?>
 // 2. Widget strings
 const widgetStringsXml = `<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_prayer_label">نور الإسلام – مواقيت الصلاة</string>
+    <string name="widget_prayer_label">نور الإسلام – المواقيت</string>
     <string name="widget_prayer_description">عرض مواقيت الصلاة الخمس والعدّ التنازلي للصلاة القادمة دون إنترنت</string>
     <string name="widget_prayer_label_tall">نور الإسلام – المواقيت (كبير)</string>
     <string name="widget_prayer_description_tall">مواقيت الصلاة الخمس كاملة مع العدّ التنازلي في ودجت أكبر</string>
@@ -577,7 +577,7 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
     <ImageView
         android:id="@+id/widget_sil"
         android:layout_width="match_parent"
-        android:layout_height="46dp"
+        android:layout_height="44dp"
         android:layout_gravity="bottom"
         android:contentDescription=""
         android:importantForAccessibility="no"
@@ -587,42 +587,42 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="horizontal"
-        android:paddingLeft="12dp"
-        android:paddingTop="8dp"
-        android:paddingRight="12dp"
-        android:paddingBottom="30dp">
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingLeft="16dp"
+        android:paddingTop="10dp"
+        android:paddingRight="16dp"
+        android:paddingBottom="34dp">
+
+        <TextView
+            android:id="@+id/widget_cd_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="باقي على الفجر"
+            android:textColor="#b9c2e8"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/widget_countdown"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:text="--:--"
+            android:textColor="#eef3ff"
+            android:textSize="30sp"
+            android:textStyle="bold" />
 
         <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="start|center_vertical"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/widget_cd_label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="باقي على الفجر"
-                android:textColor="#b9c2e8"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/widget_countdown"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:includeFontPadding="false"
-                android:text="--:--"
-                android:textColor="#eef3ff"
-                android:textSize="30sp"
-                android:textStyle="bold" />
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/widget_city"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="القاهرة"
@@ -634,6 +634,7 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:id="@+id/widget_date"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text=""
@@ -645,119 +646,10 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:id="@+id/widget_pill"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
+            android:layout_marginTop="7dp"
             android:background="@drawable/widget_pill_fajr"
             android:gravity="center"
-            android:orientation="vertical"
-            android:paddingLeft="12dp"
-            android:paddingTop="8dp"
-            android:paddingRight="12dp"
-            android:paddingBottom="8dp">
-
-            <TextView
-                android:id="@+id/widget_next_name"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="الفجر"
-                android:textColor="#E8C86A"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/widget_next_time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:includeFontPadding="false"
-                android:text="--:--"
-                android:textColor="#FFFFFF"
-                android:textSize="17sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <View
-            android:id="@+id/widget_content"
-            android:layout_width="1dp"
-            android:layout_height="1dp" />
-    </LinearLayout>
-</FrameLayout>
-`;
-
-
-const widgetStripLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/widget_sky_fajr"
-    android:layoutDirection="rtl">
-
-    <ImageView
-        android:id="@+id/widget_sil"
-        android:layout_width="match_parent"
-        android:layout_height="22dp"
-        android:layout_gravity="bottom"
-        android:contentDescription=""
-        android:importantForAccessibility="no"
-        android:scaleType="fitXY"
-        android:src="@drawable/widget_sil_fajr" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="horizontal"
-        android:paddingLeft="12dp"
-        android:paddingTop="8dp"
-        android:paddingRight="12dp"
-        android:paddingBottom="10dp">
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="start|center_vertical"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/widget_cd_label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="باقي على الفجر"
-                android:textColor="#b9c2e8"
-                android:textSize="10sp" />
-
-            <TextView
-                android:id="@+id/widget_countdown"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:includeFontPadding="false"
-                android:text="--:--"
-                android:textColor="#eef3ff"
-                android:textSize="22sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/widget_city"
-                android:layout_width="wrap_content"
-                android:layout_height="0dp"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/widget_date"
-                android:layout_width="wrap_content"
-                android:layout_height="0dp"
-                android:visibility="gone" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/widget_pill"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:background="@drawable/widget_pill_fajr"
-            android:gravity="center"
-            android:orientation="vertical"
+            android:orientation="horizontal"
             android:paddingLeft="11dp"
             android:paddingTop="5dp"
             android:paddingRight="11dp"
@@ -777,11 +669,137 @@ const widgetStripLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:id="@+id/widget_next_time"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
                 android:includeFontPadding="false"
                 android:text="--:--"
                 android:textColor="#FFFFFF"
-                android:textSize="15sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>
+`;
+
+
+const widgetStripLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_sky_fajr"
+    android:layoutDirection="rtl">
+
+    <ImageView
+        android:id="@+id/widget_sil"
+        android:layout_width="match_parent"
+        android:layout_height="20dp"
+        android:layout_gravity="bottom"
+        android:contentDescription=""
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_sil_fajr" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="12dp"
+        android:paddingTop="6dp"
+        android:paddingRight="12dp"
+        android:paddingBottom="8dp">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_cd_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:text="باقي على الفجر"
+                android:textColor="#b9c2e8"
+                android:textSize="9sp" />
+
+            <TextView
+                android:id="@+id/widget_countdown"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="--:--"
+                android:textColor="#eef3ff"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/widget_pill_fajr"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingLeft="9dp"
+            android:paddingTop="3dp"
+            android:paddingRight="9dp"
+            android:paddingBottom="3dp">
+
+            <TextView
+                android:id="@+id/widget_next_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:text="الفجر"
+                android:textColor="#E8C86A"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_next_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="--:--"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:gravity="end|center_vertical"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_city"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="القاهرة"
+                android:textColor="#eef3ff"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_date"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text=""
+                android:textColor="#b9c2e8"
+                android:textSize="8sp" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>
@@ -1013,26 +1031,85 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
         return idx;
     }
 
-    private static void applySky(RemoteViews views, boolean full, int si) {
+    private static final java.util.HashMap<Integer, java.util.HashSet<Integer>> ID_CACHE =
+            new java.util.HashMap<Integer, java.util.HashSet<Integer>>();
+
+    private static java.util.HashSet<Integer> idsOf(Context context, int layoutId) {
+        java.util.HashSet<Integer> cached = ID_CACHE.get(layoutId);
+        if (cached != null) return cached;
+        java.util.HashSet<Integer> ids = new java.util.HashSet<Integer>();
+        try {
+            View root = android.view.LayoutInflater.from(context).inflate(layoutId, null);
+            collectIds(root, ids);
+        } catch (Throwable ignored) {}
+        ID_CACHE.put(layoutId, ids);
+        return ids;
+    }
+
+    private static void collectIds(View v, java.util.HashSet<Integer> out) {
+        if (v == null) return;
+        int id = v.getId();
+        if (id != View.NO_ID) out.add(id);
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) collectIds(g.getChildAt(i), out);
+        }
+    }
+
+    /** كل إجراء على RemoteViews بيتنفّذ وقت الـ bind — لو العنصر مش موجود في الليوت الحالي
+     *  كان بيوقف باقي التحديث كله (ودجت يظهر ناقص أو "Couldn't add widget"). الحرس ده بيمنع ده. */
+    private static boolean has(Context context, int layoutId, int viewId) {
+        return idsOf(context, layoutId).contains(Integer.valueOf(viewId));
+    }
+
+    private static void setText(Context c, RemoteViews v, int layoutId, int id, CharSequence s) {
+        if (has(c, layoutId, id)) v.setTextViewText(id, s);
+    }
+
+    private static void setColor(Context c, RemoteViews v, int layoutId, int id, int color) {
+        if (has(c, layoutId, id)) v.setTextColor(id, color);
+    }
+
+    private static void setBg(Context c, RemoteViews v, int layoutId, int id, int res) {
+        if (has(c, layoutId, id)) v.setInt(id, "setBackgroundResource", res);
+    }
+
+    private static void setImg(Context c, RemoteViews v, int layoutId, int id, int res) {
+        if (has(c, layoutId, id)) v.setImageViewResource(id, res);
+    }
+
+    private static void setVis(Context c, RemoteViews v, int layoutId, int id, int vis) {
+        if (has(c, layoutId, id)) v.setViewVisibility(id, vis);
+    }
+
+    private static void applySky(Context context, RemoteViews views, int layoutId, boolean full, int si) {
         if (si < 0 || si > 5) si = 5;
         if (full) {
-            views.setInt(R.id.widget_hero, "setBackgroundResource", SKY_BG[si]);
+            setBg(context, views, layoutId, R.id.widget_hero, SKY_BG[si]);
         } else {
-            views.setInt(R.id.widget_root, "setBackgroundResource", SKY_BG[si]);
+            setBg(context, views, layoutId, R.id.widget_root, SKY_BG[si]);
         }
-        views.setImageViewResource(R.id.widget_sil, SKY_SIL[si]);
-        views.setInt(R.id.widget_pill, "setBackgroundResource", SKY_PILL[si]);
-        views.setTextColor(R.id.widget_cd_label, Color.parseColor(SKY_SSUB[si]));
-        views.setTextColor(R.id.widget_countdown, Color.parseColor(SKY_STX[si]));
-        views.setTextColor(R.id.widget_city, Color.parseColor(SKY_STX[si]));
-        views.setTextColor(R.id.widget_date, Color.parseColor(SKY_SSUB[si]));
-        views.setTextColor(R.id.widget_next_name, Color.parseColor(SKY_NAME[si]));
-        views.setTextColor(R.id.widget_next_time, Color.parseColor(SKY_TIME[si]));
+        setImg(context, views, layoutId, R.id.widget_sil, SKY_SIL[si]);
+        setBg(context, views, layoutId, R.id.widget_pill, SKY_PILL[si]);
+        setColor(context, views, layoutId, R.id.widget_cd_label, Color.parseColor(SKY_SSUB[si]));
+        setColor(context, views, layoutId, R.id.widget_countdown, Color.parseColor(SKY_STX[si]));
+        setColor(context, views, layoutId, R.id.widget_city, Color.parseColor(SKY_STX[si]));
+        setColor(context, views, layoutId, R.id.widget_date, Color.parseColor(SKY_SSUB[si]));
+        setColor(context, views, layoutId, R.id.widget_next_name, Color.parseColor(SKY_NAME[si]));
+        setColor(context, views, layoutId, R.id.widget_next_time, Color.parseColor(SKY_TIME[si]));
+    }
+
+    /** الليوت الأساسي لكل provider — كل حجم ليه ليوته، مش بيتحدد من مقاس الخلية لوحده */
+    private static int baseForClass(Class<?> cls) {
+        if (cls == PrayerWidgetProviderTall.class) return R.layout.widget_prayer;
+        if (cls == PrayerWidgetProviderStrip.class) return R.layout.widget_prayer_strip;
+        if (cls == PrayerWidgetProviderSquare.class) return R.layout.widget_prayer_square;
+        return R.layout.widget_prayer_compact;
     }
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-        updateAll(context, appWidgetManager, appWidgetIds);
+        updateAll(context, appWidgetManager, appWidgetIds, baseForClass(getClass()));
     }
 
     @Override
@@ -1065,10 +1142,20 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
         if (context == null) return;
         AppWidgetManager mgr = AppWidgetManager.getInstance(context);
         if (mgr == null) return;
-        ComponentName cn = new ComponentName(context, PrayerWidgetProvider.class);
-        int[] ids = mgr.getAppWidgetIds(cn);
-        if (ids != null && ids.length > 0) {
-            updateAll(context, mgr, ids);
+        Class<?>[] all = {
+            PrayerWidgetProvider.class,
+            PrayerWidgetProviderTall.class,
+            PrayerWidgetProviderStrip.class,
+            PrayerWidgetProviderSquare.class
+        };
+        for (int c = 0; c < all.length; c++) {
+            try {
+                ComponentName cn = new ComponentName(context, all[c]);
+                int[] ids = mgr.getAppWidgetIds(cn);
+                if (ids != null && ids.length > 0) {
+                    updateAll(context, mgr, ids, baseForClass(all[c]));
+                }
+            } catch (Throwable ignored) {}
         }
     }
 
@@ -1143,30 +1230,40 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
         return toArabicDigits(hrs + ":" + (mins < 10 ? "0" + mins : String.valueOf(mins)));
     }
 
-    private static int pickLayout(Context context, int appWidgetId) {
+    private static int pickLayout(Context context, int appWidgetId, int base) {
         try {
             android.os.Bundle opts = AppWidgetManager.getInstance(context).getAppWidgetOptions(appWidgetId);
             int w = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) : 0;
             int h = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) : 0;
-            if (w > 0 && w < 200) {
-                return R.layout.widget_prayer_square;
+            boolean narrow = w > 0 && w < 200;
+            if (base == R.layout.widget_prayer) {
+                if (h > 0 && h < 190) return narrow ? R.layout.widget_prayer_square : R.layout.widget_prayer_compact;
+                return base;
             }
-            if (h > 0 && h < 90) {
-                return R.layout.widget_prayer_strip;
+            if (base == R.layout.widget_prayer_square) {
+                if (w >= 200 && h >= 90) return R.layout.widget_prayer_compact;
+                return base;
             }
-            if (h >= 190) {
-                return R.layout.widget_prayer;
+            if (base == R.layout.widget_prayer_strip) {
+                if (h >= 90) return narrow ? R.layout.widget_prayer_square : R.layout.widget_prayer_compact;
+                return base;
             }
-        } catch (Exception ignored) {}
-        return R.layout.widget_prayer_compact;
+            if (base == R.layout.widget_prayer_compact) {
+                if (narrow && h >= 90) return R.layout.widget_prayer_square;
+                if (h > 0 && h < 90) return R.layout.widget_prayer_strip;
+            }
+            return base;
+        } catch (Exception ignored) {
+            return base;
+        }
     }
 
     @Override
     public void onAppWidgetOptionsChanged(Context context, AppWidgetManager mgr, int appWidgetId, android.os.Bundle newOptions) {
-        updateAll(context, mgr, new int[]{ appWidgetId });
+        updateAll(context, mgr, new int[]{ appWidgetId }, baseForClass(getClass()));
     }
 
-    private static void updateAll(Context context, AppWidgetManager mgr, int[] appWidgetIds) {
+    private static void updateAll(Context context, AppWidgetManager mgr, int[] appWidgetIds, int base) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE);
         String rawJson = prefs.getString(PREFS_KEY, null);
         PendingIntent launchPi = createLaunchIntent(context);
@@ -1174,10 +1271,12 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
         long nextWakeupMs = nowMs + PERIODIC_MS;
 
         for (int appWidgetId : appWidgetIds) {
-            int layoutId = pickLayout(context, appWidgetId);
+            int layoutId = pickLayout(context, appWidgetId, base);
             boolean full = layoutId == R.layout.widget_prayer;
             RemoteViews views = new RemoteViews(context.getPackageName(), layoutId);
-            views.setOnClickPendingIntent(R.id.widget_root, launchPi);
+            if (has(context, layoutId, R.id.widget_root)) {
+                views.setOnClickPendingIntent(R.id.widget_root, launchPi);
+            }
 
             boolean populated = false;
             if (rawJson != null && !rawJson.trim().isEmpty()) {
@@ -1189,11 +1288,9 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
 
                     if (prayers != null && prayers.length() >= 1) {
                         if (full) {
-                            views.setViewVisibility(R.id.widget_fallback, View.GONE);
-                            views.setViewVisibility(R.id.widget_content, View.VISIBLE);
+                            setVis(context, views, layoutId, R.id.widget_fallback, View.GONE);
+                            setVis(context, views, layoutId, R.id.widget_content, View.VISIBLE);
                         }
-                        views.setTextViewText(R.id.widget_city, cityName);
-                        views.setTextViewText(R.id.widget_date, dateStr);
 
                         int[] labelIds = { R.id.widget_l_fajr, R.id.widget_l_shuruq, R.id.widget_l_dhuhr,
                                            R.id.widget_l_asr, R.id.widget_l_maghrib, R.id.widget_l_isha };
@@ -1213,8 +1310,8 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
                             long pEpoch = p.optLong("epochMs", 0L);
 
                             if (full) {
-                                views.setTextViewText(labelIds[i], pName);
-                                views.setTextViewText(timeIds[i], pTime);
+                                setText(context, views, layoutId, labelIds[i], pName);
+                                setText(context, views, layoutId, timeIds[i], pTime);
                             }
 
                             boolean isShuruq = pName.indexOf("الشروق") >= 0;
@@ -1223,9 +1320,9 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
                                 nextTime12 = pTime;
                                 nextEpoch = pEpoch;
                                 if (full) {
-                                    views.setTextColor(labelIds[i], Color.parseColor("#96702A"));
-                                    views.setTextColor(timeIds[i], Color.parseColor("#96702A"));
-                                    views.setInt(rowIds[i], "setBackgroundResource", R.drawable.widget_row_active);
+                                    setColor(context, views, layoutId, labelIds[i], Color.parseColor("#96702A"));
+                                    setColor(context, views, layoutId, timeIds[i], Color.parseColor("#96702A"));
+                                    setBg(context, views, layoutId, rowIds[i], R.drawable.widget_row_active);
                                 }
                             }
                         }
@@ -1238,10 +1335,13 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
                             nextEpoch = tomEpoch > nowMs ? tomEpoch : (nowMs + PERIODIC_MS);
                         }
 
-                        views.setTextViewText(R.id.widget_next_name, nextName);
-                        views.setTextViewText(R.id.widget_next_time, nextTime12);
-                        views.setTextViewText(R.id.widget_cd_label, "باقي على " + nextName);
-                        views.setTextViewText(R.id.widget_countdown, formatRemaining(Math.max(0L, nextEpoch - nowMs)));
+                        // المهم الأول: العدّ التنازلي والصلاة القادمة قبل المدينة والتاريخ
+                        setText(context, views, layoutId, R.id.widget_next_name, nextName);
+                        setText(context, views, layoutId, R.id.widget_next_time, nextTime12);
+                        setText(context, views, layoutId, R.id.widget_cd_label, "باقي على " + nextName);
+                        setText(context, views, layoutId, R.id.widget_countdown, formatRemaining(Math.max(0L, nextEpoch - nowMs)));
+                        setText(context, views, layoutId, R.id.widget_city, cityName);
+                        setText(context, views, layoutId, R.id.widget_date, dateStr);
 
                         if (nextEpoch > nowMs) {
                             long adhanWakeup = nextEpoch + 1000L;
@@ -1249,29 +1349,29 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
                                 nextWakeupMs = adhanWakeup;
                             }
                         }
-                        applySky(views, full, skyIndex(prayers, nowMs));
+                        applySky(context, views, layoutId, full, skyIndex(prayers, nowMs));
                         populated = true;
                     }
-                } catch (Exception ignored) {}
+                } catch (Throwable ignored) {}
             }
 
             if (!populated) {
                 if (full) {
-                    views.setViewVisibility(R.id.widget_fallback, View.VISIBLE);
-                    views.setViewVisibility(R.id.widget_content, View.GONE);
+                    setVis(context, views, layoutId, R.id.widget_fallback, View.VISIBLE);
+                    setVis(context, views, layoutId, R.id.widget_content, View.GONE);
                 }
-                views.setTextViewText(R.id.widget_city, "");
-                views.setTextViewText(R.id.widget_date, "");
-                views.setTextViewText(R.id.widget_cd_label, "افتح التطبيق");
-                views.setTextViewText(R.id.widget_countdown, "--:--");
-                views.setTextViewText(R.id.widget_next_name, "");
-                views.setTextViewText(R.id.widget_next_time, "--:--");
+                setText(context, views, layoutId, R.id.widget_cd_label, "افتح التطبيق");
+                setText(context, views, layoutId, R.id.widget_countdown, "--:--");
+                setText(context, views, layoutId, R.id.widget_city, "");
+                setText(context, views, layoutId, R.id.widget_date, "");
+                setText(context, views, layoutId, R.id.widget_next_name, "");
+                setText(context, views, layoutId, R.id.widget_next_time, "--:--");
+                applySky(context, views, layoutId, full, 5);
             }
 
-            if (!populated) {
-                applySky(views, full, 5);
-            }
-            mgr.updateAppWidget(appWidgetId, views);
+            try {
+                mgr.updateAppWidget(appWidgetId, views);
+            } catch (Throwable ignored) {}
         }
 
         if (rawJson != null) {
