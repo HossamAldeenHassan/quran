@@ -1,4 +1,4 @@
-const CACHE_STATIC = 'noor-static-v33';
+const CACHE_STATIC = 'noor-static-v34';
 const CACHE_DATA = 'noor-data-v1';
 const CACHE_AUDIO = 'noor-audio-v1';
 const CACHE_DYNAMIC = 'noor-dynamic-v1';

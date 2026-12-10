@@ -200,6 +200,7 @@
   let qiblaBearing = null;
   let orientationHandler = null;
   let cityFilterQuery = '';
+  let cityListOpen = false;
 
   function formatTime12(hh, mm) {
     const period = hh >= 12 ? 'م' : 'ص';
@@ -723,6 +724,7 @@
   function selectCity(cityIdOrName) {
     const S = window.NoorApp.S;
     const c = findCity(cityIdOrName);
+    cityListOpen = false;
     S.city = c.id;
     S.useGps = false;
     S.m = getDefaultMethodForCountry(c.countryCode);
@@ -790,6 +792,7 @@
 
   function useMyGps() {
     const S = window.NoorApp.S;
+    cityListOpen = false;
     if (!navigator.geolocation) return window.NoorApp.toast('الجهاز أو المتصفح لا يدعم تحديد الموقع');
     window.NoorApp.toast('جاري تحديد موقعك الحالي…');
     navigator.geolocation.getCurrentPosition(
@@ -949,14 +952,16 @@
 
   function cityRowHtml(c, gid, isSel) {
     const bg = isSel ? 'background:rgba(22,101,52,.10);' : '';
-    const tick = isSel ? ' ✓' : '';
     const sub = (gid === 'eg' ? '' : c.country);
+    const nameHtml = isSel
+      ? '<span style="color:#8a6a22;font-weight:700">' + c.name + ' ✓</span>'
+      : '<span>' + c.name + '</span>';
     return '<button type="button" data-id="' + c.id + '" onclick="NoorPrayer.selectCity(this.getAttribute(\'data-id\'))"' +
       ' style="display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;' + bg +
       'padding:11px 13px;border:0;border-bottom:1px solid rgba(0,0,0,.06);background-color:transparent;' +
       'font:inherit;color:inherit;text-align:start;cursor:pointer">' +
-      '<span>' + c.name + '</span>' +
-      '<span style="opacity:.55;font-size:12px;white-space:nowrap">' + sub + tick + '</span>' +
+      nameHtml +
+      '<span style="opacity:.55;font-size:12px;white-space:nowrap">' + sub + '</span>' +
       '</button>';
   }
 
@@ -992,6 +997,21 @@
       if (cityMatches(CITIES[i], q, normQ)) n++;
     }
     return arDigits(n) + (q ? ' نتيجة' : ' مدينة');
+  }
+
+  function toggleCityList(force) {
+    cityListOpen = (typeof force === 'boolean') ? force : !cityListOpen;
+    const panel = document.getElementById('prayer-city-panel');
+    const chev = document.getElementById('prayer-city-chev');
+    if (panel) panel.style.display = cityListOpen ? 'block' : 'none';
+    if (chev) chev.textContent = cityListOpen ? '▲' : '▼';
+    if (cityListOpen) {
+      cityFilterQuery = '';
+      const q = document.getElementById('prayer-city-q');
+      if (q) { q.value = ''; }
+      filterCityList('');
+      if (q) { try { q.focus(); } catch (e) {} }
+    }
   }
 
   function filterCityList(q) {
@@ -1129,13 +1149,19 @@
       tableHtml +
       (nightHtml) +
       '<div class="card">' +
-        '<div class="row" style="margin-bottom:8px">' +
-          '<input id="prayer-city-q" type="search" value="' + (window.NoorSearch ? window.NoorSearch.escapeHtml(cityFilterQuery) : cityFilterQuery) + '" placeholder="ابحث عن مدينة أو دولة (عربي / English)…" aria-label="البحث عن مدينة" style="flex:1;min-width:190px" oninput="NoorPrayer.filterCityList(this.value)">' +
+        '<div class="row" style="margin-bottom:0">' +
+          '<button class="btn btn-outline" type="button" onclick="NoorPrayer.toggleCityList()" aria-expanded="' + (cityListOpen ? 'true' : 'false') + '" style="flex:1;min-width:190px;justify-content:space-between">' +
+            '<span>' + window.NoorApp.icon('mapPin', 18) + ' تغيير المدينة</span>' +
+            '<span class="mut" style="white-space:nowrap">' + loc.name + ' <span id="prayer-city-chev">' + (cityListOpen ? '▲' : '▼') + '</span></span>' +
+          '</button>' +
           '<button class="btn btn-outline" type="button" onclick="NoorPrayer.useMyGps()">' + window.NoorApp.icon('mapPin', 18) + ' تحديد موقعي تلقائيًا (GPS)</button>' +
         '</div>' +
-        '<div id="prayer-city-count" class="mut" style="margin:2px 0 6px">' + cityCountText(cityFilterQuery) + '</div>' +
-        '<div id="prayer-city-list" style="max-height:300px;overflow:auto;border:1px solid rgba(0,0,0,.09);border-radius:14px">' +
-          buildCityListHtml(cityFilterQuery) +
+        '<div id="prayer-city-panel" style="display:' + (cityListOpen ? 'block' : 'none') + ';margin-top:10px">' +
+          '<input id="prayer-city-q" type="search" value="' + (window.NoorSearch ? window.NoorSearch.escapeHtml(cityFilterQuery) : cityFilterQuery) + '" placeholder="ابحث عن مدينة أو دولة (عربي / English)…" aria-label="البحث عن مدينة" style="width:100%" oninput="NoorPrayer.filterCityList(this.value)">' +
+          '<div id="prayer-city-count" class="mut" style="margin:8px 0 6px">' + cityCountText(cityFilterQuery) + '</div>' +
+          '<div id="prayer-city-list" style="max-height:300px;overflow:auto;border:1px solid rgba(0,0,0,.09);border-radius:14px">' +
+            buildCityListHtml(cityFilterQuery) +
+          '</div>' +
         '</div>' +
         '<div class="row" style="margin-top:8px">' +
           '<select aria-label="طريقة الحساب" onchange="NoorPrayer.setManualMethod(this.value)">' +
@@ -1366,6 +1392,7 @@
     scheduleNativeNotifications: scheduleNativeNotifications,
     selectCity: selectCity,
     filterCityList: filterCityList,
+    toggleCityList: toggleCityList,
     setManualMethod: setManualMethod,
     setMadhab: setMadhab,
     useMyGps: useMyGps,
