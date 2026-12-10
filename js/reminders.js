@@ -47,8 +47,8 @@
   const INTERVAL_LABELS = [
     ['1h', 'كل ساعة'],
     ['2h', 'كل ساعتين'],
-    ['4h', 'كل ٤ ساعات'],
-    ['3daily', '٣ مرات يوميًا (صباحًا / ظهرًا / مساءً)']
+    ['4h', 'كل 4 ساعات'],
+    ['3daily', '3 مرات يوميًا (صباحًا / ظهرًا / مساءً)']
   ];
 
   const CATEGORY_TITLES = {
@@ -382,7 +382,7 @@
             schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true }
           }]
         });
-        window.NoorApp.toast('سيصل إشعار تجريبي خلال ٣ ثوانٍ ✓');
+        window.NoorApp.toast('سيصل إشعار تجريبي خلال 3 ثوانٍ ✓');
         return;
       } catch (e) {}
     }
@@ -396,7 +396,7 @@
       window.NoorApp.toast('معاينة: ' + pick.body);
       return;
     }
-    window.NoorApp.toast('سيصل إشعار تجريبي خلال ٣ ثوانٍ ✓');
+    window.NoorApp.toast('سيصل إشعار تجريبي خلال 3 ثوانٍ ✓');
     setTimeout(function () {
       fireWebNotification(pick.title, pick.body);
     }, 3000);
@@ -406,7 +406,7 @@
     const N = window.NoorApp.N;
     const p = h >= 12 ? 'م' : 'ص';
     const h12 = h % 12 || 12;
-    return N(String(h12).padStart(2, '0')) + ':٠٠ ' + p;
+    return N(String(h12).padStart(2, '0')) + ':00 ' + p;
   }
 
   function refreshUi() {
@@ -463,7 +463,7 @@
             (cfg.enabled ? 'مفعّل ✓ (إيقاف)' : 'تفعيل التذكير') +
           '</button>' +
         '</div>' +
-        '<div class="mut" style="margin-bottom:10px">' + nextLabel + ' · يعمل محليًا ١٠٠٪ دون إنترنت.</div>' +
+        '<div class="mut" style="margin-bottom:10px">' + nextLabel + ' · يعمل محليًا 100% دون إنترنت.</div>' +
         '<div class="row" style="margin-bottom:10px">' +
           '<span>تكرار التذكير</span>' +
           '<select aria-label="تكرار التذكير" onchange="NoorReminders.setIntervalMode(this.value)">' + intOpts + '</select>' +

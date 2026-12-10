@@ -146,6 +146,14 @@ body {
   font-size: 1.08rem;
 }
 
+.topbar .brand {
+  min-width: 0;
+  flex: 0 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .brand small {
   font-size: 0.72rem;
   font-weight: 400;

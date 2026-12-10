@@ -146,8 +146,8 @@
         '<div class="card">' +
           '<div class="row">' +
             '<select id="hadith-ed" aria-label="اختر الكتاب الجامع" onchange="NoorHadith.onEditionChange(this.value)">' +
-              '<option value="ara-bukhari" ' + (S.hadithEd === 'ara-bukhari' ? 'selected' : '') + '>صحيح البخاري (٩٧ كتابًا)</option>' +
-              '<option value="ara-muslim" ' + (S.hadithEd === 'ara-muslim' ? 'selected' : '') + '>صحيح مسلم (٥٦ كتابًا)</option>' +
+              '<option value="ara-bukhari" ' + (S.hadithEd === 'ara-bukhari' ? 'selected' : '') + '>صحيح البخاري (97 كتابًا)</option>' +
+              '<option value="ara-muslim" ' + (S.hadithEd === 'ara-muslim' ? 'selected' : '') + '>صحيح مسلم (56 كتابًا)</option>' +
             '</select>' +
             '<select id="hadith-book" aria-label="اختر الكتاب" style="flex:1;min-width:200px" onchange="NoorHadith.onBookChange(+this.value)"></select>' +
           '</div>' +

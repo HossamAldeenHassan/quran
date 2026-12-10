@@ -47,14 +47,14 @@
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
       <span>الرئيسية</span>
     </a>
-    <span class="brand">التسميع والبحث بالصوت</span>
-    <span class="badge" style="font-size:0.76rem;padding:3px 9px">تجريبي</span>
+    <span class="brand">التسميع الذكي</span>
   </header>
 
   <main>
     <div class="card hero">
-      <h2 style="color:#f4d97a;margin:0 0 6px">التسميع الذكي والبحث الصوتي (Tilawa Lite)</h2>
-      <p class="mut" style="margin:0">سمّع أي مقطع من سور القرآن الـ١١٤ أو ابحث عن أي آية بصوتك، ويعمل النموذج محليًا على جهازك دون إرسال صوتك لأي خادم.</p>
+      <h2 style="color:#f4d97a;margin:0 0 4px;font-size:1.15rem">التسميع الذكي والبحث الصوتي</h2>
+      <div style="font-size:0.78rem;color:#cfe0d4;margin-bottom:8px">Tilawa Lite <span class="badge" style="font-size:0.66rem;padding:2px 7px">تجريبي</span></div>
+      <p class="mut" style="margin:0">سمّع أي مقطع من سور القرآن الـ114 أو ابحث عن أي آية بصوتك، ويعمل النموذج محليًا على جهازك دون إرسال صوتك لأي خادم.</p>
     </div>
 
     <div class="card" style="border-right:4px solid var(--gold)">
@@ -72,13 +72,13 @@
       <h3 style="margin-top:0;font-size:1rem">نموذج التعرف الصوتي (Tilawa Lite)</h3>
       <div class="actions-row" style="margin-top:0">
         <button id="btn-load-model" class="btn" type="button">تجهيز النموذج</button>
-        <span id="model-status" class="badge">في انتظار التجهيز</span>
+        <span id="model-status" class="badge" style="display:none"></span>
       </div>
       <div id="model-offline-hint" class="mut" style="font-size:0.84rem;margin-top:8px"></div>
-      <div class="progress-bar" style="margin-top:10px">
+      <div class="progress-bar" id="model-progress-wrap" style="margin-top:10px;display:none">
         <div id="model-progress" class="progress-fill" style="width:0%"></div>
       </div>
-      <div class="stat-grid">
+      <div class="stat-grid" id="model-stats" style="display:none">
         <div class="stat-box"><div class="mut">زمن التحميل</div><b id="stat-load">—</b></div>
         <div class="stat-box"><div class="mut">محرك التشغيل</div><b id="stat-backend">—</b></div>
         <div class="stat-box"><div class="mut">الفاصل بين الأحداث</div><b id="stat-latency">—</b></div>
@@ -87,7 +87,7 @@
 
     <section id="panel-tasmie">
       <div class="card">
-        <h3 style="margin-top:0">اختيار السورة ومدى الآيات (١١٤ سورة)</h3>
+        <h3 style="margin-top:0">اختيار السورة ومدى الآيات (114 سورة)</h3>
         <div class="picker-grid">
           <select id="surah-select" aria-label="اختر السورة"></select>
           <select id="from-ayah" aria-label="من آية"></select>
@@ -176,6 +176,20 @@
     const statBackend = document.getElementById('stat-backend');
     const statLatency = document.getElementById('stat-latency');
     const btnLoad = document.getElementById('btn-load-model');
+    const progWrap = document.getElementById('model-progress-wrap');
+    const statGrid = document.getElementById('model-stats');
+
+    function setModelState(st, text) {
+      if (!btnLoad || !statusEl) return;
+      const showBtn = (st === 'idle' || st === 'error');
+      btnLoad.style.display = showBtn ? '' : 'none';
+      btnLoad.disabled = (st === 'preparing');
+      btnLoad.textContent = (st === 'error') ? 'حاول تاني' : 'تجهيز النموذج';
+      statusEl.style.display = (st === 'idle') ? 'none' : '';
+      if (typeof text === 'string') statusEl.textContent = text;
+      if (progWrap) progWrap.style.display = (st === 'preparing') ? '' : 'none';
+      if (statGrid) statGrid.style.display = (st === 'ready') ? '' : 'none';
+    }
     const btnListen = document.getElementById('btn-listen');
     const btnStop = document.getElementById('btn-stop');
     const btnReset = document.getElementById('btn-reset-view');
@@ -211,7 +225,7 @@
     let finderTimer = null;
 
     function arN(v) {
-      return String(v).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+      return String(v);
     }
 
     function escapeHtml(s) {
@@ -292,8 +306,8 @@
     function ensureTilawaReady() {
       if (tilawa) return Promise.resolve(tilawa);
       if (tilawaLoadingPromise) return tilawaLoadingPromise;
-      btnLoad.disabled = true;
-      statusEl.textContent = 'جاري تحميل @tilawa/core والنموذج…';
+      setModelState('preparing', 'جاري تجهيز النموذج…');
+      if (progEl) progEl.style.width = '0%';
       const t0 = performance.now();
       tilawaLoadingPromise = (async () => {
         try {
@@ -307,17 +321,17 @@
             onProgress: p => {
               const pct = Math.round((p.fraction || 0) * 100);
               progEl.style.width = pct + '%';
-              statusEl.textContent = 'التحميل ' + arN(pct) + '٪';
+              statusEl.textContent = 'جاري التجهيز ' + arN(pct) + '%';
             }
           });
           tilawa = instance;
           statLoad.textContent = Math.round(performance.now() - t0) + ' ms';
-          statusEl.textContent = 'النموذج جاهز ✓';
+          setModelState('ready', 'جاهز للعمل دون إنترنت ✓');
           btnListen.disabled = isListening;
           return tilawa;
         } catch (e) {
           tilawaLoadingPromise = null;
-          statusEl.textContent = 'تعذّر التحميل: ' + (e.message || e);
+          setModelState('error', 'تعذّر تجهيز النموذج');
           btnLoad.disabled = false;
           throw e;
         }
@@ -634,7 +648,7 @@
           '<h3 style="margin:0 0 8px">ملخص جلسة التسميع</h3>' +
           '<div class="stat-grid">' +
             '<div class="stat-box"><div class="mut">آيات مكتملة</div><b>' + arN(completedAyahs) + ' / ' + arN(ayahEls.length) + '</b></div>' +
-            '<div class="stat-box"><div class="mut">دقة التلاوة</div><b>' + (totalEvaluated ? arN(pct) + '٪' : '—') + '</b></div>' +
+            '<div class="stat-box"><div class="mut">دقة التلاوة</div><b>' + (totalEvaluated ? arN(pct) + '%' : '—') + '</b></div>' +
             '<div class="stat-box"><div class="mut">ملاحظات فعّالة</div><b>' + arN(activeNotes.length) + '</b></div>' +
           '</div>';
         summaryEl.style.display = 'block';
@@ -900,7 +914,7 @@
       const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
       if (isNative) {
         hintEl.textContent = 'جاهز للعمل دون إنترنت (الموديل مدمج داخل التطبيق)';
-        if (statusEl && !tilawa) statusEl.textContent = 'مدمج أوفلاين ✓';
+        if (statusEl && !tilawa) setModelState('ready', 'جاهز للعمل دون إنترنت (الموديل مدمج) ✓');
         return;
       }
       let isCached = false;

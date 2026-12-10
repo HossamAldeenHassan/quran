@@ -115,7 +115,7 @@
   ensureDefaults();
 
   const N = function (n) {
-    return String(n).replace(/\d/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; });
+    return String(n);
   };
 
   let toastTimer = null;
@@ -189,7 +189,7 @@
 
   function formatDateSafe(date, cal) {
     try {
-      return new Intl.DateTimeFormat('ar-EG-u-ca-' + cal, {
+      return new Intl.DateTimeFormat('ar-EG-u-ca-' + cal + '-nu-latn', {
         weekday: 'long',
         year: 'numeric',
         month: 'long',
@@ -197,7 +197,7 @@
       }).format(date);
     } catch (e) {
       try {
-        return new Intl.DateTimeFormat('ar-EG', {
+        return new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
           year: 'numeric',
           month: 'long',
           day: 'numeric'
@@ -355,8 +355,8 @@
     const continueParts = continueTarget.split('-');
     const estPct = Math.max(0, Math.min(100, Math.round(((Number(S.mp) || 1) / 604) * 100)));
     const continueSub = S.last
-      ? 'سورة ' + N(continueParts[0]) + ' · الآية ' + N(continueParts[1] || 1) + ' · ' + N(estPct) + '٪ من المصحف'
-      : 'سُورَةُ ٱلْفَاتِحَةِ · الآية ١ · ٠٪ من المصحف';
+      ? 'سورة ' + N(continueParts[0]) + ' · الآية ' + N(continueParts[1] || 1) + ' · ' + N(estPct) + '% من المصحف'
+      : 'سُورَةُ ٱلْفَاتِحَةِ · الآية 1 · 0% من المصحف';
     const continueCard =
       '<div class="card hm-continue">' +
         '<div class="row" style="margin-bottom:8px">' +
@@ -393,8 +393,8 @@
           khatmahCard =
             '<div class="card hm-wird">' +
               '<div class="row" style="margin-bottom:6px">' +
-                '<b style="font-size:0.94rem">' + icon('target', 17) + ' ورد اليوم (' + N(ks.pct) + '٪)</b>' +
-                '<span class="mut" style="font-size:0.8rem">' + N(ks.completedPages) + ' / ٦٠٤ صفحة</span>' +
+                '<b style="font-size:0.94rem">' + icon('target', 17) + ' ورد اليوم (' + N(ks.pct) + '%)</b>' +
+                '<span class="mut" style="font-size:0.8rem">' + N(ks.completedPages) + ' / 604 صفحة</span>' +
               '</div>' +
               '<div class="progress-bar" style="height:8px;margin:4px 0 8px"><div class="progress-fill" style="width:' + ks.pct + '%"></div></div>' +
               '<div class="row">' +
@@ -466,7 +466,7 @@
             const pg = aObj ? aObj.page : (Number(S.mp) || 1);
             const pct = Math.max(0, Math.min(100, Math.round((pg / 604) * 100)));
             const lbl = document.getElementById('home-last-label');
-            if (sObj && lbl) lbl.textContent = sObj.name + ' · الآية ' + N(an) + ' · ' + N(pct) + '٪ من المصحف';
+            if (sObj && lbl) lbl.textContent = sObj.name + ' · الآية ' + N(an) + ' · ' + N(pct) + '% من المصحف';
           }
         }).catch(function () {});
       }

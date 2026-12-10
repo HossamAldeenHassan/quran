@@ -323,9 +323,9 @@
             <button class="btn" type="button" onclick="NoorQuran.searchAyahs()">بحث في الآيات</button>
           </div>
           <div class="tab-strip" style="margin-top:10px">
-            <button class="btn btn-outline active" id="qtab-surahs" type="button" onclick="NoorQuran.setIndexTab('surahs')">السور (١١٤)</button>
-            <button class="btn btn-outline" id="qtab-juz" type="button" onclick="NoorQuran.setIndexTab('juz')">الأجزاء (٣٠)</button>
-            <button class="btn btn-outline" id="qtab-hizb" type="button" onclick="NoorQuran.setIndexTab('hizb')">الأحزاب (٦٠)</button>
+            <button class="btn btn-outline active" id="qtab-surahs" type="button" onclick="NoorQuran.setIndexTab('surahs')">السور (114)</button>
+            <button class="btn btn-outline" id="qtab-juz" type="button" onclick="NoorQuran.setIndexTab('juz')">الأجزاء (30)</button>
+            <button class="btn btn-outline" id="qtab-hizb" type="button" onclick="NoorQuran.setIndexTab('hizb')">الأحزاب (60)</button>
             <button class="btn btn-outline" id="qtab-fav" type="button" onclick="NoorQuran.setIndexTab('fav')">المفضلة ★ (${N(S.fav.q.length)})</button>
           </div>
         </div>
@@ -421,7 +421,7 @@
     if (!qInput || !out) return;
     const q = qInput.value.trim();
     if (!q) return filterSurahs();
-    out.innerHTML = '<div class="card mut">جاري البحث في ٦٬٢٣٦ آية…</div>';
+    out.innerHTML = '<div class="card mut">جاري البحث في 6,236 آية…</div>';
     const hits = await window.NoorSearch.searchQuran(q, 60);
     const { N } = window.NoorApp;
     out.innerHTML = hits.length
@@ -1000,8 +1000,8 @@
 
     if (info) {
       info.textContent = L.length === 2
-        ? `صفحتا ${N(L[0])} – ${N(L[1])} من ٦٠٤`
-        : `صفحة ${N(L[0])} من ٦٠٤`;
+        ? `صفحتا ${N(L[0])} – ${N(L[1])} من 604`
+        : `صفحة ${N(L[0])} من 604`;
     }
     window.NoorAudio.highlightCurrent();
   }
@@ -1091,9 +1091,9 @@
           <h3 style="margin-top:0;color:#f4d97a">ابدأ ختمة القرآن الكريم</h3>
           <p class="mut">اختر المدة المناسبة لك ليحسب التطبيق الورد اليومي بالصفحات ويتابع تقدمك دون إنترنت.</p>
           <div class="actions-row" style="justify-content:center;margin-top:12px">
-            <button class="btn btn-gold" type="button" onclick="NoorQuran.startKhatmah(15)">ختمة ١٥ يومًا (٤١ صفحة/يوم)</button>
-            <button class="btn btn-gold" type="button" onclick="NoorQuran.startKhatmah(30)">ختمة ٣٠ يومًا (٢١ صفحة/يوم)</button>
-            <button class="btn btn-gold" type="button" onclick="NoorQuran.startKhatmah(60)">ختمة ٦٠ يومًا (١١ صفحة/يوم)</button>
+            <button class="btn btn-gold" type="button" onclick="NoorQuran.startKhatmah(15)">ختمة 15 يومًا (41 صفحة/يوم)</button>
+            <button class="btn btn-gold" type="button" onclick="NoorQuran.startKhatmah(30)">ختمة 30 يومًا (21 صفحة/يوم)</button>
+            <button class="btn btn-gold" type="button" onclick="NoorQuran.startKhatmah(60)">ختمة 60 يومًا (11 صفحة/يوم)</button>
           </div>
           <div class="row" style="justify-content:center;margin-top:12px">
             <input id="khatmah-days" type="number" min="7" max="365" value="30" aria-label="عدد الأيام" style="width:96px">
@@ -1104,9 +1104,9 @@
       bodyHtml = `
         <div class="card hero">
           <div class="mut">خطة الختمة في ${N(sum.days)} يومًا</div>
-          <div style="font-size:2rem;font-weight:700;color:#f4d97a;margin:4px 0">${N(sum.pct)}٪</div>
+          <div style="font-size:2rem;font-weight:700;color:#f4d97a;margin:4px 0">${N(sum.pct)}%</div>
           <div class="progress-bar"><div class="progress-fill" style="width:${sum.pct}%"></div></div>
-          <div class="mut">${N(sum.completedPages)} / ٦٠٤ صفحة · عدد الأوراد المنجزة: ${N(sum.completedDays)}</div>
+          <div class="mut">${N(sum.completedPages)} / 604 صفحة · عدد الأوراد المنجزة: ${N(sum.completedDays)}</div>
         </div>
 
         <div class="card">
@@ -1127,7 +1127,7 @@
               <input id="khatmah-pg" type="number" min="1" max="604" value="${Math.min(604, sum.currentPage)}" aria-label="رقم الصفحة الحالية" style="width:90px">
               <button class="btn btn-outline" type="button" onclick="NoorQuran.setKhatmahPage(document.getElementById('khatmah-pg').value)">تحديث الصفحة</button>
             </div>
-            <button class="btn btn-outline" type="button" onclick="NoorQuran.startKhatmah(30)">ختمة جديدة (٣٠ يومًا)</button>
+            <button class="btn btn-outline" type="button" onclick="NoorQuran.startKhatmah(30)">ختمة جديدة (30 يومًا)</button>
           </div>
         </div>`;
     }

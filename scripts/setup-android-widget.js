@@ -719,16 +719,7 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
 
     private static String toArabicDigits(String input) {
         if (input == null) return "";
-        StringBuilder sb = new StringBuilder(input.length());
-        for (int i = 0; i < input.length(); i++) {
-            char ch = input.charAt(i);
-            if (ch >= '0' && ch <= '9') {
-                sb.append((char) ('\u0660' + (ch - '0')));
-            } else {
-                sb.append(ch);
-            }
-        }
-        return sb.toString();
+        return input;
     }
 
     private static String formatRemaining(long diffMs) {

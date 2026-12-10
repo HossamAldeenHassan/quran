@@ -217,7 +217,7 @@
           <a class="btn btn-outline" href="./tarteel-test.html?mode=finder">البحث بالصوت</a>
         </div>
       </div>
-      <div id="global-out"><div class="card mut">ابحث في آيات القرآن الكريم (٦٬٢٣٦ آية) والأذكار والأحاديث بدون الحاجة للتشكيل أو الهمزات.</div></div>
+      <div id="global-out"><div class="card mut">ابحث في آيات القرآن الكريم (6,236 آية) والأذكار والأحاديث بدون الحاجة للتشكيل أو الهمزات.</div></div>
     `;
     if (initialQuery) runGlobalSearch();
   }

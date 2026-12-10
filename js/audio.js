@@ -347,7 +347,7 @@
       renderBar();
     }
 
-    updateDlLabel('جاري التنزيل ٠/' + N(total) + '…', false);
+    updateDlLabel('جاري التنزيل 0/' + N(total) + '…', false);
 
     try {
       if (typeof caches === 'undefined') throw new Error('Cache API unavailable');
@@ -639,9 +639,9 @@
           '<div class="row">' +
             '<span style="font-size:0.88rem">' + ic('timer', 16) + ' مؤقت النوم: ' + (state.sleepSec > 0 ? '<b id="sleep-rem">' + formatSleepRem() + '</b>' : 'موقوف') + '</span>' +
             '<div class="actions-row" style="margin-top:0">' +
-              '<button class="btn-mini" type="button" onclick="NoorAudio.setSleepTimer(15)">١٥ د</button>' +
-              '<button class="btn-mini" type="button" onclick="NoorAudio.setSleepTimer(30)">٣٠ د</button>' +
-              '<button class="btn-mini" type="button" onclick="NoorAudio.setSleepTimer(60)">٦٠ د</button>' +
+              '<button class="btn-mini" type="button" onclick="NoorAudio.setSleepTimer(15)">15 د</button>' +
+              '<button class="btn-mini" type="button" onclick="NoorAudio.setSleepTimer(30)">30 د</button>' +
+              '<button class="btn-mini" type="button" onclick="NoorAudio.setSleepTimer(60)">60 د</button>' +
               '<button class="btn-mini" type="button" onclick="NoorAudio.setSleepTimer(0)">إيقاف</button>' +
             '</div>' +
           '</div>' +

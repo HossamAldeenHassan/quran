@@ -16,7 +16,7 @@
   }
 
   const CITY_GROUPS = [
-    ['eg', 'مصر (٢٧ محافظة)'],
+    ['eg', 'مصر (27 محافظة)'],
     ['gcc', 'السعودية ودول الخليج'],
     ['arab', 'باقي الدول العربية'],
     ['world', 'مدن عالمية كبرى']
@@ -415,11 +415,11 @@
 
   function getWidgetDateStr(date, N) {
     try {
-      const h = new Intl.DateTimeFormat('ar-EG-u-ca-islamic-umalqura', {
+      const h = new Intl.DateTimeFormat('ar-EG-u-ca-islamic-umalqura-nu-latn', {
         month: 'short',
         day: 'numeric'
       }).format(date);
-      const g = new Intl.DateTimeFormat('ar-EG', {
+      const g = new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
         weekday: 'short',
         month: 'short',
         day: 'numeric'
@@ -951,13 +951,13 @@
 
   function hijriFull(d) {
     try {
-      return new Intl.DateTimeFormat('ar-EG-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+      return new Intl.DateTimeFormat('ar-EG-u-ca-islamic-umalqura-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d);
     } catch (e) { return ''; }
   }
 
   function gregFull(d) {
     try {
-      return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+      return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
     } catch (e) { return ''; }
   }
 
@@ -1029,7 +1029,7 @@
         '</div>' +
       '</div>' +
 
-      '<div class="mut">الحساب الحالي: ' + methodLabel + ' · حساب فلكي محلي ١٠٠٪ عبر مكتبة Adhan.js لأي نقطة على وجه الأرض.</div>' +
+      '<div class="mut">الحساب الحالي: ' + methodLabel + ' · حساب فلكي محلي 100% عبر مكتبة Adhan.js لأي نقطة على وجه الأرض.</div>' +
       '<div class="card">' +
         '<b>' + window.NoorApp.icon('bell', 18) + ' التنبيهات والأذان</b>' +
         '<div class="actions-row">' +
@@ -1139,7 +1139,7 @@
     const noteEl = document.getElementById('qibla-sensor-note');
     if (noteEl) {
       noteEl.textContent = hasAbs
-        ? (isEgypt ? 'البوصلة مصحّحة للانحراف المغناطيسي (~٤° شرقًا في مصر) والاتجاه نحو الشمال الحقيقي.' : '')
+        ? (isEgypt ? 'البوصلة مصحّحة للانحراف المغناطيسي (~4° شرقًا في مصر) والاتجاه نحو الشمال الحقيقي.' : '')
         : 'البوصلة تستخدم المستشعر النسبي — قد تكون الدقة أقل';
     }
 
@@ -1158,7 +1158,7 @@
           if (!hasAbs && !hasWebkit) {
             nEl.textContent = 'البوصلة تستخدم المستشعر النسبي — قد تكون الدقة أقل';
           } else {
-            nEl.textContent = isEgypt ? 'البوصلة مصحّحة للانحراف المغناطيسي (~٤° شرقًا في مصر) والاتجاه نحو الشمال الحقيقي.' : '';
+            nEl.textContent = isEgypt ? 'البوصلة مصحّحة للانحراف المغناطيسي (~4° شرقًا في مصر) والاتجاه نحو الشمال الحقيقي.' : '';
           }
         }
         const screenAngle = (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number')
