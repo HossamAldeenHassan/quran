@@ -1516,3 +1516,21 @@ body.dark .compass-label{color:var(--gold);background:#132019;box-shadow:0 1px 4
 .compass-label.s{bottom:1px}
 .compass-label.e{right:1px}
 .compass-label.w{left:1px}
+
+/* ===== Modern Islamic frame language ===== */
+.card{position:relative}
+.card::before{content:"";position:absolute;inset:5px;border:1px solid rgba(212,175,55,.22);
+  border-radius:inherit;pointer-events:none;opacity:.9}
+body.dark .card::before{border-color:rgba(229,193,88,.20)}
+.card.hero::before,.card.flat::before,.card.no-frame::before{content:none}
+
+h2{position:relative;padding-bottom:16px}
+h2::after{content:"";position:absolute;left:50%;bottom:3px;transform:translateX(-50%);
+  width:74px;height:1px;background:linear-gradient(90deg,transparent,rgba(212,175,55,.85),transparent)}
+h2::before{content:"";position:absolute;left:50%;bottom:-1px;transform:translateX(-50%) rotate(45deg);
+  width:7px;height:7px;background:var(--gold);border-radius:1.5px}
+body.dark h2::before{background:var(--gold)}
+
+.sec-head{display:flex;align-items:center;gap:8px}
+.sec-head::before{content:"";width:9px;height:9px;flex:0 0 auto;transform:rotate(45deg);
+  background:linear-gradient(135deg,var(--gold),#b8912c);border-radius:1.5px}
