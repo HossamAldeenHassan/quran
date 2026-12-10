@@ -52,7 +52,9 @@ jobs:
             const perms = [
               'android.permission.POST_NOTIFICATIONS',
               'android.permission.SCHEDULE_EXACT_ALARM',
-              'android.permission.WAKE_LOCK'
+              'android.permission.WAKE_LOCK',
+              'android.permission.RECORD_AUDIO',
+              'android.permission.MODIFY_AUDIO_SETTINGS'
             ];
             for (const perm of perms) {
               if (!xml.includes(perm)) {
