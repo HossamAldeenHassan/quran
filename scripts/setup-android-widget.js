@@ -1362,12 +1362,14 @@ const stripProviderJava = `package com.nooralislam.app;
 
 /** ودجت المواقيت بحجم 4x1 */
 public class PrayerWidgetProviderStrip extends PrayerWidgetProvider {
+}
 `;
 
 const squareProviderJava = `package com.nooralislam.app;
 
 /** ودجت المواقيت بحجم 2x2 */
 public class PrayerWidgetProviderSquare extends PrayerWidgetProvider {
+}
 `;
 
 const tallProviderJava = `package com.nooralislam.app;
