@@ -474,6 +474,19 @@
     return times;
   }
 
+  function arDigits(x) {
+    return String(x).replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[+d]; });
+  }
+
+  function shortCd(c) {
+    const m = /^(\d+):(\d+):(\d+)$/.exec(String(c || ''));
+    if (!m) return c;
+    const h = +m[1], mi = +m[2];
+    if (h > 0) return arDigits(h) + ' س ' + arDigits(mi) + ' د';
+    if (mi > 0) return arDigits(mi) + ' د';
+    return arDigits(+m[3]) + ' ث';
+  }
+
   function getNextPrayerInfo() {
     if (!times.length) calculateToday();
     if (!times.length) return null;
@@ -497,6 +510,7 @@
       name: next.name,
       time: next.time,
       countdown: pad(h) + ':' + pad(m) + ':' + pad(s),
+      countdownShort: h > 0 ? (arDigits(h) + ' س ' + arDigits(m) + ' د') : (m > 0 ? arDigits(m) + ' د' : arDigits(s) + ' ث'),
       nowParts: now
     };
   }
@@ -675,7 +689,7 @@
     const homeNpCd = document.getElementById('home-np-cd');
     const N = window.NoorApp.N;
     const tmEl = document.getElementById('prayer-next-time');
-    if (cdEl) cdEl.textContent = N(info.countdown);
+    if (cdEl) cdEl.textContent = info.countdownShort || N(info.countdown);
     if (nmEl) nmEl.textContent = info.name;
     if (tmEl) tmEl.textContent = N(info.time);
     if (homeEl) homeEl.textContent = 'الصلاة القادمة: ' + info.name + ' (' + N(info.time) + ') · بعد ' + N(info.countdown);
@@ -932,6 +946,40 @@
     'العشاء': 'M12,3.2 a8.8,8.8 0 1,0 0,17.6 a8.8,8.8 0 1,0 0,-17.6 z'
   };
 
+
+  const KAABA_SVG = '<svg class="ph-sil" viewBox="0 0 400 96" preserveAspectRatio="none">' +
+    '<g fill="var(--sback)">' +
+    '<rect x="0" y="84" width="400" height="12"/>' +
+    '<path d="M0,96 L0,84 A12.5,12.5 0 0 1 25,84 L25,96 Z M25,96 L25,84 A12.5,12.5 0 0 1 50,84 L50,96 Z M50,96 L50,84 A12.5,12.5 0 0 1 75,84 L75,96 Z M75,96 L75,84 A12.5,12.5 0 0 1 100,84 L100,96 Z M100,96 L100,84 A12.5,12.5 0 0 1 125,84 L125,96 Z M125,96 L125,84 A12.5,12.5 0 0 1 150,84 L150,96 Z M250,96 L250,84 A12.5,12.5 0 0 1 275,84 L275,96 Z M275,96 L275,84 A12.5,12.5 0 0 1 300,84 L300,96 Z M300,96 L300,84 A12.5,12.5 0 0 1 325,84 L325,96 Z M325,96 L325,84 A12.5,12.5 0 0 1 350,84 L350,96 Z M350,96 L350,84 A12.5,12.5 0 0 1 375,84 L375,96 Z M375,96 L375,84 A12.5,12.5 0 0 1 400,84 L400,96 Z"/>' +
+    '<rect x="52" y="36" width="7" height="60"/><rect x="47" y="61" width="17" height="4"/><path d="M55.5,20 L62,36 L49,36 Z"/>' +
+    '<rect x="341" y="36" width="7" height="60"/><rect x="336" y="61" width="17" height="4"/><path d="M344.5,20 L351,36 L338,36 Z"/>' +
+    '<rect x="104" y="48" width="7" height="48"/><rect x="99" y="66" width="17" height="4"/><path d="M107.5,34 L114,48 L101,48 Z"/>' +
+    '<rect x="289" y="48" width="7" height="48"/><rect x="284" y="66" width="17" height="4"/><path d="M292.5,34 L299,48 L286,48 Z"/>' +
+    '</g>' +
+    '<g fill="var(--sfront)"><rect x="170" y="42" width="60" height="54"/><rect x="166" y="38" width="68" height="5"/><rect x="0" y="93" width="400" height="3"/></g>' +
+    '<g fill="#f4d97a"><rect x="170" y="66" width="60" height="2.4" opacity=".6"/><rect x="205" y="80" width="9" height="16" opacity=".32"/></g></svg>';
+
+  const SKY_STARS = '<i style="left:62%;top:30%;width:1.5px;height:1.5px"></i><i style="left:30%;top:18%;width:2px;height:2px"></i>' +
+    '<i style="left:74%;top:44%;width:2px;height:2px"></i><i style="left:84%;top:8%;width:2px;height:2px"></i>' +
+    '<i style="left:16%;top:12%;width:1.2px;height:1.2px"></i><i style="left:88%;top:20%;width:1.5px;height:1.5px"></i>' +
+    '<i style="left:48%;top:9%;width:1.5px;height:1.5px"></i><i style="left:22%;top:38%;width:1.2px;height:1.2px"></i>';
+
+  const SKY_MAP = { 'الفجر': 'fajr', 'الشروق': 'sunrise', 'الظهر': 'day', 'العصر': 'asr', 'المغرب': 'maghrib', 'العشاء': 'isha' };
+
+  function skyState() {
+    const nowMs = Date.now();
+    let cur = 'العشاء';
+    for (let i = 0; i < times.length; i++) {
+      if (times[i].date.getTime() <= nowMs) cur = times[i].name;
+    }
+    return SKY_MAP[cur] || 'isha';
+  }
+
+  function skyIsNight() {
+    const s = skyState();
+    return s === 'fajr' || s === 'maghrib' || s === 'isha';
+  }
+
   function prayerIcon(name) {
     const d = PRAYER_ICON_PATHS[name];
     if (!d) return '';
@@ -990,19 +1038,25 @@
 
     app.innerHTML =
       '<h2>مواقيت الصلاة العالمية (دون إنترنت)</h2>' +
-      '<div class="ph">' +
-        '<div class="ph-top">' +
-          '<div><div class="ph-city">' + loc.name + '</div>' +
-            '<div class="ph-hij">' + hijriFull(new Date()) + '<br>' + gregFull(new Date()) + '</div></div>' +
-          '<div class="ph-qib"><div class="ph-compass"><div class="ph-needle" style="transform:rotate(' + (qDeg === null ? 0 : qDeg) + 'deg)"></div></div>' +
-            '<div class="ph-deg">القبلة ' + (qDeg === null ? '—' : N(String(qDeg)) + '°') + '</div></div>' +
+      '<div class="ph" data-sky="' + skyState() + '" data-night="' + (skyIsNight() ? '1' : '0') + '">' +
+        '<div class="ph-sky"></div>' +
+        '<div class="ph-stars">' + SKY_STARS + '</div>' +
+        '<div class="ph-moon"></div>' +
+        '<div class="ph-in">' +
+          '<div class="ph-top">' +
+            '<div><div class="ph-city">' + loc.name + '</div>' +
+              '<div class="ph-hij">' + hijriFull(new Date()) + '</div></div>' +
+            '<div class="ph-qib"><div class="ph-compass"><div class="ph-needle" style="transform:rotate(' + (qDeg === null ? 0 : qDeg) + 'deg)"></div></div>' +
+              '<div class="ph-deg">القبلة ' + (qDeg === null ? '—' : N(String(qDeg)) + '°') + '</div></div>' +
+          '</div>' +
+          '<div class="ph-mid">' +
+            '<div><div class="ph-lbl">الصلاة القادمة</div>' +
+              '<div class="ph-nm" id="prayer-next-name">' + (info ? info.name : '—') + '</div>' +
+              '<div class="ph-pill">باقي <span id="prayer-countdown">' + (info ? (info.countdownShort || N(info.countdown)) : '—') + '</span></div></div>' +
+            '<div class="ph-time" id="prayer-next-time">' + (info ? N(info.time) : '—') + '</div>' +
+          '</div>' +
         '</div>' +
-        '<div class="ph-mid">' +
-          '<div><div class="ph-lbl" id="prayer-next-name">' + (info ? info.name : '—') + '</div>' +
-            '<div class="ph-time" id="prayer-next-time">' + (info ? N(info.time) : '—') + '</div></div>' +
-          '<div class="ph-pill">باقي <span id="prayer-countdown">' + N(info ? info.countdown : '00:00:00') + '</span></div>' +
-        '</div>' +
-        '<div class="ph-hij" style="margin-top:10px;color:#8FB3A2;font-size:0.72rem">' + methodLabel + ' · ' + getTz() + '</div>' +
+        KAABA_SVG +
       '</div>' +
       tableHtml +
       (nightHtml) +
@@ -1059,6 +1113,28 @@
 
   let alignedVibrated = false;
 
+
+  function compassRoseSvg() {
+    let ticks = '';
+    for (let i = 0; i < 72; i++) {
+      const a = i * 5;
+      const long = i % 3 === 0;
+      const rad = (a - 90) * Math.PI / 180;
+      const r1 = long ? 76 : 82;
+      const x1 = (100 + r1 * Math.cos(rad)).toFixed(1);
+      const y1 = (100 + r1 * Math.sin(rad)).toFixed(1);
+      const x2 = (100 + 88 * Math.cos(rad)).toFixed(1);
+      const y2 = (100 + 88 * Math.sin(rad)).toFixed(1);
+      ticks += '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke-width="' + (long ? 1.7 : 0.8) + '"/>';
+    }
+    return '<svg class="compass-rose" viewBox="0 0 200 200" aria-hidden="true">' +
+      '<circle cx="100" cy="100" r="93" fill="none" stroke="var(--gold)" stroke-width="1.1" opacity=".45"/>' +
+      '<g stroke="currentColor" opacity=".42" stroke-linecap="round">' + ticks + '</g>' +
+      '<circle cx="100" cy="100" r="70" fill="none" stroke="currentColor" stroke-width=".8" opacity=".18"/>' +
+      '<path d="M100 26l4.6 11.4L100 34.6l-4.6 2.8z" fill="var(--gold)" opacity=".9"/>' +
+      '</svg>';
+  }
+
   function renderQibla() {
     const app = document.getElementById('app');
     const loc = getCoords();
@@ -1072,13 +1148,14 @@
           '<button class="btn btn-outline" type="button" onclick="NoorPrayer.calibrateQibla()">' + ic('refresh', 18) + ' معايرة</button>' +
         '</div>' +
         '<div id="qibla-compass" class="compass" aria-label="بوصلة القبلة">' +
+          compassRoseSvg() +
           '<span class="compass-label n">ش</span>' +
           '<span class="compass-label s">ج</span>' +
           '<span class="compass-label e">ق</span>' +
           '<span class="compass-label w">غ</span>' +
           '<div id="qibla-needle" class="needle">' +
             '<span class="kaaba-pin" aria-hidden="true">' +
-              '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><line x1="4" y1="9" x2="20" y2="9"/></svg>' +
+              '<svg viewBox="0 0 24 24" width="18" height="18"><rect x="3.2" y="6.2" width="17.6" height="12.8" rx="1.6" fill="#0d1a14"/><path d="M3.2 6.2h17.6" stroke="#e5c158" stroke-width="1.5"/><path d="M3.2 9.8h17.6" stroke="#e5c158" stroke-width="2.4"/><rect x="10.4" y="12.6" width="3.2" height="6.4" rx=".6" fill="#e5c158" opacity=".75"/></svg>' +
             '</span>' +
           '</div>' +
         '</div>' +
@@ -1229,6 +1306,12 @@
     testAlert: testAlert,
     playAdhan: playAdhan,
     stopAdhan: stopAdhan,
+    cityName: function () { try { return getCoords().name; } catch (e) { return ''; } },
+    qiblaDeg: function () { try { const l = getCoords(); return (typeof window.adhan !== 'undefined') ? Math.round(window.adhan.Qibla(new window.adhan.Coordinates(l.lat, l.lng))) : null; } catch (e) { return null; } },
+    skyStars: function () { return SKY_STARS; },
+    skyState: skyState,
+    skyIsNight: skyIsNight,
+    kaabaSvg: function () { return KAABA_SVG; },
     renderPrayer: renderPrayer,
     renderQibla: renderQibla,
     detectQibla: detectQibla,

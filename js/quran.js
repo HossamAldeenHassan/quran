@@ -919,10 +919,10 @@
           </div>
         </details>
         <div id="mushaf-book" class="mushaf-book"></div>
-        <div class="card row">
-          <button class="btn" type="button" onclick="NoorQuran.stepMushaf(-1)">→ الصفحة السابقة</button>
-          <span id="mushaf-info" class="mut"></span>
-          <button class="btn" type="button" onclick="NoorQuran.stepMushaf(1)">الصفحة التالية ←</button>
+        <div class="mushaf-pager">
+          <button class="mp-btn mp-prev" type="button" onclick="NoorQuran.stepMushaf(-1)"><span class="mp-ar">›</span> السابقة</button>
+          <span id="mushaf-info" class="mp-info"></span>
+          <button class="mp-btn mp-next" type="button" onclick="NoorQuran.stepMushaf(1)">التالية <span class="mp-ar">‹</span></button>
         </div>
       `;
       await goMushafPage(S.mp);
@@ -1090,10 +1090,22 @@
         <div class="card hero">
           <h3 style="margin-top:0;color:#f4d97a">ابدأ ختمة القرآن الكريم</h3>
           <p class="mut">اختر المدة المناسبة لك ليحسب التطبيق الورد اليومي بالصفحات ويتابع تقدمك دون إنترنت.</p>
-          <div class="actions-row" style="justify-content:center;margin-top:12px">
-            <button class="btn btn-gold" type="button" onclick="NoorQuran.startKhatmah(15)">ختمة 15 يومًا (41 صفحة/يوم)</button>
-            <button class="btn btn-gold" type="button" onclick="NoorQuran.startKhatmah(30)">ختمة 30 يومًا (21 صفحة/يوم)</button>
-            <button class="btn btn-gold" type="button" onclick="NoorQuran.startKhatmah(60)">ختمة 60 يومًا (11 صفحة/يوم)</button>
+          <div class="plan-list">
+            <button class="plan-row" type="button" onclick="NoorQuran.startKhatmah(15)">
+              <span class="plan-num">15</span>
+              <span class="plan-txt"><b>يومًا</b><small>41 صفحة في اليوم</small></span>
+              <span class="plan-go">›</span>
+            </button>
+            <button class="plan-row" type="button" onclick="NoorQuran.startKhatmah(30)">
+              <span class="plan-num">30</span>
+              <span class="plan-txt"><b>يومًا</b><small>21 صفحة في اليوم</small></span>
+              <span class="plan-go">›</span>
+            </button>
+            <button class="plan-row" type="button" onclick="NoorQuran.startKhatmah(60)">
+              <span class="plan-num">60</span>
+              <span class="plan-txt"><b>يومًا</b><small>11 صفحة في اليوم</small></span>
+              <span class="plan-go">›</span>
+            </button>
           </div>
           <div class="row" style="justify-content:center;margin-top:12px">
             <input id="khatmah-days" type="number" min="7" max="365" value="30" aria-label="عدد الأيام" style="width:96px">

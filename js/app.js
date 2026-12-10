@@ -310,6 +310,34 @@
     ['settings', 'settings', 'الإعدادات']
   ];
 
+
+  const IC_MUSHAF = '<svg viewBox="0 0 48 48" class="isl-ic" aria-hidden="true">'
+    + '<path d="M4.5 11.5c6.4-3.4 13-3.4 19.5 0 6.5-3.4 13.1-3.4 19.5 0v26.5c-6.4-3.4-13-3.4-19.5 0-6.5-3.4-13.1-3.4-19.5 0z" fill="none" stroke="var(--gold)" stroke-width="2.3" stroke-linejoin="round"/>'
+    + '<path d="M24 11.5v26.5" stroke="currentColor" stroke-width="1.9"/>'
+    + '<path d="M10.5 18.5h8.5M10.5 23.5h8.5M10.5 28.5h6M29 18.5h8.5M29 23.5h8.5M32 28.5h5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".5"/>'
+    + '<circle cx="24" cy="9" r="1.9" fill="var(--gold)"/></svg>';
+
+  const IC_TASBEEH = '<svg viewBox="0 0 48 48" class="isl-ic" aria-hidden="true">'
+    + '<circle cx="24" cy="19" r="13" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="0.1 5.4"/>'
+    + '<path d="M24 32v2.4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'
+    + '<ellipse cx="24" cy="39" rx="3.4" ry="4.4" fill="var(--gold)"/>'
+    + '<path d="M24 43.4v2.4M21.6 44.6l1 1.6M26.4 44.6l-1 1.6" stroke="var(--gold)" stroke-width="1.5" stroke-linecap="round"/></svg>';
+
+  const IC_ADHKAR = '<svg viewBox="0 0 48 48" class="isl-ic" aria-hidden="true">'
+    + '<path d="M9 42V22.5a15 15 0 0 1 30 0V42z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/>'
+    + '<path d="M16.5 42V24a7.5 7.5 0 0 1 15 0v18" fill="none" stroke="currentColor" stroke-width="1.9" opacity=".42"/>'
+    + '<circle cx="24" cy="16.5" r="2.7" fill="var(--gold)"/>'
+    + '<path d="M19 34h10M21 38.5h6" stroke="var(--gold)" stroke-width="2.1" stroke-linecap="round"/></svg>';
+
+  const IC_QIBLA = '<svg viewBox="0 0 48 48" class="isl-ic" aria-hidden="true">'
+    + '<circle cx="24" cy="24" r="17.5" fill="none" stroke="currentColor" stroke-width="2.3"/>'
+    + '<path d="M24 2.5v5.5M24 40v5.5M2.5 24H8M40 24h5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".45"/>'
+    + '<path d="M24 8.5l4.6 11.2h-9.2z" fill="var(--gold)"/>'
+    + '<rect x="17.6" y="27" width="12.8" height="10.4" rx="1.6" fill="currentColor"/>'
+    + '<path d="M17.6 30.6h12.8" stroke="var(--gold)" stroke-width="2.1"/></svg>';
+
+  const BEAD_SVG = '<svg viewBox="0 0 24 24" style="width:25px;height:25px;fill:none">' + '<circle cx="12" cy="9.4" r="6.2" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="0.1 4.32"/>' + '<circle cx="12" cy="18" r="2.2" fill="currentColor"/>' + '<path d="M12 20.4v2.1M10 21.3l.9 1.5M14 21.3l-.9 1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+
   async function renderHome() {
     const app = document.getElementById('app');
     const now = new Date();
@@ -324,22 +352,39 @@
     // 1. Compact Date Strip & Next Prayer Card
     const hijriStr = formatDateSafe(now, 'islamic-umalqura');
     const gregStr = formatDateSafe(now, 'gregory');
-    const dateStrip =
-      '<div class="hm-date-strip">' +
-        '<span>' + hijriStr + '</span>' +
-        '<span>' + gregStr + '</span>' +
-      '</div>';
-
-    const nextPrayerCard =
-      '<button class="hm-prayer" type="button" onclick="NoorApp.go(\'prayer\')">' +
-        '<div>' +
-          '<div class="hm-prayer-lbl">' + icon('clock', 14) + ' الصلاة القادمة</div>' +
-          '<div class="hm-prayer-main">' +
-            '<b id="home-np-name">' + (nextPrayer ? nextPrayer.name : 'مواقيت الصلاة') + '</b>' +
-            '<span id="home-np-time" class="hm-prayer-time">' + (nextPrayer ? N(nextPrayer.time) : '') + '</span>' +
+    let skyName = 'isha';
+    let skyNight = '1';
+    let homeCity = '';
+    let homeQibla = null;
+    try {
+      if (window.NoorPrayer) {
+        if (window.NoorPrayer.skyState) skyName = window.NoorPrayer.skyState();
+        if (window.NoorPrayer.skyIsNight) skyNight = window.NoorPrayer.skyIsNight() ? '1' : '0';
+        if (window.NoorPrayer.cityName) homeCity = window.NoorPrayer.cityName();
+        if (window.NoorPrayer.qiblaDeg) homeQibla = window.NoorPrayer.qiblaDeg();
+      }
+    } catch (e) {}
+    const kaabaSvg = (window.NoorPrayer && window.NoorPrayer.kaabaSvg) ? window.NoorPrayer.kaabaSvg() : '';
+    const heroStars = (window.NoorPrayer && window.NoorPrayer.skyStars) ? window.NoorPrayer.skyStars() : '';
+    const heroCard =
+      '<button class="ph ph-home" type="button" data-sky="' + skyName + '" data-night="' + skyNight + '" onclick="NoorApp.go(\'prayer\')">' +
+        '<div class="ph-sky"></div>' +
+        '<div class="ph-stars">' + heroStars + '</div>' +
+        '<div class="ph-moon"></div>' +
+        '<div class="ph-in">' +
+          '<div class="ph-top">' +
+            '<div><div class="ph-city">' + (homeCity || 'مواقيت الصلاة') + '</div>' +
+              '<div class="ph-hij">' + hijriStr + '</div></div>' +
+            '<div class="ph-qib"><div class="ph-deg">القبلة ' + (homeQibla === null ? '—' : N(String(homeQibla)) + '°') + '</div></div>' +
+          '</div>' +
+          '<div class="ph-mid">' +
+            '<div><div class="ph-lbl">الصلاة القادمة</div>' +
+              '<div class="ph-nm" id="home-np-name">' + (nextPrayer ? nextPrayer.name : 'مواقيت الصلاة') + '</div>' +
+              '<div class="ph-pill" id="home-np-cd">' + (nextPrayer ? 'باقي ' + N(nextPrayer.countdown) : 'عرض المواقيت') + '</div></div>' +
+            '<div class="ph-time" id="home-np-time">' + (nextPrayer ? N(nextPrayer.time) : '') + '</div>' +
           '</div>' +
         '</div>' +
-        '<span id="home-np-cd" class="hm-prayer-pill">' + (nextPrayer ? 'باقي ' + N(nextPrayer.countdown) : 'عرض المواقيت') + '</span>' +
+        kaabaSvg +
       '</button>';
 
     // 2. Compact Verse of the Day Card
@@ -363,7 +408,7 @@
           '<b>' + icon('bookOpen', 17) + ' متابعة القراءة</b>' +
           '<span class="mut" id="home-last-label" style="font-size:0.84rem">' + continueSub + '</span>' +
         '</div>' +
-        '<button class="btn btn-gold hm-cta-full" type="button" onclick="NoorApp.go(\'quran\',\'' + continueTarget + '\')">' + icon('play', 16) + ' اقرأ الآن</button>' +
+        '<button class="btn hm-cta-full" type="button" onclick="NoorApp.go(\'quran\',\'' + continueTarget + '\')">' + icon('play', 16) + ' اقرأ الآن</button>' +
       '</div>';
 
     // 4. Compact Smart Memorization Card
@@ -416,21 +461,32 @@
     } catch (e) {}
 
     app.innerHTML =
-      dateStrip +
-      nextPrayerCard +
-      ayahCard +
-      continueCard +
-      tasmieCard +
+      heroCard +
       khatmahCard +
-      '<div class="hm-grid">' +
-        TILES.map(function (t) {
-          return (
-            '<button class="hm-tile" type="button" onclick="NoorApp.go(\'' + t[0] + '\')">' +
-              '<span class="hm-tile-ic">' + icon(t[1], 19) + '</span>' +
-              '<span>' + t[2] + '</span>' +
-            '</button>'
-          );
-        }).join('') +
+      continueCard +
+      '<div class="sec-head">المصحف والذكر</div>' +
+      '<div class="qgrid">' +
+        '<button class="qtile" type="button" onclick="NoorApp.go(\'mushaf\')"><span class="qic">' + IC_MUSHAF + '</span>' +
+          '<span><b>المصحف</b><small>604 صفحة</small></span></button>' +
+        '<button class="qtile" type="button" onclick="NoorApp.go(\'tasbeeh\')"><span class="qic">' + IC_TASBEEH + '</span>' +
+          '<span><b>المسبحة</b><small>عدّاد التسبيح</small></span></button>' +
+        '<button class="qtile bead" type="button" onclick="NoorApp.go(\'adhkar\')"><span class="qic">' + IC_ADHKAR + '</span>' +
+          '<span><b>الأذكار</b><small>صباح ومساء</small></span></button>' +
+        '<button class="qtile" type="button" onclick="NoorApp.go(\'qibla\')"><span class="qic">' + IC_QIBLA + '</span>' +
+          '<span><b>القبلة</b><small>اتجاه الكعبة</small></span></button>' +
+      '</div>' +
+      '<div class="sec-head">المزيد</div>' +
+      '<div class="chips">' +
+        '<button class="chip" type="button" onclick="NoorApp.go(\'hadith\')">' + icon('scroll', 20) + '<b>الحديث</b></button>' +
+        '<button class="chip" type="button" onclick="NoorApp.go(\'seerah\')">' + icon('moon', 20) + '<b>السيرة</b></button>' +
+        '<button class="chip" type="button" onclick="NoorApp.go(\'names\')">' + icon('sparkles', 20) + '<b>الأسماء</b></button>' +
+        '<button class="chip" type="button" onclick="NoorApp.go(\'quiz\')">' + icon('award', 20) + '<b>الاختبار</b></button>' +
+      '</div>' +
+      '<div class="actions-row" style="margin:2px 0 4px">' +
+        '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'quran\')">القرآن الكريم</button>' +
+        '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'mutashabihat\')">المتشابهات</button>' +
+        '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'duas\')">الأدعية</button>' +
+        '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'settings\')">الإعدادات</button>' +
       '</div>' +
       '<div class="card hm-daily">' +
         '<b style="font-size:0.92rem">' + icon('scroll', 16) + ' حديث اليوم (صحيح)</b>' +
