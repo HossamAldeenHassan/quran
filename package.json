@@ -4,7 +4,7 @@
   "private": true,
   "description": "نور الإسلام – Noor Al Islam Offline-First Islamic & Quran App (PWA + Android APK)",
   "scripts": {
-    "prepare:www": "node -e \"const fs=require('fs'),p=require('path');fs.rmSync('www',{recursive:true,force:true});fs.mkdirSync('www',{recursive:true});for(const f of ['index.html','styles.css','manifest.json','sw.js'])fs.copyFileSync(f,p.join('www',f));for(const d of ['js','data','fonts','lib','assets','audio'])fs.cpSync(d,p.join('www',d),{recursive:true});console.log('Prepared www directory');\"",
+    "prepare:www": "node -e \"const fs=require('fs'),p=require('path');fs.rmSync('www',{recursive:true,force:true});fs.mkdirSync('www/data',{recursive:true});for(const f of ['index.html','tarteel-test.html','styles.css','manifest.json','sw.js'])fs.copyFileSync(f,p.join('www',f));for(const f of fs.readdirSync('data'))if(f.endsWith('.json'))fs.copyFileSync(p.join('data',f),p.join('www/data',f));for(const d of ['js','fonts','lib','assets','audio'])fs.cpSync(d,p.join('www',d),{recursive:true});console.log('Prepared www directory');\"",
     "cap:sync": "npm run prepare:www && npx cap sync android"
   },
   "dependencies": {

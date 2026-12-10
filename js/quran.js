@@ -66,6 +66,34 @@
     } catch (e) {}
   }
 
+  const BASMALA_TEXT = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
+  const BASMALA_PREFIX_RX = /^ب\u0651?\u0650سْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\s*/;
+  const WAQF_ONLY_RX = /^[\u06D6-\u06ED\u06DE\u06E9]+$/;
+
+  function getDisplayAyahText(surahNum, ayahNum, rawText) {
+    if (Number(ayahNum) === 1 && Number(surahNum) !== 1 && Number(surahNum) !== 9) {
+      return String(rawText || '').replace(BASMALA_PREFIX_RX, '');
+    }
+    return String(rawText || '');
+  }
+
+  function renderWordsHtml(displayText) {
+    const tokens = String(displayText || '').trim().split(/\s+/);
+    const out = [];
+    let wordIdx = 0;
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (!tok) continue;
+      if (WAQF_ONLY_RX.test(tok)) {
+        out.push('<span class="waqf">' + tok + '</span>');
+      } else {
+        out.push('<span class="w" data-w="' + wordIdx + '">' + tok + '</span>');
+        wordIdx++;
+      }
+    }
+    return out.join(' ');
+  }
+
   function clearTafsirMemory() {
     externalTafsirCache.clear();
   }
@@ -386,12 +414,14 @@
         .map(([k, v]) => `<option value="${k}" ${k === S.tafsir ? 'selected' : ''}>${v.label}</option>`)
         .join('');
 
+      const isDl = window.NoorAudio && window.NoorAudio.isSurahDownloaded && window.NoorAudio.isSurahDownloaded(sn);
       const headerHtml = `
         <div class="card hero">
           <h2 class="quran-text" translate="no" style="color:#f4d97a;font-size:1.65rem;margin:0">${s.name}</h2>
           <div class="mut">${s.revelationType === 'Meccan' ? 'سورة مكية' : 'سورة مدنية'} · ${N(s.ayahCount)} آية · صفحة ${N(s.ayahs[0].page)}</div>
           <div class="actions-row" style="justify-content:center;margin-top:12px">
             <button class="btn btn-gold" type="button" onclick="NoorAudio.play(${sn},1)">${window.NoorApp.icon('play', 18)} استماع للسورة</button>
+            <button id="dl-surah-btn" class="btn btn-outline ${isDl ? 'active' : ''}" type="button" onclick="NoorAudio.downloadSurah(${sn},this)">${window.NoorApp.icon(isDl ? 'check' : 'download', 18)} ${isDl ? 'متاحة أوفلاين ✓' : 'نزّل السورة'}</button>
             ${sn > 1 ? `<button class="btn btn-outline" type="button" onclick="NoorApp.go('quran','${sn - 1}')">السورة السابقة</button>` : ''}
             ${sn < 114 ? `<button class="btn btn-outline" type="button" onclick="NoorApp.go('quran','${sn + 1}')">السورة التالية</button>` : ''}
           </div>
@@ -415,19 +445,24 @@
           </div>
         </div>`;
 
+      const basmalaHtml = (sn !== 1 && sn !== 9)
+        ? '<div class="basmala" translate="no">' + BASMALA_TEXT + '</div>'
+        : '';
+
       let bodyHtml = '';
       if (S.mode === 'page') {
-        bodyHtml = `<div class="card quran-text" translate="no" style="text-align:justify">${
-          s.ayahs.map(a => `<span class="mushaf-ayah" id="ayah-${sn}-${a.numberInSurah}" data-surah="${sn}" data-ayah="${a.numberInSurah}" onclick="NoorAudio.play(${sn},${a.numberInSurah})">${a.text} <span class="ayah-num">﴿${N(a.numberInSurah)}﴾</span>${a.sajda ? ' <span class="sajda-mark" title="آية سجدة تلاوة">۩ سجدة</span>' : ''} </span>`).join('')
+        bodyHtml = `<div class="card quran-text" translate="no" style="text-align:justify">${basmalaHtml}${
+          s.ayahs.map(a => `<span class="mushaf-ayah" id="ayah-${sn}-${a.numberInSurah}" data-surah="${sn}" data-ayah="${a.numberInSurah}" onclick="NoorAudio.play(${sn},${a.numberInSurah})">${renderWordsHtml(getDisplayAyahText(sn, a.numberInSurah, a.text))} <span class="ayah-num">﴿${N(a.numberInSurah)}﴾</span>${a.sajda ? ' <span class="sajda-mark" title="آية سجدة تلاوة">۩ سجدة</span>' : ''} </span>`).join('')
         }</div>`;
       } else {
-        bodyHtml = s.ayahs.map(a => {
+        bodyHtml = (basmalaHtml ? '<div class="card quran-text" style="padding:10px 14px">' + basmalaHtml.replace('margin: 0 0 0.6em', '') + '</div>' : '') + s.ayahs.map(a => {
           const key = `${sn}-${a.numberInSurah}`;
           const isFav = S.fav.q.includes(key);
           const sajdaTag = a.sajda ? ' <span class="sajda-mark" title="آية سجدة تلاوة">۩ سجدة تلاوة</span>' : '';
+          const dispText = getDisplayAyahText(sn, a.numberInSurah, a.text);
           return `
             <div class="card ayah-card" id="ayah-${sn}-${a.numberInSurah}" data-surah="${sn}" data-ayah="${a.numberInSurah}">
-              <div class="quran-text" translate="no">${a.text} <span class="ayah-num">﴿${N(a.numberInSurah)}﴾</span>${sajdaTag}</div>
+              <div class="quran-text" translate="no">${renderWordsHtml(dispText)} <span class="ayah-num">﴿${N(a.numberInSurah)}﴾</span>${sajdaTag}</div>
               <div class="actions-row">
                 <button class="btn" type="button" aria-label="استماع للآية ${a.numberInSurah}" onclick="NoorAudio.play(${sn},${a.numberInSurah})">${window.NoorApp.icon('play', 16)} استماع</button>
                 <button class="btn btn-outline" type="button" onclick="NoorQuran.toggleTafsir(${sn},${a.numberInSurah})">${window.NoorApp.icon('bookOpen', 16)} تفسير</button>
@@ -533,14 +568,14 @@
   function copyAyah(surahNum, ayahNum) {
     const rec = getAyahRecord(surahNum, ayahNum);
     if (!rec) return;
-    const txt = `${rec.a.text} ﴿${window.NoorApp.N(ayahNum)}﴾ — ${rec.s.name}`;
+    const txt = `${getDisplayAyahText(surahNum, ayahNum, rec.a.text)} ﴿${window.NoorApp.N(ayahNum)}﴾ — ${rec.s.name}`;
     window.NoorApp.copyText(txt);
   }
 
   function shareAyah(surahNum, ayahNum) {
     const rec = getAyahRecord(surahNum, ayahNum);
     if (!rec) return;
-    const txt = `${rec.a.text} ﴿${window.NoorApp.N(ayahNum)}﴾ — ${rec.s.name}`;
+    const txt = `${getDisplayAyahText(surahNum, ayahNum, rec.a.text)} ﴿${window.NoorApp.N(ayahNum)}﴾ — ${rec.s.name}`;
     window.NoorApp.shareText(txt, rec.s.name);
   }
 
@@ -630,16 +665,16 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    const verseStr = `${rec.a.text} ﴿${window.NoorApp.N(ayahNum)}﴾`;
+    const verseStr = `${getDisplayAyahText(surahNum, ayahNum, rec.a.text)} ﴿${window.NoorApp.N(ayahNum)}﴾`;
     const len = verseStr.length;
     const ratio = len > 800 ? 1.42 : len > 400 ? 1.58 : 1.85;
     const maxW = W - 150;
     let fontSize = len > 900 ? 24 : len > 500 ? 30 : len > 260 ? 34 : len > 140 ? 42 : 52;
-    ctx.font = `${fontSize}px UthmanicHafs, AmiriQuran, serif`;
+    ctx.font = `${fontSize}px Scheherazade, AmiriQuran, UthmanicHafs, serif`;
     let lines = wrapTextLines(ctx, verseStr, maxW);
     while (lines.length * (fontSize * ratio) > 620 && fontSize > 14) {
       fontSize -= 2;
-      ctx.font = `${fontSize}px UthmanicHafs, AmiriQuran, serif`;
+      ctx.font = `${fontSize}px Scheherazade, AmiriQuran, UthmanicHafs, serif`;
       lines = wrapTextLines(ctx, verseStr, maxW);
     }
 
@@ -852,9 +887,13 @@
       for (const a of ayahs) {
         if (a.numberInSurah === 1) {
           chunks.push(`<div class="surah-banner" translate="no">${a.surahName}</div>`);
+          if (a.surahNumber !== 1 && a.surahNumber !== 9) {
+            chunks.push(`<div class="basmala" translate="no">${BASMALA_TEXT}</div>`);
+          }
         }
+        const dispText = getDisplayAyahText(a.surahNumber, a.numberInSurah, a.text);
         chunks.push(
-          `<span class="mushaf-ayah" id="ayah-${a.surahNumber}-${a.numberInSurah}" data-surah="${a.surahNumber}" data-ayah="${a.numberInSurah}" translate="no" onclick="NoorAudio.play(${a.surahNumber},${a.numberInSurah})">${a.text} <span class="ayah-num">﴿${N(a.numberInSurah)}﴾</span>${a.sajda ? ' <span class="sajda-mark" title="سجدة تلاوة">۩</span>' : ''}</span> `
+          `<span class="mushaf-ayah" id="ayah-${a.surahNumber}-${a.numberInSurah}" data-surah="${a.surahNumber}" data-ayah="${a.numberInSurah}" translate="no" onclick="NoorAudio.play(${a.surahNumber},${a.numberInSurah})">${renderWordsHtml(dispText)} <span class="ayah-num">﴿${N(a.numberInSurah)}﴾</span>${a.sajda ? ' <span class="sajda-mark" title="سجدة تلاوة">۩</span>' : ''}</span> `
         );
       }
       const hizbNum = Math.ceil((ayahs[0].hizbQuarter || 1) / 4);

@@ -1,4 +1,12 @@
 @font-face {
+  font-family: 'Scheherazade';
+  src: url('./fonts/scheherazade-new-arabic.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
   font-family: 'UthmanicHafs';
   src: url('./fonts/UthmanicHafs1-Ver09.woff2') format('woff2');
   font-weight: 400;
@@ -299,7 +307,7 @@ h3 {
 
 /* Quran Typography */
 .quran-text {
-  font-family: 'UthmanicHafs', 'AmiriQuran', serif;
+  font-family: 'Scheherazade', 'AmiriQuran', 'UthmanicHafs', serif;
   font-size: var(--fs);
   line-height: 2.18;
   letter-spacing: 0;
@@ -308,9 +316,36 @@ h3 {
 
 .ayah-num {
   color: var(--accent);
-  font-family: 'UthmanicHafs', 'AmiriQuran', serif;
+  font-family: 'Scheherazade', 'AmiriQuran', 'UthmanicHafs', serif;
   font-size: 0.94em;
   white-space: nowrap;
+}
+
+.basmala {
+  display: block;
+  text-align: center;
+  margin: 0 0 0.6em;
+  font-family: 'Scheherazade', 'AmiriQuran', 'UthmanicHafs', serif;
+  font-size: 0.92em;
+  line-height: 1.6;
+  color: var(--accent);
+}
+
+.w {
+  transition: background-color 0.12s ease, color 0.12s ease;
+  border-radius: 4px;
+  padding: 0 2px;
+}
+
+.w.w-active {
+  background: rgba(212, 175, 55, 0.36);
+  color: var(--primary);
+  font-weight: 700;
+}
+
+body.dark .w.w-active {
+  background: rgba(229, 193, 88, 0.32);
+  color: #f8e59a;
 }
 
 .ayah-card.playing,
@@ -558,7 +593,7 @@ body.sepia .mushaf-page {
 .mushaf-text {
   flex: 1;
   text-align: justify;
-  font-family: 'UthmanicHafs', 'AmiriQuran', serif;
+  font-family: 'Scheherazade', 'AmiriQuran', 'UthmanicHafs', serif;
   font-size: var(--mz);
   line-height: 2.15;
   letter-spacing: 0;
@@ -567,7 +602,7 @@ body.sepia .mushaf-page {
 
 .surah-banner {
   text-align: center;
-  font-family: 'UthmanicHafs', 'AmiriQuran', serif;
+  font-family: 'Scheherazade', 'AmiriQuran', 'UthmanicHafs', serif;
   font-size: 1.15em;
   color: var(--accent);
   background: url('./assets/surah-frame.svg') center/100% 100% no-repeat;
@@ -800,6 +835,21 @@ body.sepia .mushaf-page {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.audio-error {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(178, 34, 34, 0.28);
+  border: 1px solid rgba(255, 180, 180, 0.55);
+  color: #ffe8e8;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.88rem;
 }
 
 /* Bottom Navigation / Desktop Rail */

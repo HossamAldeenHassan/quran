@@ -1,4 +1,4 @@
-const CACHE_STATIC = 'noor-static-v5';
+const CACHE_STATIC = 'noor-static-v7';
 const CACHE_DATA = 'noor-data-v1';
 const CACHE_AUDIO = 'noor-audio-v1';
 const CACHE_DYNAMIC = 'noor-dynamic-v1';
@@ -16,6 +16,7 @@ const PRECACHE_URLS = [
   './js/adhkar.js',
   './js/prayer.js',
   './js/app.js',
+  './fonts/scheherazade-new-arabic.woff2',
   './fonts/cairo-arabic-400.woff2',
   './fonts/cairo-arabic-700.woff2',
   './fonts/UthmanicHafs1-Ver09.woff2',

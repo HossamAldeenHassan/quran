@@ -1,0 +1,728 @@
+(function () {
+  'use strict';
+
+  const ICONS = {
+    home: '<path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/>',
+    bookOpen: '<path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H12v18H4.5A2.5 2.5 0 0 1 2 18.5v-13zM22 5.5A2.5 2.5 0 0 0 19.5 3H12v18h7.5a2.5 2.5 0 0 0 2.5-2.5v-13z"/>',
+    book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    sunrise: '<path d="M12 2v4M4.93 10.93l1.41 1.41M2 18h2M20 18h2M19.07 10.93l-1.41 1.41M22 22H2M8 18a4 4 0 0 1 8 0"/>',
+    heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+    scroll: '<path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/>',
+    beads: '<circle cx="12" cy="5" r="2.2"/><circle cx="17" cy="8" r="2.2"/><circle cx="18.5" cy="13.5" r="2.2"/><circle cx="15" cy="18.5" r="2.2"/><circle cx="9" cy="18.5" r="2.2"/><circle cx="5.5" cy="13.5" r="2.2"/><circle cx="7" cy="8" r="2.2"/>',
+    compass: '<circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5"/>',
+    sparkles: '<path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3z"/><path d="M5 17l.8 2.2L8 20l-2.2.8L5 23l-.8-2.2L2 20l2.2-.8L5 17z"/><path d="M19 14l.8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8L19 14z"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>',
+    moon: '<path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/>',
+    award: '<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+    fileText: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
+    play: '<polygon points="6 4 20 12 6 20 6 4"/>',
+    pause: '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
+    skipPrev: '<polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/>',
+    skipNext: '<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>',
+    repeat: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+    timer: '<line x1="10" y1="2" x2="14" y2="2"/><line x1="12" y1="14" x2="15" y2="11"/><circle cx="12" cy="14" r="8"/>',
+    close: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+    star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+    starFilled: '<polygon fill="currentColor" points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
+    bookmark: '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
+    zoomIn: '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/>',
+    zoomOut: '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/>',
+    bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+    mapPin: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
+    refresh: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+    check: '<polyline points="20 6 9 17 4 12"/>',
+    x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+    alert: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>'
+  };
+
+  function icon(name, size) {
+    const s = size || 20;
+    const body = ICONS[name] || ICONS.sparkles;
+    return '<span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + body + '</svg></span>';
+  }
+
+  let S = {};
+  function safeGetStorage() {
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage.noor) {
+        return JSON.parse(localStorage.noor);
+      }
+    } catch (e) {}
+    return {};
+  }
+
+  function sv() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.noor = JSON.stringify(S);
+      }
+    } catch (e) {}
+  }
+
+  S = safeGetStorage();
+  if (!S || typeof S !== 'object') S = {};
+
+  let prefersDark = false;
+  try {
+    prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  } catch (e) {}
+
+  const THEMES = ['light', 'sepia', 'dark'];
+  const THEME_LABELS = {
+    light: 'الوضع النهاري',
+    sepia: 'الوضع الورقي',
+    dark: 'الوضع الليلي'
+  };
+  const THEME_SHORT = {
+    light: 'نهاري',
+    sepia: 'ورقي',
+    dark: 'ليلي'
+  };
+  const THEME_ICON_NAME = {
+    light: 'sun',
+    sepia: 'fileText',
+    dark: 'moon'
+  };
+
+  function ensureDefaults() {
+    if (!S.fav || typeof S.fav !== 'object') S.fav = { q: [], h: [], d: [] };
+    if (!Array.isArray(S.fav.q)) S.fav.q = [];
+    if (!Array.isArray(S.fav.h)) S.fav.h = [];
+    if (!Array.isArray(S.fav.d)) S.fav.d = [];
+    if (!S.fs) S.fs = 24;
+    if (!S.mz) S.mz = 24;
+    if (!S.mp) S.mp = 1;
+    if (!S.rec) S.rec = 'Alafasy_128kbps';
+    if (!S.mode) S.mode = 'ayah';
+    if (S.vol === undefined || S.vol === null) S.vol = 1;
+    if (!S.tsb || typeof S.tsb !== 'object') S.tsb = {};
+    if (S.last === undefined) S.last = null;
+
+    if (THEMES.indexOf(S.theme) === -1) {
+      S.theme = typeof S.dark === 'boolean' ? (S.dark ? 'dark' : 'light') : (prefersDark ? 'dark' : 'light');
+    }
+    S.dark = S.theme === 'dark';
+  }
+  ensureDefaults();
+
+  const N = function (n) {
+    return String(n).replace(/\d/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; });
+  };
+
+  let toastTimer = null;
+  function toast(text) {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = text;
+    el.style.display = 'block';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.style.display = 'none'; }, 3000);
+  }
+
+  function applyRootCSS() {
+    document.documentElement.style.setProperty('--fs', S.fs + 'px');
+    document.documentElement.style.setProperty('--mz', S.mz + 'px');
+    document.body.classList.toggle('dark', S.theme === 'dark');
+    document.body.classList.toggle('sepia', S.theme === 'sepia');
+    const btn = document.getElementById('theme-btn');
+    if (btn) {
+      const label = THEME_LABELS[S.theme] || THEME_LABELS.light;
+      const shortLbl = THEME_SHORT[S.theme] || THEME_SHORT.light;
+      const icName = THEME_ICON_NAME[S.theme] || 'sun';
+      btn.setAttribute('aria-label', 'المظهر الحالي: ' + label + ' — اضغط للتبديل');
+      btn.setAttribute('title', label);
+      btn.innerHTML = icon(icName, 18) + '<span>' + shortLbl + '</span>';
+    }
+  }
+
+  function setTheme(mode) {
+    if (THEMES.indexOf(mode) === -1) return;
+    S.theme = mode;
+    S.dark = mode === 'dark';
+    sv();
+    applyRootCSS();
+    toast('تم التبديل إلى ' + THEME_LABELS[mode]);
+  }
+
+  function toggleTheme() {
+    const idx = THEMES.indexOf(S.theme);
+    const next = THEMES[(idx + 1) % THEMES.length];
+    setTheme(next);
+    if (location.hash === '#settings') renderSettings();
+  }
+
+  function setFontSize(px) {
+    S.fs = Math.max(16, Math.min(42, Number(px) || 24));
+    sv();
+    applyRootCSS();
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        toast('تم النسخ إلى الحافظة');
+      }).catch(function () {
+        toast('تعذّر النسخ في هذا المتصفح');
+      });
+    } else {
+      toast('النسخ غير مدعوم في هذا المتصفح');
+    }
+  }
+
+  function shareText(text, title) {
+    if (!title) title = 'نور الإسلام';
+    if (navigator.share) {
+      navigator.share({ title: title, text: text }).catch(function () { copyText(text); });
+    } else {
+      copyText(text);
+    }
+  }
+
+  function formatDateSafe(date, cal) {
+    try {
+      return new Intl.DateTimeFormat('ar-EG-u-ca-' + cal, {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      }).format(date);
+    } catch (e) {
+      try {
+        return new Intl.DateTimeFormat('ar-EG', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric'
+        }).format(date);
+      } catch (e2) {
+        return date.toLocaleDateString();
+      }
+    }
+  }
+
+  function escFallback(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function renderFatalError(err) {
+    const app = document.getElementById('app');
+    if (!app) return;
+    const msgText = err && err.message ? err.message : String(err || 'خطأ غير متوقع أثناء التشغيل');
+    app.innerHTML =
+      '<div class="card">' +
+        '<h2 style="margin-top:0">' + icon('alert', 22) + ' تعذّر عرض الصفحة</h2>' +
+        '<p class="mut">' + escFallback(msgText) + '</p>' +
+        '<div class="actions-row">' +
+          '<button class="btn" type="button" onclick="location.reload()">' + icon('refresh', 18) + ' إعادة المحاولة</button>' +
+          '<button class="btn btn-outline" type="button" onclick="NoorApp.resetApp()">إعادة ضبط التطبيق</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  async function resetApp() {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.removeItem('noor');
+    } catch (e) {}
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+      }
+    } catch (e) {}
+    location.hash = '#home';
+    location.reload();
+  }
+
+  function exportUserData() {
+    try {
+      const payload = {
+        app: 'NoorAlIslam',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        data: S
+      };
+      const jsonStr = JSON.stringify(payload, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const d = new Date();
+      const dateStamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'noor-al-islam-backup-' + dateStamp + '.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      toast('تم تصدير نسخة احتياطية من بياناتك');
+    } catch (e) {
+      toast('تعذّر تصدير البيانات في هذا المتصفح');
+    }
+  }
+
+  function importUserData(input) {
+    const file = input && input.files && input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function () {
+      try {
+        const parsed = JSON.parse(String(reader.result || '{}'));
+        const restored = parsed && parsed.app === 'NoorAlIslam' && parsed.data ? parsed.data : parsed;
+        if (!restored || typeof restored !== 'object') throw new Error('تنسيق غير صالح');
+        Object.keys(S).forEach(function (k) { delete S[k]; });
+        Object.keys(restored).forEach(function (k) { S[k] = restored[k]; });
+        ensureDefaults();
+        sv();
+        applyRootCSS();
+        if (window.NoorPrayer && window.NoorPrayer.calculateToday) window.NoorPrayer.calculateToday();
+        toast('تم استعادة بياناتك بنجاح');
+        renderSettings();
+      } catch (e) {
+        toast('ملف النسخة الاحتياطية غير صالح');
+      }
+      input.value = '';
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  const TILES = [
+    ['mushaf', 'bookOpen', 'المصحف الشريف'],
+    ['quran', 'book', 'القرآن الكريم'],
+    ['khatmah', 'target', 'متابعة الختمة'],
+    ['prayer', 'clock', 'مواقيت الصلاة'],
+    ['adhkar', 'sunrise', 'الأذكار'],
+    ['duas', 'heart', 'الأدعية'],
+    ['hadith', 'scroll', 'الأحاديث'],
+    ['tasbeeh', 'beads', 'المسبحة'],
+    ['qibla', 'compass', 'القبلة'],
+    ['names', 'sparkles', 'أسماء الله الحسنى'],
+    ['search', 'search', 'بحث شامل'],
+    ['seerah', 'moon', 'السيرة النبوية'],
+    ['quiz', 'award', 'اختبر معلوماتك'],
+    ['settings', 'settings', 'الإعدادات']
+  ];
+
+  async function renderHome() {
+    const app = document.getElementById('app');
+    const now = new Date();
+    const dayIdx = Math.floor(now.getTime() / 86400000);
+    let nextPrayer = null;
+    try {
+      if (window.NoorPrayer && window.NoorPrayer.getNextPrayerInfo) {
+        nextPrayer = window.NoorPrayer.getNextPrayerInfo();
+      }
+    } catch (e) {}
+
+    // 1. Continue Reading Card (Always top priority right under hero)
+    const continueTarget = S.last ? String(S.last) : '1-1';
+    const continueParts = continueTarget.split('-');
+    const continueSub = S.last
+      ? 'آخر موضع: سورة ' + N(continueParts[0]) + ' · الآية ' + N(continueParts[1] || 1)
+      : 'ابدأ القراءة من سورة الفاتحة';
+    const continueCard =
+      '<div class="card row">' +
+        '<div>' +
+          '<b>' + icon('bookOpen', 18) + ' متابعة القراءة</b>' +
+          '<div class="mut" id="home-last-label">' + continueSub + '</div>' +
+        '</div>' +
+        '<button class="btn" type="button" onclick="NoorApp.go(\'quran\',\'' + continueTarget + '\')">' + icon('play', 16) + ' اقرأ الآن</button>' +
+      '</div>';
+
+    // 2. Khatmah Progress Card
+    let khatmahCard = '';
+    try {
+      if (window.NoorQuran && window.NoorQuran.getKhatmahSummary) {
+        const ks = window.NoorQuran.getKhatmahSummary();
+        if (ks.active) {
+          khatmahCard =
+            '<div class="card">' +
+              '<div class="row">' +
+                '<b>' + icon('target', 18) + ' ورد الختمة اليوم (' + N(ks.pct) + '٪)</b>' +
+                '<span class="mut">' + N(ks.completedPages) + ' / ٦٠٤ صفحة</span>' +
+              '</div>' +
+              '<div class="progress-bar"><div class="progress-fill" style="width:' + ks.pct + '%"></div></div>' +
+              '<div class="row">' +
+                '<span class="mut">' + (ks.isDone ? 'مبارك إتمام الختمة!' : 'اليوم: صفحة ' + N(ks.fromPage) + ' – ' + N(ks.toPage)) + '</span>' +
+                '<div class="actions-row" style="margin-top:0">' +
+                  (ks.isDone ? '' : '<button class="btn" type="button" onclick="NoorApp.go(\'mushaf\',\'' + ks.fromPage + '\')">اقرأ الورد</button>') +
+                  '<button class="btn btn-outline" type="button" onclick="NoorApp.go(\'khatmah\')">التفاصيل</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>';
+        } else {
+          khatmahCard =
+            '<div class="card row">' +
+              '<div><b>' + icon('target', 18) + ' ختمة القرآن الكريم</b><div class="mut">ابدأ خطة ورد يومي وتابع تقدمك دون إنترنت</div></div>' +
+              '<button class="btn btn-outline" type="button" onclick="NoorApp.go(\'khatmah\')">ابدأ ختمة</button>' +
+            '</div>';
+        }
+      }
+    } catch (e) {}
+
+    app.innerHTML =
+      '<div class="card hero">' +
+        '<div class="mut">' + formatDateSafe(now, 'islamic-umalqura') + '<br>' + formatDateSafe(now, 'gregory') + '</div>' +
+        '<button id="home-next-prayer" class="pill-next" type="button" onclick="NoorApp.go(\'prayer\')">' +
+          icon('clock', 18) + ' ' +
+          (nextPrayer ? 'الصلاة القادمة: ' + nextPrayer.name + ' (' + N(nextPrayer.time) + ') · بعد ' + N(nextPrayer.countdown) : 'مواقيت الصلاة') +
+        '</button>' +
+        '<div id="home-ayah" class="quran-text" translate="no" style="margin-top:12px;color:#ffffff">…</div>' +
+        '<small id="home-ayah-ref" class="accent-text"></small>' +
+      '</div>' +
+      continueCard +
+      khatmahCard +
+      '<div class="grid">' +
+        TILES.map(function (t) {
+          return (
+            '<button class="tile" type="button" onclick="NoorApp.go(\'' + t[0] + '\')">' +
+              '<span class="tile-icon-wrap">' + icon(t[1], 22) + '</span>' +
+              '<span>' + t[2] + '</span>' +
+            '</button>'
+          );
+        }).join('') +
+      '</div>' +
+      '<div class="card">' +
+        '<b>' + icon('scroll', 18) + ' حديث اليوم (صحيح)</b>' +
+        '<div id="home-hadith" style="margin-top:6px;line-height:1.9">…</div>' +
+        '<small id="home-hadith-ref" class="mut"></small>' +
+      '</div>' +
+      '<div class="card">' +
+        '<b>' + icon('sparkles', 18) + ' ذكر اليوم</b>' +
+        '<div id="home-dhikr" style="margin-top:6px;line-height:1.9">…</div>' +
+        '<small id="home-dhikr-ref" class="mut"></small>' +
+      '</div>';
+
+    // Defer heavy JSON fetches slightly after first paint for <500ms mobile boot
+    setTimeout(function () {
+      if (location.hash && location.hash !== '#home') return;
+      if (window.NoorQuran) {
+        window.NoorQuran.loadQuran().then(function (qData) {
+          const ay = window.NoorQuran.getAyahOfDay(dayIdx);
+          const el = document.getElementById('home-ayah');
+          const ref = document.getElementById('home-ayah-ref');
+          if (el && ay) {
+            el.textContent = ay.text;
+            el.style.cursor = 'pointer';
+            el.onclick = function () { go('quran', ay.surah + '-' + ay.ayah); };
+            if (ref) ref.textContent = ay.surahName + ' – الآية ' + N(ay.ayah);
+          }
+          if (S.last) {
+            const parts = String(S.last).split('-');
+            const sObj = qData.surahs[Number(parts[0]) - 1];
+            const lbl = document.getElementById('home-last-label');
+            if (sObj && lbl) lbl.textContent = sObj.name + ' · الآية ' + N(parts[1] || 1);
+          }
+        }).catch(function () {});
+      }
+
+      if (window.NoorHadith) {
+        window.NoorHadith.getDailyHadith(dayIdx).then(function (h) {
+          const el = document.getElementById('home-hadith');
+          const ref = document.getElementById('home-hadith-ref');
+          if (el && h) {
+            el.textContent = h.text;
+            if (ref) ref.textContent = h.sourceAr + ' · ' + h.bookAr + ' · حديث رقم ' + N(h.hadithnumber);
+          }
+        }).catch(function () {});
+      }
+
+      if (window.NoorAdhkar) {
+        window.NoorAdhkar.loadAdhkar().then(function () {
+          const d = window.NoorAdhkar.getDailyDhikr(dayIdx);
+          const el = document.getElementById('home-dhikr');
+          const ref = document.getElementById('home-dhikr-ref');
+          if (el && d) {
+            el.textContent = d.text;
+            if (ref) ref.textContent = d.category;
+          }
+        }).catch(function () {});
+      }
+    }, 120);
+  }
+
+  function renderSettings() {
+    const app = document.getElementById('app');
+    const normRec = window.NoorAudio ? window.NoorAudio.normalizeReciter(S.rec) : S.rec;
+    const recOpts = window.NoorAudio
+      ? Object.entries(window.NoorAudio.RECITERS).map(function (kv) {
+          return '<option value="' + kv[0] + '" ' + (kv[0] === normRec ? 'selected' : '') + '>' + kv[1].name + '</option>';
+        }).join('')
+      : '';
+    const methodOpts = window.NoorPrayer
+      ? window.NoorPrayer.METHODS.map(function (m) {
+          return '<option value="' + m[0] + '" ' + (Number(S.m || 5) === m[0] ? 'selected' : '') + '>' + m[1] + '</option>';
+        }).join('')
+      : '';
+
+    app.innerHTML =
+      '<h2>' + icon('settings', 22) + ' الإعدادات</h2>' +
+      '<div class="card">' +
+        '<div class="row" style="margin-bottom:12px">' +
+          '<span>المظهر العام</span>' +
+          '<div class="actions-row" style="margin-top:0">' +
+            '<button class="btn btn-outline ' + (S.theme === 'light' ? 'active' : '') + '" type="button" onclick="NoorApp.setTheme(\'light\');NoorApp.renderSettings()">' + icon('sun', 18) + ' النهاري</button>' +
+            '<button class="btn btn-outline ' + (S.theme === 'sepia' ? 'active' : '') + '" type="button" onclick="NoorApp.setTheme(\'sepia\');NoorApp.renderSettings()">' + icon('fileText', 18) + ' الورقي</button>' +
+            '<button class="btn btn-outline ' + (S.theme === 'dark' ? 'active' : '') + '" type="button" onclick="NoorApp.setTheme(\'dark\');NoorApp.renderSettings()">' + icon('moon', 18) + ' الليلي</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="row" style="margin-bottom:12px">' +
+          '<span>حجم خط القرآن (' + N(S.fs) + 'px)</span>' +
+          '<input type="range" min="16" max="42" value="' + S.fs + '" aria-label="حجم خط القرآن" oninput="NoorApp.setFontSize(this.value)">' +
+        '</div>' +
+        '<div class="row" style="margin-bottom:12px">' +
+          '<span>طريقة عرض السورة</span>' +
+          '<select aria-label="طريقة عرض السورة" onchange="NoorApp.S.mode=this.value;NoorApp.sv()">' +
+            '<option value="ayah" ' + (S.mode === 'ayah' ? 'selected' : '') + '>آية بآية (مع أزرار التفسير والمفضلة)</option>' +
+            '<option value="page" ' + (S.mode === 'page' ? 'selected' : '') + '>نص متصل</option>' +
+          '</select>' +
+        '</div>' +
+        '<div class="row" style="margin-bottom:12px">' +
+          '<span>القارئ الافتراضي</span>' +
+          '<select aria-label="القارئ الافتراضي" onchange="NoorAudio.setReciter(this.value)">' + recOpts + '</select>' +
+        '</div>' +
+        '<div class="row" style="margin-bottom:12px">' +
+          '<span>مستوى صوت التلاوة</span>' +
+          '<input type="range" min="0" max="1" step="0.1" value="' + S.vol + '" aria-label="مستوى الصوت" oninput="NoorApp.S.vol=+this.value;NoorApp.sv()">' +
+        '</div>' +
+        '<div class="row">' +
+          '<span>طريقة حساب مواقيت الصلاة</span>' +
+          '<select aria-label="طريقة حساب مواقيت الصلاة" onchange="NoorApp.S.m=+this.value;NoorApp.sv();NoorPrayer.calculateToday()">' + methodOpts + '</select>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<b>' + icon('download', 18) + ' تصدير واستيراد بياناتي</b>' +
+        '<p class="mut">احتفظ بنسخة احتياطية من العلامات المرجعية والمفضلة وموضع الختمة وعدادات التسبيح، أو استعدها على جهاز آخر.</p>' +
+        '<div class="actions-row">' +
+          '<button class="btn" type="button" onclick="NoorApp.exportUserData()">' + icon('download', 18) + ' تصدير بياناتي (JSON)</button>' +
+          '<button class="btn btn-outline" type="button" onclick="document.getElementById(\'import-file\').click()">' + icon('upload', 18) + ' استيراد بياناتي (JSON)</button>' +
+          '<input id="import-file" type="file" accept=".json,application/json" style="display:none" onchange="NoorApp.importUserData(this)">' +
+        '</div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<b>' + icon('beads', 18) + ' مختبر التلاوة التجريبي (التسميع الصوتي)</b>' +
+        '<p class="mut">تجربة تتبع التلاوة بالذكاء الاصطناعي محليًا عبر نموذج Tilawa Lite (~٢٥ ميجا عند الطلب، يتتبع دقة الكلمات ولا يقيّم أحكام التجويد).</p>' +
+        '<a class="btn btn-outline" href="./tarteel-test.html">' + icon('play', 18) + ' فتح مختبر التلاوة التجريبي</a>' +
+      '</div>' +
+      '<div class="card">' +
+        '<b>إدارة التخزين دون إنترنت</b>' +
+        '<p class="mut">يُحفظ نص القرآن والتفسير الميسر والأذكار وأسماء الله الحسنى ومواقيت الصلاة محليًا بالكامل. التلاوات الصوتية والتفاسير الإضافية وكتب الحديث تُحفظ تدريجيًا عند استخدامها.</p>' +
+        '<div class="actions-row">' +
+          '<button class="btn btn-outline" type="button" onclick="NoorApp.clearAudioCache()">مسح ذاكرة الصوت المؤقتة</button>' +
+          '<button class="btn btn-outline" type="button" onclick="NoorApp.clearTafsirCache()">مسح التفاسير المحفوظة</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<b>عن التطبيق والمصادر</b>' +
+        '<p class="mut" style="margin-bottom:0">نص القرآن العثماني: Tanzil / AlQuran Cloud (CC BY 3.0) · التفسير: spa5k/tafsir_api (MIT) · مواقيت التلاوة كلمة بكلمة: cpfair/quran-align (CC BY 4.0) · خط المصحف: Scheherazade New (SIL OFL) وAmiri Quran · الأحاديث: fawazahmed0/hadith-api وAhmedBaset · الأذكار وأسماء الله الحسنى: rn0x · الحساب الفلكي للمواقيت: batoulapps/adhan-js (MIT).</p>' +
+      '</div>';
+  }
+
+  async function clearAudioCache() {
+    try {
+      if ('caches' in window) {
+        await caches.delete('noor-audio-v1');
+        toast('تم مسح ذاكرة التلاوات الصوتية المؤقتة');
+      }
+    } catch (e) {}
+  }
+
+  async function clearTafsirCache() {
+    try {
+      if ('caches' in window) await caches.delete('noor-dynamic-v1');
+    } catch (e) {}
+    try {
+      if (typeof indexedDB !== 'undefined') {
+        await new Promise(function (resolve) {
+          const req = indexedDB.deleteDatabase('noor-tafsir-db');
+          req.onsuccess = req.onerror = req.onblocked = function () { resolve(); };
+        });
+      }
+    } catch (e) {}
+    if (window.NoorQuran && window.NoorQuran.clearTafsirMemory) {
+      window.NoorQuran.clearTafsirMemory();
+    }
+    toast('تم مسح ذاكرة التفاسير الإضافية المؤقتة');
+  }
+
+  function go(page, arg) {
+    location.hash = page + (arg ? '/' + encodeURIComponent(arg) : '');
+  }
+
+  function back() {
+    if (history.length > 1) history.back();
+    else go('home');
+  }
+
+  function route() {
+    try {
+      const raw = location.hash.slice(1);
+      const slash = raw.indexOf('/');
+      const page = slash === -1 ? (raw || 'home') : raw.slice(0, slash);
+      const arg = slash === -1 ? undefined : decodeURIComponent(raw.slice(slash + 1));
+
+      const routes = {
+        home: function () { return renderHome(); },
+        quran: function (a) { return window.NoorQuran.renderQuran(a); },
+        mushaf: function (a) { return window.NoorQuran.renderMushaf(a); },
+        khatmah: function () { return window.NoorQuran.renderKhatmah(); },
+        search: function (a) { return window.NoorSearch.renderGlobalSearch(a || ''); },
+        hadith: function () { return window.NoorHadith.renderHadith(); },
+        adhkar: function (a) { return window.NoorAdhkar.renderAdhkar(a); },
+        duas: function (a) { return window.NoorAdhkar.renderDuas(a); },
+        tasbeeh: function () { return window.NoorAdhkar.renderTasbeeh(); },
+        prayer: function () { return window.NoorPrayer.renderPrayer(); },
+        qibla: function () { return window.NoorPrayer.renderQibla(); },
+        seerah: function () { return window.NoorAdhkar.renderSeerah(); },
+        names: function () { return window.NoorAdhkar.renderNames(); },
+        quiz: function () { return window.NoorAdhkar.renderQuiz(); },
+        settings: function () { return renderSettings(); }
+      };
+
+      const handler = routes[page] || routes.home;
+      Promise.resolve(handler(arg)).catch(renderFatalError);
+
+      const backBtn = document.getElementById('back-btn');
+      if (backBtn) backBtn.classList.toggle('is-hidden', page === 'home' || !routes[page]);
+
+      document.querySelectorAll('#nav button').forEach(function (btn) {
+        const r = btn.dataset.route;
+        const isMatch = r === page || (r === 'mushaf' && page === 'quran') || (r === 'adhkar' && page === 'duas');
+        btn.classList.toggle('active', isMatch);
+      });
+
+      window.scrollTo(0, 0);
+    } catch (err) {
+      renderFatalError(err);
+    }
+  }
+
+  let lastBackAt = 0;
+
+  function isNativeCapacitor() {
+    return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  }
+
+  function bindHardwareBack() {
+    try {
+      const cap = window.Capacitor;
+      if (cap && cap.Plugins && cap.Plugins.App && cap.Plugins.App.addListener) {
+        cap.Plugins.App.addListener('backButton', function (info) {
+          const modal = document.getElementById('modal-root');
+          if (modal && !modal.classList.contains('hidden')) {
+            if (window.NoorQuran && window.NoorQuran.closeModal) window.NoorQuran.closeModal();
+            return;
+          }
+          const raw = location.hash.slice(1);
+          if (raw && raw !== 'home') {
+            if (info && info.canGoBack) history.back();
+            else go('home');
+            return;
+          }
+          const now = Date.now();
+          if (now - lastBackAt < 2000) {
+            cap.Plugins.App.exitApp();
+          } else {
+            lastBackAt = now;
+            toast('اضغط رجوع مرة أخرى للخروج');
+          }
+        });
+      }
+    } catch (e) {}
+  }
+
+  function warmOfflineDataIdle() {
+    if (isNativeCapacitor()) return;
+    if (location.protocol.indexOf('http') !== 0) return;
+    try {
+      if (navigator.connection && navigator.connection.saveData) return;
+    } catch (e) {}
+    setTimeout(function () {
+      const urls = [
+        './data/quran.json',
+        './data/adhkar.json',
+        './data/hadith-meta.json',
+        './data/hadith-offline.json',
+        './data/names.json'
+      ];
+      urls.forEach(function (u) {
+        fetch(u).catch(function () {});
+      });
+    }, 4500);
+  }
+
+  function init() {
+    try { applyRootCSS(); } catch (e) {}
+    try {
+      if (window.NoorPrayer && window.NoorPrayer.init) {
+        window.NoorPrayer.init();
+      }
+    } catch (e) {}
+    try {
+      if (!isNativeCapacitor() && 'serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      }
+    } catch (e) {}
+    bindHardwareBack();
+    window.addEventListener('hashchange', route);
+    route();
+    warmOfflineDataIdle();
+  }
+
+  window.addEventListener('error', function (ev) {
+    const loading = document.getElementById('boot-loading');
+    const app = document.getElementById('app');
+    if (loading || (app && !app.innerHTML.trim())) {
+      renderFatalError(ev.error || ev.message);
+    }
+  });
+
+  window.addEventListener('unhandledrejection', function (ev) {
+    const loading = document.getElementById('boot-loading');
+    const app = document.getElementById('app');
+    if (loading || (app && !app.innerHTML.trim())) {
+      renderFatalError(ev.reason);
+    }
+  });
+
+  window.NoorApp = {
+    S: S,
+    sv: sv,
+    N: N,
+    icon: icon,
+    toast: toast,
+    setTheme: setTheme,
+    toggleTheme: toggleTheme,
+    setFontSize: setFontSize,
+    copyText: copyText,
+    shareText: shareText,
+    exportUserData: exportUserData,
+    importUserData: importUserData,
+    go: go,
+    back: back,
+    renderSettings: renderSettings,
+    clearAudioCache: clearAudioCache,
+    clearTafsirCache: clearTafsirCache,
+    resetApp: resetApp,
+    init: init
+  };
+
+  let booted = false;
+  function boot() {
+    if (booted) return;
+    booted = true;
+    init();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();

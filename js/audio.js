@@ -10,6 +10,13 @@
     'MaherAlMuaiqly128kbps': { name: 'ماهر المعيقلي' }
   };
 
+  const ALIGN_RECITERS = {
+    'Alafasy_128kbps': true,
+    'Husary_128kbps': true,
+    'Minshawy_Murattal_128kbps': true,
+    'Abdul_Basit_Murattal_192kbps': true
+  };
+
   const LEGACY_MAP = {
     'ar.alafasy': 'Alafasy_128kbps',
     'ar.husary': 'Husary_128kbps',
@@ -20,10 +27,16 @@
   };
 
   const SPEEDS = [0.75, 1, 1.25];
+  const AUDIO_CACHE = 'noor-audio-v1';
+  const ALIGN_DB = 'noor-align-db';
+  const ALIGN_STORE = 'alignments';
+  const ALIGN_FALLBACK_CDN = 'https://hossamaldeenhassan.github.io/quran/data/align/';
 
   const state = {
     active: false,
     playing: false,
+    loading: false,
+    errorMsg: '',
     surah: 1,
     ayah: 1,
     ayahCount: 7,
@@ -34,21 +47,203 @@
     rangeActive: false,
     rangeStart: 1,
     rangeEnd: 7,
-    sleepSec: 0
+    sleepSec: 0,
+    dlProgress: ''
   };
 
   let elAudio = null;
   let bound = false;
   let sleepInterval = null;
+  let loadTimer = null;
+  let wordTimer = null;
+  let downloadingKey = '';
+  let currentSegments = null;
+  const alignMem = {};
+  const alignFileMem = {};
+
+  function clearLoadTimeout() {
+    if (loadTimer) {
+      clearTimeout(loadTimer);
+      loadTimer = null;
+    }
+  }
+
+  function startLoadTimeout() {
+    clearLoadTimeout();
+    loadTimer = setTimeout(function () {
+      if (state.loading || (elAudio && elAudio.readyState < 3 && state.active && !elAudio.paused)) {
+        onAudioFail('انتهت مهلة تحميل التلاوة — تحقق من الاتصال بالإنترنت.');
+      }
+    }, 5000);
+  }
+
+  function clearWordHighlights() {
+    document.querySelectorAll('.w-active').forEach(function (el) {
+      el.classList.remove('w-active');
+    });
+  }
+
+  function stopWordSync() {
+    if (wordTimer) {
+      clearInterval(wordTimer);
+      wordTimer = null;
+    }
+    clearWordHighlights();
+  }
+
+  function syncWordHighlight() {
+    if (!elAudio || !currentSegments || !currentSegments.length || !state.playing) return;
+    const ayahEl = document.getElementById('ayah-' + state.surah + '-' + state.ayah);
+    if (!ayahEl) return;
+    const ms = Math.round(elAudio.currentTime * 1000);
+    let seg = null;
+    for (let i = 0; i < currentSegments.length; i++) {
+      const s = currentSegments[i];
+      if (ms >= s[2] && ms <= s[3]) {
+        seg = s;
+        break;
+      }
+    }
+    clearWordHighlights();
+    if (!seg) return;
+    const startW = seg[0];
+    const endW = seg[1];
+    for (let w = startW; w < endW; w++) {
+      const span = ayahEl.querySelector('.w[data-w="' + w + '"]');
+      if (span) span.classList.add('w-active');
+    }
+  }
+
+  function startWordSync() {
+    if (wordTimer) clearInterval(wordTimer);
+    if (!currentSegments || !currentSegments.length) return;
+    wordTimer = setInterval(syncWordHighlight, 60);
+    syncWordHighlight();
+  }
+
+  function openAlignDb() {
+    return new Promise(function (resolve, reject) {
+      if (typeof indexedDB === 'undefined') return reject(new Error('No IndexedDB'));
+      const req = indexedDB.open(ALIGN_DB, 1);
+      req.onupgradeneeded = function () {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(ALIGN_STORE)) {
+          db.createObjectStore(ALIGN_STORE);
+        }
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error); };
+    });
+  }
+
+  async function alignIdbGet(key) {
+    try {
+      const db = await openAlignDb();
+      return await new Promise(function (resolve, reject) {
+        const tx = db.transaction(ALIGN_STORE, 'readonly');
+        const req = tx.objectStore(ALIGN_STORE).get(key);
+        req.onsuccess = function () { resolve(req.result || null); };
+        req.onerror = function () { reject(req.error); };
+      });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function alignIdbSet(key, val) {
+    try {
+      const db = await openAlignDb();
+      await new Promise(function (resolve, reject) {
+        const tx = db.transaction(ALIGN_STORE, 'readwrite');
+        tx.objectStore(ALIGN_STORE).put(val, key);
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    } catch (e) {}
+  }
+
+  async function loadAlignmentForSurah(reciter, surahNum) {
+    if (!ALIGN_RECITERS[reciter]) return null;
+    const key = reciter + ':' + surahNum;
+    if (alignMem[key]) return alignMem[key];
+
+    const fromIdb = await alignIdbGet(key);
+    if (fromIdb) {
+      alignMem[key] = fromIdb;
+      return fromIdb;
+    }
+
+    if (alignFileMem[reciter]) {
+      const m = alignFileMem[reciter][String(surahNum)] || null;
+      if (m) {
+        alignMem[key] = m;
+        alignIdbSet(key, m);
+      }
+      return m;
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+
+    let data = null;
+    try {
+      const r1 = await fetch('./data/align/' + reciter + '.json');
+      if (r1.ok) data = await r1.json();
+    } catch (e) {}
+
+    if (!data) {
+      try {
+        const r2 = await fetch(ALIGN_FALLBACK_CDN + reciter + '.json');
+        if (r2.ok) data = await r2.json();
+      } catch (e) {}
+    }
+
+    if (!data) return null;
+    alignFileMem[reciter] = data;
+    const surahMap = data[String(surahNum)] || null;
+    if (surahMap) {
+      alignMem[key] = surahMap;
+      alignIdbSet(key, surahMap);
+    }
+    return surahMap;
+  }
 
   function ensureAudioEl() {
     if (!elAudio) elAudio = document.getElementById('quran-audio');
     if (elAudio && !bound) {
       bound = true;
+      elAudio.addEventListener('canplay', function () {
+        clearLoadTimeout();
+        state.loading = false;
+      });
+      elAudio.addEventListener('playing', function () {
+        clearLoadTimeout();
+        state.loading = false;
+        state.playing = true;
+        state.errorMsg = '';
+        renderBar();
+        startWordSync();
+      });
+      elAudio.addEventListener('play', function () {
+        state.playing = true;
+        renderBar();
+      });
+      elAudio.addEventListener('pause', function () {
+        clearLoadTimeout();
+        state.playing = false;
+        state.loading = false;
+        stopWordSync();
+        renderBar();
+      });
+      elAudio.addEventListener('timeupdate', syncWordHighlight);
+      elAudio.addEventListener('stalled', function () {
+        if (state.active && !elAudio.paused) startLoadTimeout();
+      });
       elAudio.addEventListener('ended', function () {
+        clearLoadTimeout();
+        stopWordSync();
         if (state.repeat) {
           elAudio.currentTime = 0;
-          elAudio.play().catch(onPlayErr);
+          elAudio.play().catch(function () { onAudioFail(); });
         } else if (state.rangeActive) {
           const rStart = Math.max(1, Math.min(state.ayahCount, state.rangeStart));
           const rEnd = Math.max(rStart, Math.min(state.ayahCount, state.rangeEnd));
@@ -64,24 +259,25 @@
           renderBar();
         }
       });
-      elAudio.addEventListener('play', function () {
-        state.playing = true;
-        renderBar();
+      elAudio.addEventListener('error', function () {
+        onAudioFail('تعذّر تشغيل التلاوة — تحقق من الاتصال بالإنترنت.');
       });
-      elAudio.addEventListener('pause', function () {
-        state.playing = false;
-        renderBar();
-      });
-      elAudio.addEventListener('error', onPlayErr);
     }
     return elAudio;
   }
 
-  function onPlayErr() {
+  function onAudioFail(msg) {
+    clearLoadTimeout();
+    stopWordSync();
     if (!state.active) return;
+    if (elAudio) {
+      try { elAudio.pause(); } catch (e) {}
+    }
     state.playing = false;
+    state.loading = false;
+    state.errorMsg = msg || 'تعذّر تحميل التلاوة — تأكد من الاتصال بالإنترنت.';
     renderBar();
-    window.NoorApp.toast('تعذّر تشغيل التلاوة — تأكد من الاتصال بالإنترنت للآيات التي لم تُحفظ بعد.');
+    window.NoorApp.toast(state.errorMsg);
   }
 
   function normalizeReciter(rec) {
@@ -96,8 +292,100 @@
     return 'https://everyayah.com/data/' + reciter + '/' + s3 + a3 + '.mp3';
   }
 
+  async function isUrlCached(url) {
+    try {
+      if (typeof caches === 'undefined') return false;
+      const cache = await caches.open(AUDIO_CACHE);
+      const hit = await cache.match(url);
+      return !!hit;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isSurahDownloaded(surahNum) {
+    const S = window.NoorApp && window.NoorApp.S ? window.NoorApp.S : {};
+    const rec = normalizeReciter(S.rec);
+    return !!(S.dlAudio && S.dlAudio[rec + ':' + surahNum]);
+  }
+
+  async function downloadSurah(surahNum, btnEl) {
+    const S = window.NoorApp.S;
+    const N = window.NoorApp.N;
+    const ic = window.NoorApp.icon;
+    const rec = normalizeReciter(S.rec);
+    const key = rec + ':' + surahNum;
+    if (downloadingKey === key) return;
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      window.NoorApp.toast('تنزيل التلاوات يحتاج إلى اتصال بالإنترنت.');
+      return;
+    }
+
+    const data = await window.NoorQuran.loadQuran();
+    const s = data.surahs[Number(surahNum) - 1];
+    if (!s) return;
+
+    downloadingKey = key;
+    const total = s.ayahCount;
+    let done = 0;
+
+    function updateDlLabel(txt, active) {
+      state.dlProgress = txt;
+      const readerBtn = btnEl || document.getElementById('dl-surah-btn');
+      if (readerBtn) {
+        readerBtn.classList.toggle('active', !!active);
+        readerBtn.innerHTML = ic(active ? 'check' : 'download', 18) + ' ' + txt;
+      }
+      renderBar();
+    }
+
+    updateDlLabel('جاري التنزيل ٠/' + N(total) + '…', false);
+
+    try {
+      if (typeof caches === 'undefined') throw new Error('Cache API unavailable');
+      const cache = await caches.open(AUDIO_CACHE);
+
+      // Also pre-fetch alignment timing if available for this reciter
+      loadAlignmentForSurah(rec, s.number).catch(function () {});
+
+      const batchSize = 4;
+      for (let start = 1; start <= total; start += batchSize) {
+        const tasks = [];
+        for (let a = start; a < start + batchSize && a <= total; a++) {
+          tasks.push((async function (ayahNum) {
+            const url = buildUrl(rec, s.number, ayahNum);
+            const hit = await cache.match(url);
+            if (!hit) {
+              const resp = await fetch(url);
+              if (!resp.ok) throw new Error('HTTP ' + resp.status);
+              await cache.put(url, resp);
+            }
+            done++;
+          })(a));
+        }
+        await Promise.all(tasks);
+        updateDlLabel('جاري التنزيل ' + N(done) + '/' + N(total) + '…', false);
+      }
+
+      if (!S.dlAudio || typeof S.dlAudio !== 'object') S.dlAudio = {};
+      S.dlAudio[key] = true;
+      window.NoorApp.sv();
+      downloadingKey = '';
+      state.dlProgress = '';
+      updateDlLabel('متاحة أوفلاين ✓', true);
+      window.NoorApp.toast('تم تنزيل السورة للاستماع دون إنترنت ✓');
+    } catch (e) {
+      downloadingKey = '';
+      state.dlProgress = '';
+      updateDlLabel('نزّل السورة', false);
+      window.NoorApp.toast('تعذّر إكمال التنزيل — تحقق من الاتصال بالإنترنت.');
+    }
+  }
+
   function highlightCurrent() {
     document.querySelectorAll('.playing').forEach(function (el) { el.classList.remove('playing'); });
+    clearWordHighlights();
     if (!state.active) return;
     const target = document.getElementById('ayah-' + state.surah + '-' + state.ayah);
     if (target) {
@@ -123,6 +411,7 @@
     state.ayah = aNum;
     state.ayahCount = s.ayahCount;
     state.surahName = s.name;
+    state.errorMsg = '';
     if (surahChanged) {
       state.rangeStart = 1;
       state.rangeEnd = s.ayahCount;
@@ -133,27 +422,58 @@
     window.NoorApp.sv();
 
     const url = buildUrl(S.rec, s.number, aNum);
+    const cached = await isUrlCached(url);
+    if (!cached && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      clearLoadTimeout();
+      stopWordSync();
+      state.playing = false;
+      state.loading = false;
+      state.errorMsg = 'التلاوة تحتاج إلى إنترنت. القراءة والتفسير يعملان دون إنترنت.';
+      renderBar();
+      highlightCurrent();
+      window.NoorApp.toast(state.errorMsg);
+      return;
+    }
+
+    currentSegments = null;
+    loadAlignmentForSurah(S.rec, s.number).then(function (map) {
+      if (map && state.surah === s.number && state.ayah === aNum) {
+        currentSegments = map[String(aNum)] || null;
+        if (state.playing) startWordSync();
+      }
+    }).catch(function () {});
+
     if (audio.src !== url) audio.src = url;
     audio.volume = S.vol !== undefined && S.vol !== null ? S.vol : 1;
     audio.playbackRate = SPEEDS[state.speedIdx];
+    state.loading = true;
+    startLoadTimeout();
 
     renderBar();
     highlightCurrent();
 
     try {
       await audio.play();
+      clearLoadTimeout();
+      state.loading = false;
       state.playing = true;
       renderBar();
+      startWordSync();
     } catch (e) {
-      onPlayErr();
+      onAudioFail('تعذّر تشغيل التلاوة — تحقق من الاتصال بالإنترنت.');
     }
+  }
+
+  function retry() {
+    if (!state.active) return;
+    play(state.surah, state.ayah);
   }
 
   function togglePlay() {
     const audio = ensureAudioEl();
     if (!audio || !state.active) return;
     if (audio.paused) {
-      audio.play().catch(onPlayErr);
+      retry();
     } else {
       audio.pause();
     }
@@ -254,10 +574,15 @@
 
   function stop() {
     const audio = ensureAudioEl();
+    clearLoadTimeout();
+    stopWordSync();
     state.active = false;
     state.playing = false;
+    state.loading = false;
+    state.errorMsg = '';
     state.drawerOpen = false;
     state.rangeActive = false;
+    currentSegments = null;
     if (sleepInterval) {
       clearInterval(sleepInterval);
       sleepInterval = null;
@@ -285,7 +610,15 @@
     const ic = window.NoorApp.icon;
     const rec = normalizeReciter(S.rec);
     const speed = SPEEDS[state.speedIdx];
+    const isDl = isSurahDownloaded(state.surah);
     bar.classList.remove('hidden');
+
+    const errorHtml = state.errorMsg
+      ? '<div class="audio-error" role="alert">' +
+          '<span>' + ic('alert', 16) + ' ' + state.errorMsg + '</span>' +
+          '<button class="btn-mini on" type="button" onclick="NoorAudio.retry()">' + ic('refresh', 16) + ' حاول تاني</button>' +
+        '</div>'
+      : '';
 
     const extraHtml = state.drawerOpen
       ? '<div class="audio-extra">' +
@@ -321,6 +654,7 @@
           '<button class="btn-mini" type="button" aria-label="الآية التالية" onclick="NoorAudio.nextAyah()">' + ic('skipNext', 18) + '</button>' +
           '<button class="btn-mini ' + (state.repeat ? 'on' : '') + '" type="button" aria-label="تكرار الآية" aria-pressed="' + state.repeat + '" onclick="NoorAudio.toggleRepeat()">' + ic('repeat', 17) + ' <span>تكرار</span></button>' +
           '<button class="btn-mini" type="button" aria-label="سرعة التلاوة" onclick="NoorAudio.cycleSpeed()">' + speed + 'x</button>' +
+          '<button class="btn-mini ' + (isDl ? 'on' : '') + '" type="button" onclick="NoorAudio.downloadSurah(' + state.surah + ')">' + ic(isDl ? 'check' : 'download', 17) + ' <span>' + (state.dlProgress || (isDl ? 'متاحة أوفلاين ✓' : 'نزّل السورة')) + '</span></button>' +
           '<button class="btn-mini ' + (state.drawerOpen || state.rangeActive || state.sleepSec > 0 ? 'on' : '') + '" type="button" onclick="NoorAudio.toggleDrawer()">' + ic('timer', 17) + ' <span>الحفظ والمؤقت</span></button>' +
           '<select aria-label="تغيير القارئ" style="max-width:155px" onchange="NoorAudio.setReciter(this.value)">' +
             Object.entries(RECITERS).map(function (kv) {
@@ -330,6 +664,7 @@
           '<button class="btn-mini" type="button" aria-label="إغلاق المشغل" onclick="NoorAudio.stop()">' + ic('close', 18) + '</button>' +
         '</div>' +
       '</div>' +
+      errorHtml +
       extraHtml;
   }
 
@@ -355,9 +690,13 @@
 
   window.NoorAudio = {
     RECITERS: RECITERS,
+    ALIGN_RECITERS: ALIGN_RECITERS,
     normalizeReciter: normalizeReciter,
     buildUrl: buildUrl,
+    isSurahDownloaded: isSurahDownloaded,
+    downloadSurah: downloadSurah,
     play: play,
+    retry: retry,
     togglePlay: togglePlay,
     prevAyah: prevAyah,
     nextAyah: nextAyah,

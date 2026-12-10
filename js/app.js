@@ -506,12 +506,21 @@
         '</div>' +
       '</div>' +
       '<div class="card">' +
+        '<b>' + icon('beads', 18) + ' مختبر التلاوة التجريبي (التسميع الصوتي)</b>' +
+        '<p class="mut">تجربة تتبع التلاوة بالذكاء الاصطناعي محليًا عبر نموذج Tilawa Lite (~٢٥ ميجا عند الطلب، يتتبع دقة الكلمات ولا يقيّم أحكام التجويد).</p>' +
+        '<a class="btn btn-outline" href="./tarteel-test.html">' + icon('play', 18) + ' فتح مختبر التلاوة التجريبي</a>' +
+      '</div>' +
+      '<div class="card">' +
         '<b>إدارة التخزين دون إنترنت</b>' +
         '<p class="mut">يُحفظ نص القرآن والتفسير الميسر والأذكار وأسماء الله الحسنى ومواقيت الصلاة محليًا بالكامل. التلاوات الصوتية والتفاسير الإضافية وكتب الحديث تُحفظ تدريجيًا عند استخدامها.</p>' +
         '<div class="actions-row">' +
           '<button class="btn btn-outline" type="button" onclick="NoorApp.clearAudioCache()">مسح ذاكرة الصوت المؤقتة</button>' +
           '<button class="btn btn-outline" type="button" onclick="NoorApp.clearTafsirCache()">مسح التفاسير المحفوظة</button>' +
         '</div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<b>عن التطبيق والمصادر</b>' +
+        '<p class="mut" style="margin-bottom:0">نص القرآن العثماني: Tanzil / AlQuran Cloud (CC BY 3.0) · التفسير: spa5k/tafsir_api (MIT) · مواقيت التلاوة كلمة بكلمة: cpfair/quran-align (CC BY 4.0) · خط المصحف: Scheherazade New (SIL OFL) وAmiri Quran · الأحاديث: fawazahmed0/hadith-api وAhmedBaset · الأذكار وأسماء الله الحسنى: rn0x · الحساب الفلكي للمواقيت: batoulapps/adhan-js (MIT).</p>' +
       '</div>';
   }
 

@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="google" content="notranslate">
+  <meta name="theme-color" content="#0b3d2e">
+  <title>مختبر التلاوة التجريبي (Tilawa Lite) – نور الإسلام</title>
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <style>
+    .t-word { display: inline-block; padding: 2px 5px; margin: 2px; border-radius: 6px; transition: all 0.15s ease; }
+    .t-word.masked { filter: blur(6px); opacity: 0.35; user-select: none; }
+    .t-word.ok { filter: none; opacity: 1; background: rgba(31, 138, 91, 0.22); color: var(--primary); font-weight: 700; }
+    .t-word.err { filter: none; opacity: 1; background: rgba(178, 34, 34, 0.22); color: #a82020; text-decoration: underline wavy; }
+    body.dark .t-word.ok { color: #8af0bf; }
+    body.dark .t-word.err { color: #ffb3b3; }
+    .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 10px; }
+    .stat-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px; text-align: center; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "@tilawa/core/web": "https://cdn.jsdelivr.net/npm/@tilawa/core@2.4.0/dist/web.js",
+      "onnxruntime-web/all": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist/ort.all.bundle.min.mjs"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="topbar-pill" href="./index.html#settings" style="text-decoration:none">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+      <span>الإعدادات</span>
+    </a>
+    <span class="brand">مختبر التلاوة التجريبي</span>
+    <span class="badge">Phase 0</span>
+  </header>
+
+  <main>
+    <div class="card hero">
+      <h2 style="color:#f4d97a;margin:0 0 6px">تتبّع التلاوة والتسميع بالذكاء الاصطناعي (Tilawa Lite)</h2>
+      <p class="mut" style="margin:0">صفحة اختبار معزولة لقياس أداء نموذج <b>Tilawa Lite (~٢٥ ميجا ONNX)</b> محليًا على الهاتف دون إضافته لحجم التطبيق الأساسي.</p>
+    </div>
+
+    <div class="card" style="border-right:4px solid var(--gold)">
+      <b>ملاحظة مهمّة:</b> يتتبّع هذا المختبر دقة الكلمات فقط (كلمة خاطئة / كلمة ناقصة / كلمة زائدة)، ولا يقيّم أحكام التجويد أو المخارج. تعمل المعالجة الصوتية على جهازك مباشرة دون إرسال صوتك لأي خادم.
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">١. تجهيز النموذج (~٢٥ ميجا على الجهاز)</h3>
+      <div class="actions-row" style="margin-top:0">
+        <button id="btn-load-model" class="btn" type="button">تحميل وتجهيز نموذج Tilawa Lite</button>
+        <span id="model-status" class="badge">غير محمّل</span>
+      </div>
+      <div class="progress-bar" style="margin-top:10px">
+        <div id="model-progress" class="progress-fill" style="width:0%"></div>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-box"><div class="mut">زمن التحميل</div><b id="stat-load">—</b></div>
+        <div class="stat-box"><div class="mut">محرك التشغيل</div><b id="stat-backend">—</b></div>
+        <div class="stat-box"><div class="mut">زمن الاستجابة</div><b id="stat-latency">—</b></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">٢. اختيار مقطع التسميع</h3>
+      <div class="row">
+        <select id="preset-select" aria-label="اختر سورة للتجربة">
+          <option value="1:1:7">سورة الفاتحة (١–٧)</option>
+          <option value="112:1:4">سورة الإخلاص (١–٤)</option>
+          <option value="113:1:5">سورة الفلق (١–٥)</option>
+          <option value="114:1:6">سورة الناس (١–٦)</option>
+          <option value="2:255:255">آية الكرسي (البقرة ٢٥٥)</option>
+        </select>
+        <label style="display:inline-flex;align-items:center;gap:6px;min-height:48px;cursor:pointer">
+          <input id="chk-hide" type="checkbox" style="width:20px;height:20px">
+          <span>وضع التسميع (إخفاء الكلمات حتى تقرأها)</span>
+        </label>
+      </div>
+      <div class="actions-row">
+        <button id="btn-listen" class="btn btn-gold" type="button" disabled>بدء التسميع بالميكروفون</button>
+        <button id="btn-stop" class="btn btn-outline" type="button" disabled>إيقاف</button>
+        <button id="btn-reset-view" class="btn btn-outline" type="button">إعادة العرض</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div id="verse-stage" class="quran-text" translate="no">جاري تحميل الآيات…</div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">سجل الملاحظات</h3>
+      <div id="mistakes-log" class="mut">لم تُسجّل أخطاء بعد.</div>
+    </div>
+  </main>
+
+  <script type="module">
+    const stageEl = document.getElementById('verse-stage');
+    const logEl = document.getElementById('mistakes-log');
+    const statusEl = document.getElementById('model-status');
+    const progEl = document.getElementById('model-progress');
+    const statLoad = document.getElementById('stat-load');
+    const statBackend = document.getElementById('stat-backend');
+    const statLatency = document.getElementById('stat-latency');
+    const btnLoad = document.getElementById('btn-load-model');
+    const btnListen = document.getElementById('btn-listen');
+    const btnStop = document.getElementById('btn-stop');
+    const btnReset = document.getElementById('btn-reset-view');
+    const presetSel = document.getElementById('preset-select');
+    const chkHide = document.getElementById('chk-hide');
+
+    let quran = null;
+    let tilawa = null;
+    let activeSession = null;
+    let activeMic = null;
+    let lastEventTs = 0;
+
+    async function loadQuranText() {
+      const res = await fetch('./data/quran.json');
+      quran = await res.json();
+      renderPassage();
+    }
+
+    function parsePreset() {
+      const [s, a1, a2] = presetSel.value.split(':').map(Number);
+      return { surah: s, fromAyah: a1, toAyah: a2 };
+    }
+
+    function renderPassage() {
+      if (!quran) return;
+      const { surah, fromAyah, toAyah } = parsePreset();
+      const sObj = quran.surahs[surah - 1];
+      const ayahs = sObj.ayahs.slice(fromAyah - 1, toAyah);
+      const masked = chkHide.checked;
+      const waqfRx = /^[\u06D6-\u06ED\u06DE\u06E9]+$/;
+      const basmalaRx = /^ب\u0651?\u0650سْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\s*/;
+
+      stageEl.innerHTML = ayahs.map(a => {
+        const raw = (surah !== 1 && surah !== 9 && a.numberInSurah === 1) ? a.text.replace(basmalaRx, '') : a.text;
+        let wi = 0;
+        const wordsHtml = raw.trim().split(/\s+/).map(tok => {
+          if (waqfRx.test(tok)) return '<span>' + tok + '</span>';
+          const cls = masked ? 't-word masked' : 't-word';
+          return '<span class="' + cls + '" data-sa="' + surah + ':' + a.numberInSurah + ':' + (wi++) + '">' + tok + '</span>';
+        }).join(' ');
+        return wordsHtml + ' <span class="ayah-num">﴿' + a.numberInSurah + '﴾</span>';
+      }).join(' ');
+      logEl.textContent = 'لم تُسجّل أخطاء بعد.';
+    }
+
+    btnLoad.addEventListener('click', async () => {
+      if (tilawa) return;
+      btnLoad.disabled = true;
+      statusEl.textContent = 'جاري تحميل @tilawa/core والنموذج…';
+      const t0 = performance.now();
+      try {
+        const mod = await import('@tilawa/core/web');
+        tilawa = await mod.createTilawa({
+          tier: 'lite',
+          onProgress: p => {
+            const pct = Math.round((p.fraction || 0) * 100);
+            progEl.style.width = pct + '%';
+            statusEl.textContent = 'التحميل ' + pct + '%';
+          }
+        });
+        const elapsed = Math.round(performance.now() - t0);
+        statLoad.textContent = elapsed + ' ms';
+        statusEl.textContent = 'النموذج جاهز ✓';
+        btnListen.disabled = false;
+      } catch (e) {
+        statusEl.textContent = 'تعذّر التحميل: ' + (e.message || e);
+        btnLoad.disabled = false;
+      }
+    });
+
+    btnListen.addEventListener('click', async () => {
+      if (!tilawa) return;
+      renderPassage();
+      const { surah, fromAyah, toAyah } = parsePreset();
+      btnListen.disabled = true;
+      btnStop.disabled = false;
+      lastEventTs = performance.now();
+
+      try {
+        activeSession = tilawa.startMemorization({ surah, fromAyah, toAyah });
+        activeSession.subscribe(ev => {
+          const now = performance.now();
+          if (ev.type === 'capabilities') {
+            statBackend.textContent = (ev.backend || 'wasm') + ' (' + (ev.tier || 'lite') + ')';
+          } else if (ev.type === 'position') {
+            statLatency.textContent = Math.round(now - lastEventTs) + ' ms';
+            lastEventTs = now;
+            const obs = (ev.observed && ev.observed[0]) || ev.expected;
+            if (obs && obs.word) {
+              const w = obs.word;
+              const el = stageEl.querySelector('[data-sa="' + w.surah + ':' + w.ayah + ':' + w.word + '"]');
+              if (el) {
+                el.classList.remove('masked');
+                el.classList.add('ok');
+              }
+            }
+          } else if (ev.type === 'checker' && ev.state === 'confirmed') {
+            const loc = ev.location || {};
+            const el = stageEl.querySelector('[data-sa="' + loc.surah + ':' + loc.ayah + ':' + loc.word + '"]');
+            if (el) {
+              el.classList.remove('masked', 'ok');
+              el.classList.add('err');
+            }
+            const labels = { wrong_word: 'كلمة غير مطابقة', omitted_word: 'كلمة ناقصة', added_word: 'كلمة زائدة', skipped_passage: 'تجاوز مقطع' };
+            const line = document.createElement('div');
+            line.textContent = '• ' + (labels[ev.errorClass] || ev.errorClass) + ' عند سورة ' + (loc.surah || surah) + ' آية ' + (loc.ayah || fromAyah);
+            if (logEl.textContent.includes('لم تُسجّل')) logEl.textContent = '';
+            logEl.appendChild(line);
+          }
+        });
+        activeMic = await tilawa.listen(activeSession);
+      } catch (e) {
+        logEl.textContent = 'تعذّر فتح الميكروفون: ' + (e.message || e);
+        btnListen.disabled = false;
+        btnStop.disabled = true;
+      }
+    });
+
+    async function stopListening() {
+      try { if (activeMic) await activeMic.stop(); } catch (e) {}
+      activeMic = null;
+      activeSession = null;
+      btnListen.disabled = !tilawa;
+      btnStop.disabled = true;
+    }
+
+    btnStop.addEventListener('click', stopListening);
+    btnReset.addEventListener('click', renderPassage);
+    presetSel.addEventListener('change', renderPassage);
+    chkHide.addEventListener('change', renderPassage);
+    loadQuranText();
+  </script>
+</body>
+</html>
