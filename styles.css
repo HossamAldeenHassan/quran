@@ -7,14 +7,6 @@
 }
 
 @font-face {
-  font-family: 'UthmanicHafs';
-  src: url('./fonts/UthmanicHafs1-Ver09.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
   font-family: 'AmiriQuran';
   src: url('./fonts/amiri-quran-arabic-400.woff2') format('woff2');
   font-weight: 400;
@@ -307,7 +299,7 @@ h3 {
 
 /* Quran Typography */
 .quran-text {
-  font-family: 'Scheherazade', 'AmiriQuran', 'UthmanicHafs', serif;
+  font-family: 'Scheherazade', 'AmiriQuran', serif;
   font-size: var(--fs);
   line-height: 2.18;
   letter-spacing: 0;
@@ -316,7 +308,7 @@ h3 {
 
 .ayah-num {
   color: var(--accent);
-  font-family: 'Scheherazade', 'AmiriQuran', 'UthmanicHafs', serif;
+  font-family: 'Scheherazade', 'AmiriQuran', serif;
   font-size: 0.94em;
   white-space: nowrap;
 }
@@ -325,7 +317,7 @@ h3 {
   display: block;
   text-align: center;
   margin: 0 0 0.6em;
-  font-family: 'Scheherazade', 'AmiriQuran', 'UthmanicHafs', serif;
+  font-family: 'Scheherazade', 'AmiriQuran', serif;
   font-size: 0.92em;
   line-height: 1.6;
   color: var(--accent);
@@ -622,7 +614,7 @@ body.sepia .mushaf-page {
 .mushaf-text {
   flex: 1;
   text-align: justify;
-  font-family: 'Scheherazade', 'AmiriQuran', 'UthmanicHafs', serif;
+  font-family: 'Scheherazade', 'AmiriQuran', serif;
   font-size: var(--mz);
   line-height: 2.15;
   letter-spacing: 0;
@@ -631,7 +623,7 @@ body.sepia .mushaf-page {
 
 .surah-banner {
   text-align: center;
-  font-family: 'Scheherazade', 'AmiriQuran', 'UthmanicHafs', serif;
+  font-family: 'Scheherazade', 'AmiriQuran', serif;
   font-size: 1.15em;
   color: var(--accent);
   background: url('./assets/surah-frame.svg') center/100% 100% no-repeat;

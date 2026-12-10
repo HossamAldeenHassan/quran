@@ -670,11 +670,11 @@
     const ratio = len > 800 ? 1.42 : len > 400 ? 1.58 : 1.85;
     const maxW = W - 150;
     let fontSize = len > 900 ? 24 : len > 500 ? 30 : len > 260 ? 34 : len > 140 ? 42 : 52;
-    ctx.font = `${fontSize}px Scheherazade, AmiriQuran, UthmanicHafs, serif`;
+    ctx.font = `${fontSize}px Scheherazade, AmiriQuran, serif`;
     let lines = wrapTextLines(ctx, verseStr, maxW);
     while (lines.length * (fontSize * ratio) > 620 && fontSize > 14) {
       fontSize -= 2;
-      ctx.font = `${fontSize}px Scheherazade, AmiriQuran, UthmanicHafs, serif`;
+      ctx.font = `${fontSize}px Scheherazade, AmiriQuran, serif`;
       lines = wrapTextLines(ctx, verseStr, maxW);
     }
 
