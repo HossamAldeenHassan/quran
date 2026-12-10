@@ -296,7 +296,6 @@
     ['mushaf', 'bookOpen', 'المصحف الشريف'],
     ['quran', 'book', 'القرآن الكريم'],
     ['khatmah', 'target', 'متابعة الختمة'],
-    ['tarteel', 'beads', 'التسميع (تجريبي)'],
     ['prayer', 'clock', 'مواقيت الصلاة'],
     ['adhkar', 'sunrise', 'الأذكار'],
     ['duas', 'heart', 'الأدعية'],
@@ -321,7 +320,20 @@
       }
     } catch (e) {}
 
-    // 1. Continue Reading Card (Always top priority right under hero)
+    // 1. Featured Tasmie Card (Directly beneath Hero, above Continue Reading)
+    const tasmieCard =
+      '<div class="card tasmie-featured row">' +
+        '<div>' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+            '<b>' + icon('beads', 18) + ' التسميع الذكي من الحفظ</b>' +
+            '<span class="badge" style="font-size:0.75rem;padding:2px 8px">تجريبي</span>' +
+          '</div>' +
+          '<div class="mut" style="margin-top:4px">سمّع وأنت تقرأ، والتطبيق يتابع معك كلمة بكلمة</div>' +
+        '</div>' +
+        '<a class="btn btn-gold" href="./tarteel-test.html">' + icon('play', 16) + ' ابدأ التسميع</a>' +
+      '</div>';
+
+    // 2. Continue Reading Card (Top reading priority right under Tasmie card)
     const continueTarget = S.last ? String(S.last) : '1-1';
     const continueParts = continueTarget.split('-');
     const continueSub = S.last
@@ -377,15 +389,13 @@
         '<div id="home-ayah" class="quran-text" translate="no" style="margin-top:12px;color:#ffffff">…</div>' +
         '<small id="home-ayah-ref" class="accent-text"></small>' +
       '</div>' +
+      tasmieCard +
       continueCard +
       khatmahCard +
       '<div class="grid">' +
         TILES.map(function (t) {
-          const action = t[0] === 'tarteel'
-            ? "location.href='./tarteel-test.html'"
-            : "NoorApp.go('" + t[0] + "')";
           return (
-            '<button class="tile" type="button" onclick="' + action + '">' +
+            '<button class="tile" type="button" onclick="NoorApp.go(\'' + t[0] + '\')">' +
               '<span class="tile-icon-wrap">' + icon(t[1], 22) + '</span>' +
               '<span>' + t[2] + '</span>' +
             '</button>'
@@ -524,7 +534,7 @@
       '</div>' +
       '<div class="card">' +
         '<b>عن التطبيق والمصادر</b>' +
-        '<p class="mut" style="margin-bottom:0">نص القرآن العثماني: Tanzil / AlQuran Cloud (CC BY 3.0) · التفسير: spa5k/tafsir_api (MIT) · مواقيت التلاوة كلمة بكلمة: cpfair/quran-align (CC BY 4.0) · خط المصحف: Scheherazade New (SIL OFL) وAmiri Quran · الأحاديث: fawazahmed0/hadith-api وAhmedBaset · الأذكار وأسماء الله الحسنى: rn0x · الحساب الفلكي للمواقيت: batoulapps/adhan-js (MIT).</p>' +
+        '<p class="mut" style="margin-bottom:0">نص القرآن العثماني: Tanzil / AlQuran Cloud (CC BY 3.0) · التفسير: spa5k/tafsir_api (MIT) · تتبع التلاوة بالذكاء الاصطناعي: Tilawa (tilawa.dev) · مواقيت التلاوة كلمة بكلمة: cpfair/quran-align (CC BY 4.0) · خط المصحف: Scheherazade New (SIL OFL) وAmiri Quran · الأحاديث: fawazahmed0/hadith-api وAhmedBaset · الأذكار وأسماء الله الحسنى: rn0x · الحساب الفلكي للمواقيت: batoulapps/adhan-js (MIT).</p>' +
       '</div>';
   }
 

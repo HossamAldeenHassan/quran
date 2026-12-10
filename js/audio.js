@@ -95,6 +95,15 @@
     if (!elAudio || !currentSegments || !currentSegments.length || !state.playing) return;
     const ayahEl = document.getElementById('ayah-' + state.surah + '-' + state.ayah);
     if (!ayahEl) return;
+    const domCount = ayahEl.querySelectorAll('.w').length;
+    let maxEnd = 0;
+    for (let k = 0; k < currentSegments.length; k++) {
+      if (currentSegments[k][1] > maxEnd) maxEnd = currentSegments[k][1];
+    }
+    if (!domCount || maxEnd !== domCount) {
+      clearWordHighlights();
+      return;
+    }
     const ms = Math.round(elAudio.currentTime * 1000);
     let seg = null;
     for (let i = 0; i < currentSegments.length; i++) {
@@ -182,15 +191,13 @@
       return m;
     }
 
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
-
     let data = null;
     try {
       const r1 = await fetch('./data/align/' + reciter + '.json');
       if (r1.ok) data = await r1.json();
     } catch (e) {}
 
-    if (!data) {
+    if (!data && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
       try {
         const r2 = await fetch(ALIGN_FALLBACK_CDN + reciter + '.json');
         if (r2.ok) data = await r2.json();
