@@ -21,6 +21,9 @@ jobs:
       - name: Install Capacitor dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Download speech model + reference (33MB, not stored in git)
+        run: npm run fetch:model
+
       - name: Prepare web assets into www/
         run: npm run prepare:www
 
