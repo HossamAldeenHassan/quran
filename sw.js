@@ -1,4 +1,4 @@
-const CACHE_STATIC = 'noor-static-v7';
+const CACHE_STATIC = 'noor-static-v8';
 const CACHE_DATA = 'noor-data-v1';
 const CACHE_AUDIO = 'noor-audio-v1';
 const CACHE_DYNAMIC = 'noor-dynamic-v1';
@@ -90,7 +90,8 @@ self.addEventListener('fetch', function (event) {
   if (url.origin === self.location.origin) {
     const isHeavy = url.pathname.indexOf('/data/') !== -1 ||
       url.pathname.indexOf('/audio/') !== -1 ||
-      url.pathname.indexOf('/fonts/') !== -1;
+      url.pathname.indexOf('/fonts/') !== -1 ||
+      url.pathname.indexOf('/lib/tilawa/') !== -1;
     const targetCache = isHeavy ? CACHE_DATA : CACHE_STATIC;
 
     event.respondWith(

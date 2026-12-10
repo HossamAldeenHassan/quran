@@ -296,6 +296,7 @@
     ['mushaf', 'bookOpen', 'المصحف الشريف'],
     ['quran', 'book', 'القرآن الكريم'],
     ['khatmah', 'target', 'متابعة الختمة'],
+    ['tarteel', 'beads', 'التسميع (تجريبي)'],
     ['prayer', 'clock', 'مواقيت الصلاة'],
     ['adhkar', 'sunrise', 'الأذكار'],
     ['duas', 'heart', 'الأدعية'],
@@ -380,8 +381,11 @@
       khatmahCard +
       '<div class="grid">' +
         TILES.map(function (t) {
+          const action = t[0] === 'tarteel'
+            ? "location.href='./tarteel-test.html'"
+            : "NoorApp.go('" + t[0] + "')";
           return (
-            '<button class="tile" type="button" onclick="NoorApp.go(\'' + t[0] + '\')">' +
+            '<button class="tile" type="button" onclick="' + action + '">' +
               '<span class="tile-icon-wrap">' + icon(t[1], 22) + '</span>' +
               '<span>' + t[2] + '</span>' +
             '</button>'
@@ -463,6 +467,11 @@
 
     app.innerHTML =
       '<h2>' + icon('settings', 22) + ' الإعدادات</h2>' +
+      '<div class="card" style="border-color:var(--gold)">' +
+        '<b>' + icon('beads', 18) + ' مختبر التلاوة التجريبي (التسميع الصوتي)</b>' +
+        '<p class="mut">تجربة تتبع التلاوة بالذكاء الاصطناعي محليًا دون إنترنت عبر نموذج Tilawa Lite (~٢٥ ميجا عند الطلب، يتتبع دقة الكلمات ولا يقيّم أحكام التجويد).</p>' +
+        '<a class="btn" href="./tarteel-test.html">' + icon('play', 18) + ' فتح مختبر التلاوة التجريبي</a>' +
+      '</div>' +
       '<div class="card">' +
         '<div class="row" style="margin-bottom:12px">' +
           '<span>المظهر العام</span>' +
@@ -504,11 +513,6 @@
           '<button class="btn btn-outline" type="button" onclick="document.getElementById(\'import-file\').click()">' + icon('upload', 18) + ' استيراد بياناتي (JSON)</button>' +
           '<input id="import-file" type="file" accept=".json,application/json" style="display:none" onchange="NoorApp.importUserData(this)">' +
         '</div>' +
-      '</div>' +
-      '<div class="card">' +
-        '<b>' + icon('beads', 18) + ' مختبر التلاوة التجريبي (التسميع الصوتي)</b>' +
-        '<p class="mut">تجربة تتبع التلاوة بالذكاء الاصطناعي محليًا عبر نموذج Tilawa Lite (~٢٥ ميجا عند الطلب، يتتبع دقة الكلمات ولا يقيّم أحكام التجويد).</p>' +
-        '<a class="btn btn-outline" href="./tarteel-test.html">' + icon('play', 18) + ' فتح مختبر التلاوة التجريبي</a>' +
       '</div>' +
       '<div class="card">' +
         '<b>إدارة التخزين دون إنترنت</b>' +
@@ -570,7 +574,9 @@
       const routes = {
         home: function () { return renderHome(); },
         quran: function (a) { return window.NoorQuran.renderQuran(a); },
+        surah: function (a) { return window.NoorQuran.renderQuran(a); },
         mushaf: function (a) { return window.NoorQuran.renderMushaf(a); },
+        page: function (a) { return window.NoorQuran.renderMushaf(a); },
         khatmah: function () { return window.NoorQuran.renderKhatmah(); },
         search: function (a) { return window.NoorSearch.renderGlobalSearch(a || ''); },
         hadith: function () { return window.NoorHadith.renderHadith(); },
@@ -593,7 +599,7 @@
 
       document.querySelectorAll('#nav button').forEach(function (btn) {
         const r = btn.dataset.route;
-        const isMatch = r === page || (r === 'mushaf' && page === 'quran') || (r === 'adhkar' && page === 'duas');
+        const isMatch = r === page || (r === 'mushaf' && (page === 'quran' || page === 'surah' || page === 'page')) || (r === 'adhkar' && page === 'duas');
         btn.classList.toggle('active', isMatch);
       });
 

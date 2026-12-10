@@ -535,7 +535,36 @@ mark.hl {
   flex-shrink: 0;
 }
 
-/* 2-Page Mushaf RTL Spread */
+/* Collapsible Mushaf Controls & 2-Page Mushaf RTL Spread */
+.mushaf-controls {
+  padding: 10px 14px;
+}
+
+.mushaf-controls summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  list-style: none;
+}
+
+.mushaf-controls summary::-webkit-details-marker {
+  display: none;
+}
+
+.mushaf-controls summary::after {
+  content: '▾';
+  margin-right: auto;
+  transition: transform 0.2s ease;
+}
+
+.mushaf-controls[open] summary::after {
+  transform: rotate(180deg);
+}
+
 .mushaf-book {
   display: flex;
   flex-direction: row;

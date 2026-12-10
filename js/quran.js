@@ -806,8 +806,9 @@
 
       app.innerHTML = `
         <h2>المصحف الشريف</h2>
-        <div class="card">
-          <div class="row">
+        <details id="mushaf-controls" class="card mushaf-controls"${window.innerWidth >= 760 ? ' open' : ''}>
+          <summary>${window.NoorApp.icon('bookOpen', 18)} إظهار / إخفاء أدوات الصفحة</summary>
+          <div class="row" style="margin-top:10px">
             <select aria-label="الانتقال إلى سورة" onchange="if(this.value)NoorQuran.goMushafPage(+this.value)">
               <option value="">اختر سورة…</option>
               ${surahOpts}
@@ -827,7 +828,7 @@
               <button class="btn btn-outline" type="button" onclick="NoorApp.S.bm?NoorQuran.goMushafPage(NoorApp.S.bm):NoorApp.toast('لا توجد علامة محفوظة')">العودة للعلامة</button>
             </div>
           </div>
-        </div>
+        </details>
         <div id="mushaf-book" class="mushaf-book"></div>
         <div class="card row">
           <button class="btn" type="button" onclick="NoorQuran.stepMushaf(-1)">→ الصفحة السابقة</button>

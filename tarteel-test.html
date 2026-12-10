@@ -21,8 +21,8 @@
   <script type="importmap">
   {
     "imports": {
-      "@tilawa/core/web": "https://cdn.jsdelivr.net/npm/@tilawa/core@2.4.0/dist/web.js",
-      "onnxruntime-web/all": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist/ort.all.bundle.min.mjs"
+      "@tilawa/core/web": "./lib/tilawa/core/web.js",
+      "onnxruntime-web/all": "./lib/tilawa/ort/ort.wasm.bundle.min.mjs"
     }
   }
   </script>
@@ -59,7 +59,7 @@
       <div class="stat-grid">
         <div class="stat-box"><div class="mut">زمن التحميل</div><b id="stat-load">—</b></div>
         <div class="stat-box"><div class="mut">محرك التشغيل</div><b id="stat-backend">—</b></div>
-        <div class="stat-box"><div class="mut">زمن الاستجابة</div><b id="stat-latency">—</b></div>
+        <div class="stat-box"><div class="mut">الفاصل بين الأحداث</div><b id="stat-latency">—</b></div>
       </div>
     </div>
 
@@ -138,7 +138,7 @@
 
       stageEl.innerHTML = ayahs.map(a => {
         const raw = (surah !== 1 && surah !== 9 && a.numberInSurah === 1) ? a.text.replace(basmalaRx, '') : a.text;
-        let wi = 0;
+        let wi = 1;
         const wordsHtml = raw.trim().split(/\s+/).map(tok => {
           if (waqfRx.test(tok)) return '<span>' + tok + '</span>';
           const cls = masked ? 't-word masked' : 't-word';
@@ -158,6 +158,8 @@
         const mod = await import('@tilawa/core/web');
         tilawa = await mod.createTilawa({
           tier: 'lite',
+          wasmPaths: new URL('./lib/tilawa/ort/', location.href).href,
+          providers: ['wasm'],
           onProgress: p => {
             const pct = Math.round((p.fraction || 0) * 100);
             progEl.style.width = pct + '%';
@@ -181,6 +183,7 @@
       btnListen.disabled = true;
       btnStop.disabled = false;
       lastEventTs = performance.now();
+      let lockedOnce = false;
 
       try {
         activeSession = tilawa.startMemorization({ surah, fromAyah, toAyah });
@@ -189,6 +192,8 @@
           if (ev.type === 'capabilities') {
             statBackend.textContent = (ev.backend || 'wasm') + ' (' + (ev.tier || 'lite') + ')';
           } else if (ev.type === 'position') {
+            if (ev.state !== 'locked') return;
+            lockedOnce = true;
             statLatency.textContent = Math.round(now - lastEventTs) + ' ms';
             lastEventTs = now;
             const obs = (ev.observed && ev.observed[0]) || ev.expected;
@@ -201,6 +206,7 @@
               }
             }
           } else if (ev.type === 'checker' && ev.state === 'confirmed') {
+            if (!lockedOnce) return;
             const loc = ev.location || {};
             const el = stageEl.querySelector('[data-sa="' + loc.surah + ':' + loc.ayah + ':' + loc.word + '"]');
             if (el) {

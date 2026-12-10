@@ -547,6 +547,7 @@
         '</div>' +
         '<div id="qibla-status" class="badge" style="display:none;margin:6px auto"></div>' +
         '<div id="qibla-info" class="mut"></div>' +
+        '<div id="qibla-sensor-note" class="mut" style="font-size:.82rem;margin-top:6px"></div>' +
       '</div>';
     setQiblaCoords(loc.lat, loc.lng, '(بحسب ' + loc.name + ')');
   }
@@ -593,15 +594,50 @@
       window.removeEventListener('deviceorientation', orientationHandler, true);
     }
 
+    const hasAbs = 'ondeviceorientationabsolute' in window;
+    const headingSamples = [];
+    const loc = getCoords();
+    const isEgypt = loc.lat >= 22 && loc.lat <= 32 && loc.lng >= 24 && loc.lng <= 37;
+    const declination = isEgypt ? 4 : 0;
+    const noteEl = document.getElementById('qibla-sensor-note');
+    if (noteEl) {
+      noteEl.textContent = hasAbs
+        ? (isEgypt ? 'البوصلة مصحّحة للانحراف المغناطيسي (~٤° شرقًا في مصر) والاتجاه نحو الشمال الحقيقي.' : '')
+        : 'البوصلة تستخدم المستشعر النسبي — قد تكون الدقة أقل';
+    }
+
     orientationHandler = function (e) {
-      const heading = e.webkitCompassHeading !== undefined && e.webkitCompassHeading !== null
+      const hasWebkit = e.webkitCompassHeading !== undefined && e.webkitCompassHeading !== null;
+      const baseHeading = hasWebkit
         ? e.webkitCompassHeading
         : (e.alpha !== null && e.alpha !== undefined ? 360 - e.alpha : null);
       const needle = document.getElementById('qibla-needle');
       const compass = document.getElementById('qibla-compass');
       const statusEl = document.getElementById('qibla-status');
-      if (heading !== null && needle && qiblaBearing !== null) {
+      const nEl = document.getElementById('qibla-sensor-note');
+      if (baseHeading !== null && needle && qiblaBearing !== null) {
         got = true;
+        if (nEl) {
+          if (!hasAbs && !hasWebkit) {
+            nEl.textContent = 'البوصلة تستخدم المستشعر النسبي — قد تكون الدقة أقل';
+          } else {
+            nEl.textContent = isEgypt ? 'البوصلة مصحّحة للانحراف المغناطيسي (~٤° شرقًا في مصر) والاتجاه نحو الشمال الحقيقي.' : '';
+          }
+        }
+        const screenAngle = (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number')
+          ? window.screen.orientation.angle
+          : (typeof window.orientation === 'number' ? window.orientation : 0);
+        const rawHeading = ((baseHeading - screenAngle + declination) % 360 + 360) % 360;
+        headingSamples.push(rawHeading);
+        if (headingSamples.length > 5) headingSamples.shift();
+        let sumSin = 0;
+        let sumCos = 0;
+        for (let i = 0; i < headingSamples.length; i++) {
+          const rad = headingSamples[i] * Math.PI / 180;
+          sumSin += Math.sin(rad);
+          sumCos += Math.cos(rad);
+        }
+        const heading = ((Math.atan2(sumSin, sumCos) * 180 / Math.PI) + 360) % 360;
         const delta = qiblaBearing - heading;
         needle.style.transform = 'rotate(' + delta + 'deg)';
         const diff = Math.abs((((delta % 360) + 540) % 360) - 180);
@@ -622,8 +658,7 @@
         }
       }
     };
-    window.addEventListener('deviceorientationabsolute', orientationHandler, true);
-    window.addEventListener('deviceorientation', orientationHandler, true);
+    window.addEventListener(hasAbs ? 'deviceorientationabsolute' : 'deviceorientation', orientationHandler, true);
 
     setTimeout(function () {
       const infoEl = document.getElementById('qibla-info');
