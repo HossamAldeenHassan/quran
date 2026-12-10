@@ -271,8 +271,8 @@
             '<circle id="tasbeeh-ring-fg" class="tasbeeh-ring-fg" cx="118" cy="118" r="108" stroke-dasharray="' + TASBEEH_CIRC + '" stroke-dashoffset="' + dashOff + '"/>' +
           '</svg>' +
           '<button class="tasbeeh-btn" id="tasbeeh-tap" type="button" onclick="NoorAdhkar.tapTasbeeh()">' +
-            '<span id="tasbeeh-val">' + N(count) + '</span>' +
-            (S.tsbTarget ? '<small style="font-size:0.9rem;font-weight:400">/ ' + N(S.tsbTarget) + '</small>' : '') +
+            '<span class="tasbeeh-num"><span id="tasbeeh-val">' + N(count) + '</span>' +
+            (S.tsbTarget ? '<small>/ ' + N(S.tsbTarget) + '</small>' : '') + '</span>' +
           '</button>' +
         '</div>' +
         '<div class="actions-row" style="justify-content:center">' +
