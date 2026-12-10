@@ -296,6 +296,7 @@
     ['mushaf', 'bookOpen', 'المصحف الشريف'],
     ['quran', 'book', 'القرآن الكريم'],
     ['khatmah', 'target', 'متابعة الختمة'],
+    ['mutashabihat', 'sparkles', 'المتشابهات'],
     ['prayer', 'clock', 'مواقيت الصلاة'],
     ['adhkar', 'sunrise', 'الأذكار'],
     ['duas', 'heart', 'الأدعية'],
@@ -330,7 +331,10 @@
           '</div>' +
           '<div class="mut" style="margin-top:4px">سمّع وأنت تقرأ، والتطبيق يتابع معك كلمة بكلمة</div>' +
         '</div>' +
-        '<a class="btn btn-gold" href="./tarteel-test.html">' + icon('play', 16) + ' ابدأ التسميع</a>' +
+        '<div class="actions-row" style="margin-top:0">' +
+          '<a class="btn btn-gold" href="./tarteel-test.html">' + icon('play', 16) + ' ابدأ التسميع</a>' +
+          '<a class="btn btn-outline" href="./tarteel-test.html?mode=finder">' + icon('search', 16) + ' البحث بالصوت</a>' +
+        '</div>' +
       '</div>';
 
     // 2. Continue Reading Card (Top reading priority right under Tasmie card)
@@ -512,9 +516,14 @@
         '</div>' +
         '<div class="row">' +
           '<span>طريقة حساب مواقيت الصلاة</span>' +
-          '<select aria-label="طريقة حساب مواقيت الصلاة" onchange="NoorApp.S.m=+this.value;NoorApp.sv();NoorPrayer.calculateToday()">' + methodOpts + '</select>' +
+          '<select aria-label="طريقة حساب مواقيت الصلاة" onchange="NoorPrayer.setManualMethod(this.value)">' + methodOpts + '</select>' +
         '</div>' +
       '</div>' +
+      '<div class="card">' +
+        '<b>' + icon('clock', 18) + ' أداة الشاشة الرئيسية (Widget)</b>' +
+        '<p class="mut" style="margin-bottom:0">أداة الشاشة الرئيسية (Widget): يمكنك إضافة أداة مواقيت الصلاة والعدّ التنازلي لشاشة هاتفك الرئيسية من قائمة Widgets في الأندرويد.</p>' +
+      '</div>' +
+      (window.NoorReminders ? window.NoorReminders.renderSettingsCard() : '') +
       '<div class="card">' +
         '<b>' + icon('download', 18) + ' تصدير واستيراد بياناتي</b>' +
         '<p class="mut">احتفظ بنسخة احتياطية من العلامات المرجعية والمفضلة وموضع الختمة وعدادات التسبيح، أو استعدها على جهاز آخر.</p>' +
@@ -534,7 +543,7 @@
       '</div>' +
       '<div class="card">' +
         '<b>عن التطبيق والمصادر</b>' +
-        '<p class="mut" style="margin-bottom:0">نص القرآن العثماني: Tanzil / AlQuran Cloud (CC BY 3.0) · التفسير: spa5k/tafsir_api (MIT) · تتبع التلاوة بالذكاء الاصطناعي: Tilawa (tilawa.dev) · مواقيت التلاوة كلمة بكلمة: cpfair/quran-align (CC BY 4.0) · خط المصحف: Scheherazade New (SIL OFL) وAmiri Quran · الأحاديث: fawazahmed0/hadith-api وAhmedBaset · الأذكار وأسماء الله الحسنى: rn0x · الحساب الفلكي للمواقيت: batoulapps/adhan-js (MIT).</p>' +
+        '<p class="mut" style="margin-bottom:0">نص القرآن العثماني: Tanzil / AlQuran Cloud (CC BY 3.0) · التفسير: spa5k/tafsir_api (MIT) · متشابهات القرآن: مجموعة بيانات مفتوحة (CC0) · تتبع التلاوة بالذكاء الاصطناعي: Tilawa (tilawa.dev) · مواقيت التلاوة كلمة بكلمة: cpfair/quran-align (CC BY 4.0) · خط المصحف: Scheherazade New (SIL OFL) وAmiri Quran · الأحاديث: fawazahmed0/hadith-api وAhmedBaset · الأذكار وأسماء الله الحسنى: rn0x · الحساب الفلكي للمواقيت: batoulapps/adhan-js (MIT).</p>' +
       '</div>';
   }
 
@@ -588,6 +597,7 @@
         mushaf: function (a) { return window.NoorQuran.renderMushaf(a); },
         page: function (a) { return window.NoorQuran.renderMushaf(a); },
         khatmah: function () { return window.NoorQuran.renderKhatmah(); },
+        mutashabihat: function (a) { return window.NoorQuran.renderMutashabihat(a); },
         search: function (a) { return window.NoorSearch.renderGlobalSearch(a || ''); },
         hadith: function () { return window.NoorHadith.renderHadith(); },
         adhkar: function (a) { return window.NoorAdhkar.renderAdhkar(a); },
@@ -681,6 +691,11 @@
       }
     } catch (e) {}
     try {
+      if (window.NoorReminders && window.NoorReminders.init) {
+        window.NoorReminders.init();
+      }
+    } catch (e) {}
+    try {
       if (!isNativeCapacitor() && 'serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
         navigator.serviceWorker.register('./sw.js').catch(function () {});
       }
@@ -707,12 +722,23 @@
     }
   });
 
+  let mutashabihatCache = null;
+
+  async function loadMutashabihat() {
+    if (mutashabihatCache) return mutashabihatCache;
+    const res = await fetch('./data/mutashabihat.json');
+    if (!res.ok) throw new Error('تعذّر تحميل بيانات المتشابهات.');
+    mutashabihatCache = await res.json();
+    return mutashabihatCache;
+  }
+
   window.NoorApp = {
     S: S,
     sv: sv,
     N: N,
     icon: icon,
     toast: toast,
+    loadMutashabihat: loadMutashabihat,
     setTheme: setTheme,
     toggleTheme: toggleTheme,
     setFontSize: setFontSize,

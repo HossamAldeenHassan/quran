@@ -1047,6 +1047,60 @@ body.sepia .mushaf-page {
   flex-wrap: wrap;
 }
 
+.muta-pill {
+  border-color: rgba(212, 175, 55, 0.55);
+  color: var(--accent);
+}
+
+.muta-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-right: 4px solid var(--gold);
+}
+
+.muta-item {
+  display: block;
+  width: 100%;
+  text-align: right;
+  font-family: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-top: 8px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.14s ease;
+}
+
+.muta-item:hover {
+  border-color: var(--gold);
+  transform: translateY(-1px);
+}
+
+.muta-ref {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--accent);
+  font-size: 0.9rem;
+  margin-bottom: 4px;
+}
+
+.muta-snippet {
+  font-size: 1.08rem;
+  line-height: 1.95;
+}
+
+.ayah-jump-hl {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.35);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition: none !important;

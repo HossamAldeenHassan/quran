@@ -71,6 +71,7 @@
 
       app.innerHTML =
         '<h2>' + title + '</h2>' +
+        (mode === 'adhkar' && window.NoorReminders ? window.NoorReminders.renderQuickBanner() : '') +
         '<div class="card">' +
           '<div class="row">' +
             '<select id="dhikr-cat" aria-label="اختر باب الأذكار" style="flex:1;min-width:200px" onchange="NoorAdhkar.renderCategory(+this.value)">' +

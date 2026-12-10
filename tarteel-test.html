@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="google" content="notranslate">
   <meta name="theme-color" content="#0b3d2e">
-  <title>التسميع الذكي من الحفظ – نور الإسلام</title>
+  <title>التسميع الذكي والبحث بالصوت – نور الإسلام</title>
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
   <style>
@@ -28,6 +28,9 @@
     .note-dismiss, .review-del { min-width: 36px; min-height: 36px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; font-size: 1.05rem; font-weight: 700; flex-shrink: 0; }
     .review-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px; margin-top: 8px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); }
     .summary-card { border-right: 4px solid var(--gold); }
+    .mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .mode-tabs .btn.active { background: var(--primary); color: #ffffff; border-color: var(--primary); }
+    .finder-prompt { text-align: center; padding: 18px 14px; border-right: 4px solid var(--gold); }
   </style>
   <script type="importmap">
   {
@@ -44,22 +47,29 @@
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
       <span>الرئيسية</span>
     </a>
-    <span class="brand">التسميع الذكي</span>
+    <span class="brand">التسميع والبحث بالصوت</span>
     <span class="badge" style="font-size:0.76rem;padding:3px 9px">تجريبي</span>
   </header>
 
   <main>
     <div class="card hero">
-      <h2 style="color:#f4d97a;margin:0 0 6px">التسميع الذكي من الحفظ (Tilawa Lite)</h2>
-      <p class="mut" style="margin:0">سمّع أي مقطع من سور القرآن الـ١١٤، والتطبيق يتابع تلاوتك كلمة بكلمة محليًا على جهازك دون إرسال صوتك لأي خادم.</p>
+      <h2 style="color:#f4d97a;margin:0 0 6px">التسميع الذكي والبحث الصوتي (Tilawa Lite)</h2>
+      <p class="mut" style="margin:0">سمّع أي مقطع من سور القرآن الـ١١٤ أو ابحث عن أي آية بصوتك، ويعمل النموذج محليًا على جهازك دون إرسال صوتك لأي خادم.</p>
     </div>
 
     <div class="card" style="border-right:4px solid var(--gold)">
-      <b>ملاحظة مهمّة:</b> يتتبّع التسميع الذكي دقة الكلمات فقط (اختلاف لفظ / كلمة ناقصة / كلمة زائدة)، <b>ولا يقيّم أحكام التجويد أو التشكيل</b>. يعمل النموذج محليًا على جهازك (يُحمَّل ~٢٥ ميجا مرة واحدة ويُحفظ للعمل دون إنترنت).
+      <b>ملاحظة مهمّة:</b> يتتبّع المحرك دقة الكلمات وتحديد الآية فقط، <b>ولا يقيّم أحكام التجويد أو التشكيل</b>. يعمل النموذج محليًا على جهازك (يُحمَّل ~٢٥ ميجا مرة واحدة ويُحفظ للعمل دون إنترنت).
     </div>
 
     <div class="card">
-      <h3 style="margin-top:0">١. تجهيز نموذج التسميع (~٢٥ ميجا لمرة واحدة)</h3>
+      <div class="mode-tabs" role="tablist">
+        <button id="tab-tasmie" class="btn btn-outline active" type="button" role="tab" aria-selected="true">التسميع من الحفظ</button>
+        <button id="tab-finder" class="btn btn-outline" type="button" role="tab" aria-selected="false">البحث بالصوت (تعرّف على الآية)</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">تجهيز نموذج التعرف الصوتي (~٢٥ ميجا لمرة واحدة)</h3>
       <div class="actions-row" style="margin-top:0">
         <button id="btn-load-model" class="btn" type="button">تحميل وتجهيز نموذج Tilawa Lite</button>
         <span id="model-status" class="badge">غير محمّل</span>
@@ -74,48 +84,66 @@
       </div>
     </div>
 
-    <div class="card">
-      <h3 style="margin-top:0">٢. اختيار السورة ومدى الآيات (١١٤ سورة)</h3>
-      <div class="picker-grid">
-        <select id="surah-select" aria-label="اختر السورة"></select>
-        <select id="from-ayah" aria-label="من آية"></select>
-        <select id="to-ayah" aria-label="إلى آية"></select>
+    <section id="panel-tasmie">
+      <div class="card">
+        <h3 style="margin-top:0">اختيار السورة ومدى الآيات (١١٤ سورة)</h3>
+        <div class="picker-grid">
+          <select id="surah-select" aria-label="اختر السورة"></select>
+          <select id="from-ayah" aria-label="من آية"></select>
+          <select id="to-ayah" aria-label="إلى آية"></select>
+        </div>
+        <label style="display:inline-flex;align-items:center;gap:8px;min-height:48px;cursor:pointer">
+          <input id="chk-hide" type="checkbox" style="width:20px;height:20px">
+          <span>وضع التسميع (إخفاء الكلمات حتى تقرأها)</span>
+        </label>
+        <div class="actions-row">
+          <button id="btn-listen" class="btn btn-gold" type="button" disabled>بدء التسميع بالميكروفون</button>
+          <button id="btn-stop" class="btn btn-outline" type="button" disabled>إيقاف وإنهاء</button>
+          <button id="btn-reset-view" class="btn btn-outline" type="button">إعادة العرض</button>
+        </div>
+        <div class="actions-row">
+          <button id="btn-peek" class="btn btn-outline" type="button">ورّيني الكلمة</button>
+          <button id="btn-retry-ayah" class="btn btn-outline" type="button" disabled>أعد تسميع الآية</button>
+        </div>
       </div>
-      <label style="display:inline-flex;align-items:center;gap:8px;min-height:48px;cursor:pointer">
-        <input id="chk-hide" type="checkbox" style="width:20px;height:20px">
-        <span>وضع التسميع (إخفاء الكلمات حتى تقرأها)</span>
-      </label>
-      <div class="actions-row">
-        <button id="btn-listen" class="btn btn-gold" type="button" disabled>بدء التسميع بالميكروفون</button>
-        <button id="btn-stop" class="btn btn-outline" type="button" disabled>إيقاف وإنهاء</button>
-        <button id="btn-reset-view" class="btn btn-outline" type="button">إعادة العرض</button>
+
+      <div id="pos-status" class="pos-status">جاري تحميل القرآن الكريم…</div>
+
+      <div class="card">
+        <div id="verse-stage" class="quran-text" translate="no">جاري تحميل الآيات…</div>
       </div>
-      <div class="actions-row">
-        <button id="btn-peek" class="btn btn-outline" type="button">ورّيني الكلمة</button>
-        <button id="btn-retry-ayah" class="btn btn-outline" type="button" disabled>أعد تسميع الآية</button>
+
+      <div id="session-summary" class="card summary-card" style="display:none"></div>
+
+      <div class="card">
+        <h3 style="margin-top:0">ملاحظات التتبع</h3>
+        <div id="mistakes-log" class="mut">لم تُسجّل أي ملاحظات بعد.</div>
       </div>
-    </div>
 
-    <div id="pos-status" class="pos-status">جاري تحميل القرآن الكريم…</div>
-
-    <div class="card">
-      <div id="verse-stage" class="quran-text" translate="no">جاري تحميل الآيات…</div>
-    </div>
-
-    <div id="session-summary" class="card summary-card" style="display:none"></div>
-
-    <div class="card">
-      <h3 style="margin-top:0">ملاحظات التتبع</h3>
-      <div id="mistakes-log" class="mut">لم تُسجّل أي ملاحظات بعد.</div>
-    </div>
-
-    <div id="review-card" class="card">
-      <div class="row" style="margin-bottom:6px">
-        <h3 style="margin:0">أراجعها (محفوظة محليًا)</h3>
-        <button id="btn-clear-review" class="btn btn-outline" type="button" style="min-height:40px;padding:6px 12px">مسح القائمة</button>
+      <div id="review-card" class="card">
+        <div class="row" style="margin-bottom:6px">
+          <h3 style="margin:0">أراجعها (محفوظة محليًا)</h3>
+          <button id="btn-clear-review" class="btn btn-outline" type="button" style="min-height:40px;padding:6px 12px">مسح القائمة</button>
+        </div>
+        <div id="review-list" class="mut">لا توجد آيات أو كلمات محفوظة للمراجعة حاليًا.</div>
       </div>
-      <div id="review-list" class="mut">لا توجد آيات أو كلمات محفوظة للمراجعة حاليًا.</div>
-    </div>
+    </section>
+
+    <section id="panel-finder" style="display:none">
+      <div class="card finder-prompt">
+        <h3 style="margin:0 0 8px">اسمعني تلاوتك وسأخبرك في أي سورة وآية أنت</h3>
+        <p class="mut" style="margin:0 0 14px">اقرأ بضع كلمات من أي سورة في المصحف وسيتعرّف المحرك على السورة والآية ويعرض متشابهاتها تلقائيًا دون إنترنت.</p>
+        <div class="actions-row" style="justify-content:center;margin-top:0">
+          <button id="btn-finder-start" class="btn btn-gold" type="button">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+            ابدأ الاستماع والتعرّف
+          </button>
+          <button id="btn-finder-stop" class="btn btn-outline" type="button" disabled>إيقاف</button>
+        </div>
+        <div style="margin-top:12px"><span id="finder-status" class="badge">جاهز للاستماع</span></div>
+      </div>
+      <div id="finder-result"></div>
+    </section>
   </main>
 
   <script type="module">
@@ -125,6 +153,14 @@
       if (saved.theme === 'dark') document.body.classList.add('dark');
       else if (saved.theme === 'sepia') document.body.classList.add('sepia');
     } catch (e) {}
+
+    const BASMALA_RX = /^ب\u0651?\u0650سْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\s*/;
+    const WAQF_RX = /^[\u06D6-\u06ED\u06DE\u06E9]+$/;
+
+    const tabTasmie = document.getElementById('tab-tasmie');
+    const tabFinder = document.getElementById('tab-finder');
+    const panelTasmie = document.getElementById('panel-tasmie');
+    const panelFinder = document.getElementById('panel-finder');
 
     const stageEl = document.getElementById('verse-stage');
     const posStatusEl = document.getElementById('pos-status');
@@ -148,8 +184,15 @@
     const toSel = document.getElementById('to-ayah');
     const chkHide = document.getElementById('chk-hide');
 
+    const btnFinderStart = document.getElementById('btn-finder-start');
+    const btnFinderStop = document.getElementById('btn-finder-stop');
+    const finderStatusEl = document.getElementById('finder-status');
+    const finderResultEl = document.getElementById('finder-result');
+
     let quran = null;
+    let mutaByAyah = {};
     let tilawa = null;
+    let tilawaLoadingPromise = null;
     let activeSession = null;
     let activeMic = null;
     let lastEventTs = 0;
@@ -160,9 +203,126 @@
     let sessionNotes = [];
     let peekTimer = null;
 
+    let finderSession = null;
+    let finderMic = null;
+    let finderRunning = false;
+    let finderTimer = null;
+
     function arN(v) {
       return String(v).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
     }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function parseVerseRef(ref) {
+      const m = String(ref || '').trim().match(/^(\d+):(\d+)(?:-(\d+))?$/);
+      if (!m) return null;
+      return { surah: Number(m[1]), from: Number(m[2]), to: m[3] ? Number(m[3]) : Number(m[2]), ref: String(ref).trim() };
+    }
+
+    function buildMutaByAyah(mutaRaw) {
+      const map = {};
+      for (const k of Object.keys(mutaRaw || {})) {
+        const p = parseVerseRef(k);
+        const refs = Array.isArray(mutaRaw[k]) ? mutaRaw[k] : [];
+        if (!p || !refs.length) continue;
+        for (let a = p.from; a <= p.to; a++) {
+          const ak = p.surah + ':' + a;
+          if (!map[ak]) map[ak] = [];
+          for (const r of refs) {
+            if (!map[ak].includes(r)) map[ak].push(r);
+          }
+        }
+      }
+      return map;
+    }
+
+    function getMutaRefs(surah, ayah) {
+      return mutaByAyah[surah + ':' + ayah] || [];
+    }
+
+    function getDisplayAyahText(surah, ayah, text) {
+      if (ayah === 1 && surah !== 1 && surah !== 9) return String(text || '').replace(BASMALA_RX, '');
+      return String(text || '');
+    }
+
+    function getRefTextSnippet(ref, maxChars = 175) {
+      const p = parseVerseRef(ref);
+      if (!p || !quran) return null;
+      const sObj = quran.surahs[p.surah - 1];
+      if (!sObj) return null;
+      const parts = [];
+      for (let a = p.from; a <= p.to; a++) {
+        const aObj = sObj.ayahs[a - 1];
+        if (aObj) parts.push(getDisplayAyahText(p.surah, a, aObj.text) + ' ﴿' + arN(a) + '﴾');
+      }
+      const full = parts.join(' ');
+      const snippet = full.length > maxChars ? full.slice(0, maxChars).trim() + '…' : full;
+      return {
+        surah: p.surah,
+        from: p.from,
+        to: p.to,
+        surahName: sObj.name,
+        ayahLabel: p.to > p.from ? ('الآيات ' + arN(p.from) + '–' + arN(p.to)) : ('الآية ' + arN(p.from)),
+        snippet
+      };
+    }
+
+    async function switchMode(mode) {
+      const isFinder = mode === 'finder';
+      if (isListening) await stopListening(false);
+      if (finderRunning) await stopFinder(false);
+
+      tabTasmie.classList.toggle('active', !isFinder);
+      tabTasmie.setAttribute('aria-selected', String(!isFinder));
+      tabFinder.classList.toggle('active', isFinder);
+      tabFinder.setAttribute('aria-selected', String(isFinder));
+
+      panelTasmie.style.display = isFinder ? 'none' : '';
+      panelFinder.style.display = isFinder ? '' : 'none';
+    }
+
+    tabTasmie.addEventListener('click', () => switchMode('tasmie'));
+    tabFinder.addEventListener('click', () => switchMode('finder'));
+
+    function ensureTilawaReady() {
+      if (tilawa) return Promise.resolve(tilawa);
+      if (tilawaLoadingPromise) return tilawaLoadingPromise;
+      btnLoad.disabled = true;
+      statusEl.textContent = 'جاري تحميل @tilawa/core والنموذج…';
+      const t0 = performance.now();
+      tilawaLoadingPromise = (async () => {
+        try {
+          const mod = await import('@tilawa/core/web');
+          const instance = await mod.createTilawa({
+            tier: 'lite',
+            wasmPaths: new URL('./lib/tilawa/ort/', location.href).href,
+            providers: ['wasm'],
+            telemetry: false,
+            onProgress: p => {
+              const pct = Math.round((p.fraction || 0) * 100);
+              progEl.style.width = pct + '%';
+              statusEl.textContent = 'التحميل ' + arN(pct) + '٪';
+            }
+          });
+          tilawa = instance;
+          statLoad.textContent = Math.round(performance.now() - t0) + ' ms';
+          statusEl.textContent = 'النموذج جاهز ✓';
+          btnListen.disabled = isListening;
+          return tilawa;
+        } catch (e) {
+          tilawaLoadingPromise = null;
+          statusEl.textContent = 'تعذّر التحميل: ' + (e.message || e);
+          btnLoad.disabled = false;
+          throw e;
+        }
+      })();
+      return tilawaLoadingPromise;
+    }
+
+    btnLoad.addEventListener('click', () => { ensureTilawaReady().catch(() => {}); });
 
     function getRange() {
       const surah = Number(surahSel.value) || 1;
@@ -210,9 +370,7 @@
         fromOpts += '<option value="' + i + '">من آية ' + arN(i) + '</option>';
       }
       fromSel.innerHTML = fromOpts;
-      const nextFrom = resetToDefault ? 1 : Math.min(prevFrom, total);
-      fromSel.value = String(nextFrom);
-
+      fromSel.value = String(resetToDefault ? 1 : Math.min(prevFrom, total));
       populateToAyah(resetToDefault ? Math.min(10, total) : prevTo);
     }
 
@@ -229,8 +387,7 @@
       }
       toSel.innerHTML = toOpts;
       const fallbackTo = Math.min(fromVal + 9, total);
-      const nextTo = (desiredTo >= fromVal && desiredTo <= total) ? desiredTo : fallbackTo;
-      toSel.value = String(nextTo);
+      toSel.value = String((desiredTo >= fromVal && desiredTo <= total) ? desiredTo : fallbackTo);
     }
 
     function renderNotesLog() {
@@ -325,8 +482,7 @@
         delBtn.setAttribute('aria-label', 'حذف من المراجعة');
         delBtn.textContent = '×';
         delBtn.addEventListener('click', () => {
-          const filtered = readReviewList().filter(x => x.key !== item.key);
-          writeReviewList(filtered);
+          writeReviewList(readReviewList().filter(x => x.key !== item.key));
           renderReviewList();
         });
         acts.appendChild(goBtn);
@@ -345,14 +501,12 @@
       if (!sObj) return;
       const ayahs = sObj.ayahs.slice(fromAyah - 1, toAyah);
       const masked = chkHide.checked;
-      const waqfRx = /^[\u06D6-\u06ED\u06DE\u06E9]+$/;
-      const basmalaRx = /^ب\u0651?\u0650سْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\s*/;
 
       stageEl.innerHTML = ayahs.map(a => {
-        const raw = (surah !== 1 && surah !== 9 && a.numberInSurah === 1) ? a.text.replace(basmalaRx, '') : a.text;
+        const raw = getDisplayAyahText(surah, a.numberInSurah, a.text);
         let wi = 1;
         const wordsHtml = raw.trim().split(/\s+/).map(tok => {
-          if (waqfRx.test(tok)) return '<span>' + tok + '</span>';
+          if (WAQF_RX.test(tok)) return '<span>' + tok + '</span>';
           const cls = masked ? 't-word masked' : 't-word';
           return '<span class="' + cls + '" data-sa="' + surah + ':' + a.numberInSurah + ':' + (wi++) + '">' + tok + '</span>';
         }).join(' ');
@@ -365,9 +519,16 @@
       renderNotesLog();
     }
 
-    async function loadQuranText() {
-      const res = await fetch('./data/quran.json');
-      quran = await res.json();
+    async function loadInitialData() {
+      const [qRes, mRes] = await Promise.all([
+        fetch('./data/quran.json'),
+        fetch('./data/mutashabihat.json').catch(() => null)
+      ]);
+      quran = await qRes.json();
+      if (mRes && mRes.ok) {
+        const mRaw = await mRes.json();
+        mutaByAyah = buildMutaByAyah(mRaw);
+      }
       populateSurahs();
       renderPassage();
     }
@@ -497,34 +658,6 @@
       }
     }
 
-    btnLoad.addEventListener('click', async () => {
-      if (tilawa) return;
-      btnLoad.disabled = true;
-      statusEl.textContent = 'جاري تحميل @tilawa/core والنموذج…';
-      const t0 = performance.now();
-      try {
-        const mod = await import('@tilawa/core/web');
-        tilawa = await mod.createTilawa({
-          tier: 'lite',
-          wasmPaths: new URL('./lib/tilawa/ort/', location.href).href,
-          providers: ['wasm'],
-          telemetry: false,
-          onProgress: p => {
-            const pct = Math.round((p.fraction || 0) * 100);
-            progEl.style.width = pct + '%';
-            statusEl.textContent = 'التحميل ' + arN(pct) + '٪';
-          }
-        });
-        const elapsed = Math.round(performance.now() - t0);
-        statLoad.textContent = elapsed + ' ms';
-        statusEl.textContent = 'النموذج جاهز ✓';
-        btnListen.disabled = isListening;
-      } catch (e) {
-        statusEl.textContent = 'تعذّر التحميل: ' + (e.message || e);
-        btnLoad.disabled = false;
-      }
-    });
-
     btnListen.addEventListener('click', async () => {
       if (!tilawa || isListening) return;
       renderPassage();
@@ -546,9 +679,7 @@
       nextWord.classList.add('peek');
       nextWord.scrollIntoView({ behavior: 'smooth', block: 'center' });
       if (peekTimer) clearTimeout(peekTimer);
-      peekTimer = setTimeout(() => {
-        nextWord.classList.remove('peek');
-      }, 2500);
+      peekTimer = setTimeout(() => { nextWord.classList.remove('peek'); }, 2500);
     });
 
     btnRetryAyah.addEventListener('click', async () => {
@@ -573,37 +704,199 @@
       }
     });
 
-    btnReset.addEventListener('click', () => {
-      if (!isListening) renderPassage();
-    });
+    btnReset.addEventListener('click', () => { if (!isListening) renderPassage(); });
+    surahSel.addEventListener('change', () => { if (!isListening) { updateAyahRanges(true); renderPassage(); } });
+    fromSel.addEventListener('change', () => { if (!isListening) { populateToAyah(Number(toSel.value) || 1); renderPassage(); } });
+    toSel.addEventListener('change', () => { if (!isListening) renderPassage(); });
+    chkHide.addEventListener('change', () => { if (!isListening) renderPassage(); });
+    btnClearReview.addEventListener('click', () => { writeReviewList([]); renderReviewList(); });
 
-    surahSel.addEventListener('change', () => {
-      if (isListening) return;
-      updateAyahRanges(true);
-      renderPassage();
-    });
+    /* ---- Offline Voice Ayah Finder (startFreeRecitation) ---- */
+    function clearFinderTimer() {
+      if (finderTimer) {
+        clearTimeout(finderTimer);
+        finderTimer = null;
+      }
+    }
 
-    fromSel.addEventListener('change', () => {
-      if (isListening) return;
-      populateToAyah(Number(toSel.value) || 1);
-      renderPassage();
-    });
+    function armFinderTimeout() {
+      clearFinderTimer();
+      finderTimer = setTimeout(() => {
+        if (finderRunning) {
+          stopFinder(false);
+          renderFinderLost();
+        }
+      }, 15000);
+    }
 
-    toSel.addEventListener('change', () => {
-      if (!isListening) renderPassage();
-    });
+    function renderFinderLost() {
+      finderStatusEl.textContent = 'لم يتم تحديد الآية';
+      finderResultEl.innerHTML =
+        '<div class="card" style="text-align:center">' +
+          '<p><b>لم أتمكن من تحديد الآية، جرّب الاقتراب من الميكروفون أو القراءة بصوت أوضح</b></p>' +
+          '<button id="btn-finder-retry" class="btn btn-gold" type="button">حاول مرة أخرى</button>' +
+        '</div>';
+      const retryBtn = document.getElementById('btn-finder-retry');
+      if (retryBtn) retryBtn.addEventListener('click', startFinder);
+    }
 
-    chkHide.addEventListener('change', () => {
-      if (!isListening) renderPassage();
-    });
+    function renderFinderLocked(surah, ayah) {
+      if (!quran) return;
+      const sObj = quran.surahs[surah - 1];
+      const aObj = sObj && sObj.ayahs[ayah - 1];
+      if (!sObj || !aObj) return;
+      const text = getDisplayAyahText(surah, ayah, aObj.text);
+      const mutaRefs = getMutaRefs(surah, ayah);
 
-    btnClearReview.addEventListener('click', () => {
-      writeReviewList([]);
-      renderReviewList();
-    });
+      let mutaInlineHtml = '';
+      if (mutaRefs.length) {
+        const items = mutaRefs.map(r => {
+          const inf = getRefTextSnippet(r, 150);
+          if (!inf) return '';
+          return (
+            '<a class="muta-item" href="./index.html#quran/' + inf.surah + '?ayah=' + inf.from + '" style="text-decoration:none">' +
+              '<div class="muta-ref"><b>' + escapeHtml(inf.surahName) + ' · ' + inf.ayahLabel + '</b><span>انتقل ←</span></div>' +
+              '<div class="quran-text muta-snippet" translate="no">' + escapeHtml(inf.snippet) + '</div>' +
+            '</a>'
+          );
+        }).join('');
+        mutaInlineHtml =
+          '<div id="finder-muta-drawer" class="muta-box" hidden>' +
+            '<div style="font-weight:700;margin-bottom:6px">آيات تشبهها في الصيغة أو المعنى</div>' +
+            items +
+          '</div>';
+      }
+
+      finderStatusEl.textContent = 'تم التعرف على الآية ✓';
+      finderResultEl.innerHTML =
+        '<div class="card summary-card">' +
+          '<div class="row" style="margin-bottom:8px">' +
+            '<b>' + escapeHtml(sObj.name) + ' · الآية ' + arN(ayah) + '</b>' +
+            '<span class="badge">تطابق مؤكد</span>' +
+          '</div>' +
+          '<div class="quran-text" translate="no">' + escapeHtml(text) + ' <span class="ayah-num">﴿' + arN(ayah) + '﴾</span></div>' +
+          '<div class="actions-row">' +
+            '<a class="btn btn-gold" href="./index.html#quran/' + surah + '?ayah=' + ayah + '">انتقل للآية في المصحف</a>' +
+            (mutaRefs.length ? '<button id="btn-finder-muta-toggle" class="btn btn-outline muta-pill" type="button">متشابهاتها (' + arN(mutaRefs.length) + ')</button>' : '') +
+            (mutaRefs.length ? '<a class="btn btn-outline" href="./index.html#mutashabihat/' + surah + ':' + ayah + '">صفحة المتشابهات</a>' : '') +
+            '<button id="btn-finder-again" class="btn btn-outline" type="button">ابحث عن آية أخرى</button>' +
+          '</div>' +
+          mutaInlineHtml +
+        '</div>';
+
+      const tog = document.getElementById('btn-finder-muta-toggle');
+      const drawer = document.getElementById('finder-muta-drawer');
+      if (tog && drawer) {
+        tog.addEventListener('click', () => { drawer.hidden = !drawer.hidden; });
+      }
+      const again = document.getElementById('btn-finder-again');
+      if (again) again.addEventListener('click', startFinder);
+    }
+
+    function renderFinderAmbiguous(observedList) {
+      if (!quran || !Array.isArray(observedList)) return;
+      const seen = new Set();
+      const candidates = [];
+      for (const item of observedList) {
+        const w = item && item.word;
+        if (!w || !w.surah || !w.ayah) continue;
+        const k = w.surah + ':' + w.ayah;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        candidates.push({ surah: w.surah, ayah: w.ayah });
+        if (candidates.length >= 3) break;
+      }
+      if (!candidates.length) return;
+
+      finderStatusEl.textContent = 'آيات متشابهة محتملة… استمر في القراءة';
+      const cards = candidates.map(c => {
+        const sObj = quran.surahs[c.surah - 1];
+        const aObj = sObj && sObj.ayahs[c.ayah - 1];
+        if (!sObj || !aObj) return '';
+        const text = getDisplayAyahText(c.surah, c.ayah, aObj.text);
+        const snippet = text.length > 160 ? text.slice(0, 160).trim() + '…' : text;
+        const mutaRefs = getMutaRefs(c.surah, c.ayah);
+        return (
+          '<div class="card">' +
+            '<div class="row" style="margin-bottom:6px"><b>' + escapeHtml(sObj.name) + ' · الآية ' + arN(c.ayah) + '</b></div>' +
+            '<div class="quran-text muta-snippet" translate="no">' + escapeHtml(snippet) + '</div>' +
+            '<div class="actions-row">' +
+              '<a class="btn" href="./index.html#quran/' + c.surah + '?ayah=' + c.ayah + '">انتقل للآية</a>' +
+              (mutaRefs.length ? '<a class="btn btn-outline muta-pill" href="./index.html#mutashabihat/' + c.surah + ':' + c.ayah + '">متشابهاتها (' + arN(mutaRefs.length) + ')</a>' : '') +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+
+      finderResultEl.innerHTML =
+        '<div class="card" style="border-right:4px solid var(--gold)"><b>آيات محتملة — توجد آيات متشابهة في القرآن:</b></div>' +
+        cards;
+    }
+
+    async function stopFinder(updateBadge) {
+      clearFinderTimer();
+      finderRunning = false;
+      try { if (finderMic) await finderMic.stop(); } catch (e) {}
+      finderMic = null;
+      finderSession = null;
+      btnFinderStart.disabled = false;
+      btnFinderStop.disabled = true;
+      if (updateBadge) finderStatusEl.textContent = 'متوقف';
+    }
+
+    async function startFinder() {
+      if (finderRunning) return;
+      finderResultEl.innerHTML = '';
+      btnFinderStart.disabled = true;
+      finderStatusEl.textContent = tilawa ? 'جاري فتح الميكروفون…' : 'جاري تجهيز النموذج أولًا…';
+      try {
+        await ensureTilawaReady();
+        if (!quran) await loadInitialData();
+        finderRunning = true;
+        btnFinderStop.disabled = false;
+        finderStatusEl.textContent = 'أسمعك الآن… اقرأ بضع كلمات من الآية';
+        lastEventTs = performance.now();
+        armFinderTimeout();
+
+        finderSession = tilawa.startFreeRecitation();
+        finderSession.subscribe(ev => {
+          const now = performance.now();
+          if (ev.type === 'capabilities') {
+            statBackend.textContent = (ev.backend || 'wasm') + ' (' + (ev.tier || 'lite') + ')';
+          } else if (ev.type === 'position') {
+            if (ev.state === 'locked') {
+              statLatency.textContent = Math.round(now - lastEventTs) + ' ms';
+              lastEventTs = now;
+              const w = ev.observed && ev.observed[0] && ev.observed[0].word;
+              if (w && w.surah && w.ayah) {
+                stopFinder(false);
+                renderFinderLocked(w.surah, w.ayah);
+              }
+            } else if (ev.state === 'ambiguous') {
+              armFinderTimeout();
+              renderFinderAmbiguous(ev.observed);
+            } else if (ev.state === 'lost') {
+              stopFinder(false);
+              renderFinderLost();
+            }
+          }
+        });
+        finderMic = await tilawa.listen(finderSession);
+      } catch (e) {
+        await stopFinder(false);
+        finderStatusEl.textContent = 'تعذّر بدء البحث الصوتي';
+        finderResultEl.innerHTML = '<div class="card mut">تعذّر تشغيل الميكروفون أو النموذج: ' + escapeHtml(e.message || e) + '</div>';
+      }
+    }
+
+    btnFinderStart.addEventListener('click', startFinder);
+    btnFinderStop.addEventListener('click', () => stopFinder(true));
 
     renderReviewList();
-    loadQuranText();
+    if (new URLSearchParams(location.search).get('mode') === 'finder') {
+      switchMode('finder');
+    }
+    loadInitialData();
   </script>
 </body>
 </html>

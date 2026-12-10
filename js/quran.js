@@ -6,7 +6,80 @@
   let juzIndex = null;
   let hizbIndex = null;
   let muyassarData = null;
+  let mutaIndexCache = null;
   const externalTafsirCache = new Map();
+
+  function parseVerseRef(ref) {
+    const m = String(ref || '').trim().match(/^(\d+):(\d+)(?:-(\d+))?$/);
+    if (!m) return null;
+    const s = Number(m[1]);
+    const from = Number(m[2]);
+    const to = m[3] ? Number(m[3]) : from;
+    return { surah: s, from: from, to: to, ref: String(ref).trim() };
+  }
+
+  function buildMutaIndex(mutaData) {
+    if (mutaIndexCache && mutaIndexCache.raw === mutaData) return mutaIndexCache;
+    const byAyah = {};
+    const entries = [];
+    const keys = Object.keys(mutaData || {});
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const parsed = parseVerseRef(k);
+      if (!parsed) continue;
+      const refs = Array.isArray(mutaData[k]) ? mutaData[k] : [];
+      if (!refs.length) continue;
+      entries.push({
+        key: k,
+        surah: parsed.surah,
+        from: parsed.from,
+        to: parsed.to,
+        refs: refs
+      });
+      for (let a = parsed.from; a <= parsed.to; a++) {
+        const ak = parsed.surah + ':' + a;
+        if (!byAyah[ak]) byAyah[ak] = [];
+        for (let r = 0; r < refs.length; r++) {
+          if (byAyah[ak].indexOf(refs[r]) === -1) byAyah[ak].push(refs[r]);
+        }
+      }
+    }
+    entries.sort(function (a, b) {
+      return a.surah !== b.surah ? a.surah - b.surah : a.from - b.from;
+    });
+    mutaIndexCache = { raw: mutaData, byAyah: byAyah, entries: entries };
+    return mutaIndexCache;
+  }
+
+  function getRefVerseInfo(ref, qData, maxChars) {
+    const p = parseVerseRef(ref);
+    if (!p || !qData || !qData.surahs) return null;
+    const sObj = qData.surahs[p.surah - 1];
+    if (!sObj) return null;
+    const parts = [];
+    for (let a = p.from; a <= p.to; a++) {
+      const aObj = sObj.ayahs[a - 1];
+      if (!aObj) continue;
+      const disp = getDisplayAyahText(p.surah, aObj.numberInSurah, aObj.text);
+      parts.push(disp + ' ﴿' + window.NoorApp.N(aObj.numberInSurah) + '﴾');
+    }
+    const fullText = parts.join(' ');
+    const lim = maxChars || 190;
+    const snippet = fullText.length > lim ? fullText.slice(0, lim).trim() + '…' : fullText;
+    const ayahLabel = p.to > p.from
+      ? 'الآيات ' + window.NoorApp.N(p.from) + '–' + window.NoorApp.N(p.to)
+      : 'الآية ' + window.NoorApp.N(p.from);
+    return {
+      ref: p.ref,
+      surah: p.surah,
+      from: p.from,
+      to: p.to,
+      surahName: sObj.name,
+      ayahLabel: ayahLabel,
+      fullText: fullText,
+      snippet: snippet
+    };
+  }
 
   const TAFSIR_DB = 'noor-tafsir-db';
   const TAFSIR_STORE = 'tafsir_surahs';
@@ -218,8 +291,10 @@
   /* ---- Surah Index & Quran Search ---- */
   async function renderQuran(arg) {
     if (arg) {
-      const [sPart, aPart] = String(arg).split('-');
-      return renderSurah(Number(sPart), aPart ? Number(aPart) : null);
+      const m = String(arg).match(/^(\d+)(?:\?ayah=(\d+)|[-:](\d+))?/);
+      if (m) {
+        return renderSurah(Number(m[1]), (m[2] || m[3]) ? Number(m[2] || m[3]) : null);
+      }
     }
     const app = document.getElementById('app');
     const { S, N } = window.NoorApp;
@@ -398,7 +473,11 @@
     app.innerHTML = '<div class="card mut">جاري فتح السورة…</div>';
 
     try {
-      const data = await loadQuran();
+      const [data, mutaRaw] = await Promise.all([
+        loadQuran(),
+        window.NoorApp.loadMutashabihat ? window.NoorApp.loadMutashabihat().catch(function () { return {}; }) : Promise.resolve({})
+      ]);
+      const mutaIdx = buildMutaIndex(mutaRaw);
       const s = data.surahs[sn - 1];
       S.tafsir = normalizeTafsirEdition(S.tafsir);
       S.last = `${sn}-${targetAyah || 1}`;
@@ -458,20 +537,26 @@
         bodyHtml = (basmalaHtml ? '<div class="card quran-text" style="padding:10px 14px">' + basmalaHtml.replace('margin: 0 0 0.6em', '') + '</div>' : '') + s.ayahs.map(a => {
           const key = `${sn}-${a.numberInSurah}`;
           const isFav = S.fav.q.includes(key);
-          const sajdaTag = a.sajda ? ' <span class="sajda-mark" title="آية سجدة تلاوة">۩ سجدة تلاوة</span>' : '';
+          const sajdaTag = a.sajda ? ' <span class="sajda-mark" title="آية سجدة تلاوة">۩ سجدة</span>' : '';
           const dispText = getDisplayAyahText(sn, a.numberInSurah, a.text);
+          const simRefs = mutaIdx.byAyah[sn + ':' + a.numberInSurah] || [];
+          const mutaBtn = simRefs.length
+            ? `<button class="btn btn-outline muta-pill" type="button" onclick="NoorQuran.toggleMutashabihat(${sn},${a.numberInSurah})">${window.NoorApp.icon('sparkles', 16)} متشابهاتها (${N(simRefs.length)})</button>`
+            : '';
           return `
             <div class="card ayah-card" id="ayah-${sn}-${a.numberInSurah}" data-surah="${sn}" data-ayah="${a.numberInSurah}">
               <div class="quran-text" translate="no">${renderWordsHtml(dispText)} <span class="ayah-num">﴿${N(a.numberInSurah)}﴾</span>${sajdaTag}</div>
               <div class="actions-row">
                 <button class="btn" type="button" aria-label="استماع للآية ${a.numberInSurah}" onclick="NoorAudio.play(${sn},${a.numberInSurah})">${window.NoorApp.icon('play', 16)} استماع</button>
                 <button class="btn btn-outline" type="button" onclick="NoorQuran.toggleTafsir(${sn},${a.numberInSurah})">${window.NoorApp.icon('bookOpen', 16)} تفسير</button>
+                ${mutaBtn}
                 <button class="btn btn-outline ${isFav ? 'active' : ''}" type="button" aria-pressed="${isFav}" onclick="NoorQuran.toggleFav('${key}',this)">${isFav ? window.NoorApp.icon('starFilled', 16) + ' محفوظة' : window.NoorApp.icon('star', 16) + ' مفضلة'}</button>
                 <button class="btn btn-outline" type="button" onclick="NoorQuran.copyAyah(${sn},${a.numberInSurah})">${window.NoorApp.icon('copy', 16)} نسخ</button>
                 <button class="btn btn-outline" type="button" onclick="NoorQuran.shareAyah(${sn},${a.numberInSurah})">${window.NoorApp.icon('share', 16)} مشاركة</button>
                 <button class="btn btn-outline" type="button" onclick="NoorQuran.openShareCard(${sn},${a.numberInSurah})">${window.NoorApp.icon('image', 16)} صورة</button>
               </div>
               <div id="tafsir-${sn}-${a.numberInSurah}" class="tafsir-box" hidden></div>
+              <div id="muta-${sn}-${a.numberInSurah}" class="muta-box" hidden></div>
             </div>`;
         }).join('');
       }
@@ -481,7 +566,11 @@
 
       if (targetAyah) {
         const el = document.getElementById(`ayah-${sn}-${targetAyah}`);
-        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (el) {
+          el.classList.add('ayah-jump-hl');
+          if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          setTimeout(function () { el.classList.remove('ayah-jump-hl'); }, 4000);
+        }
       }
     } catch (e) {
       app.innerHTML = `<div class="card">⚠️ ${window.NoorSearch.escapeHtml(e.message)}</div>`;
@@ -1046,6 +1135,217 @@
     app.innerHTML = '<h2>متابعة الختمة والورد اليومي</h2>' + bodyHtml;
   }
 
+  /* ---- Quranic Mutashabihat ---- */
+  async function toggleMutashabihat(surahNum, ayahNum) {
+    const box = document.getElementById(`muta-${surahNum}-${ayahNum}`);
+    if (!box) return;
+    if (!box.hidden) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = '<span class="mut">جاري تحميل الآيات المتشابهة…</span>';
+    try {
+      const [qData, mutaRaw] = await Promise.all([
+        loadQuran(),
+        window.NoorApp.loadMutashabihat()
+      ]);
+      const mutaIdx = buildMutaIndex(mutaRaw);
+      const refs = mutaIdx.byAyah[surahNum + ':' + ayahNum] || [];
+      const N = window.NoorApp.N;
+      const itemsHtml = refs.map(function (ref) {
+        const info = getRefVerseInfo(ref, qData, 190);
+        if (!info) return '';
+        return `
+          <button type="button" class="muta-item" onclick="location.hash='quran/${info.surah}?ayah=${info.from}'">
+            <div class="muta-ref">
+              <b>${window.NoorSearch.escapeHtml(info.surahName)} · ${info.ayahLabel}</b>
+              <span>انتقل ←</span>
+            </div>
+            <div class="quran-text muta-snippet" translate="no">${window.NoorSearch.escapeHtml(info.snippet)}</div>
+          </button>`;
+      }).join('');
+
+      box.innerHTML = `
+        <div class="row" style="margin-bottom:8px">
+          <b>${window.NoorApp.icon('sparkles', 16)} آيات تشبهها في الصيغة أو المعنى</b>
+          <div class="actions-row" style="margin-top:0">
+            <button class="btn btn-outline" type="button" style="min-height:36px;padding:4px 10px" onclick="NoorApp.go('mutashabihat','${surahNum}:${ayahNum}')">عرض في المتشابهات</button>
+            <button class="btn btn-outline" type="button" style="min-height:36px;padding:4px 10px" onclick="document.getElementById('muta-${surahNum}-${ayahNum}').hidden=true">إغلاق ✕</button>
+          </div>
+        </div>
+        ${itemsHtml || '<div class="mut">لا توجد متشابهات مسجلة لهذه الآية.</div>'}`;
+    } catch (e) {
+      box.innerHTML = `<span class="mut">${window.NoorSearch.escapeHtml(e.message)}</span>`;
+    }
+  }
+
+  let mutaState = { qData: null, mutaIdx: null, focusTarget: null, limit: 35 };
+
+  function renderMutaCards(entries, rawQuery) {
+    const N = window.NoorApp.N;
+    const hl = rawQuery ? function (t) { return window.NoorSearch.highlightArabic(t, rawQuery); } : function (t) { return window.NoorSearch.escapeHtml(t); };
+    return entries.map(function (entry) {
+      const srcInfo = getRefVerseInfo(entry.key, mutaState.qData, 260);
+      if (!srcInfo) return '';
+      const simHtml = entry.refs.map(function (ref) {
+        const refInfo = getRefVerseInfo(ref, mutaState.qData, 170);
+        if (!refInfo) return '';
+        return `
+          <button type="button" class="muta-item" onclick="location.hash='quran/${refInfo.surah}?ayah=${refInfo.from}'">
+            <div class="muta-ref">
+              <b>${window.NoorSearch.escapeHtml(refInfo.surahName)} · ${refInfo.ayahLabel}</b>
+              <span>انتقل ←</span>
+            </div>
+            <div class="quran-text muta-snippet" translate="no">${hl(refInfo.snippet)}</div>
+          </button>`;
+      }).join('');
+
+      return `
+        <div class="card">
+          <div class="row" style="margin-bottom:8px">
+            <b>${window.NoorSearch.escapeHtml(srcInfo.surahName)} · ${srcInfo.ayahLabel}</b>
+            <button class="btn" type="button" style="min-height:38px;padding:6px 12px" onclick="location.hash='quran/${srcInfo.surah}?ayah=${srcInfo.from}'">انتقل للآية</button>
+          </div>
+          <div class="quran-text" translate="no" style="margin-bottom:10px">${hl(srcInfo.fullText)}</div>
+          <div class="mut" style="font-size:0.86rem;margin-bottom:6px">${window.NoorApp.icon('sparkles', 14)} آيات تشبهها في الصيغة أو المعنى (${N(entry.refs.length)}):</div>
+          ${simHtml}
+        </div>`;
+    }).join('');
+  }
+
+  function filterMutashabihat(resetLimit) {
+    const out = document.getElementById('muta-out');
+    const sel = document.getElementById('muta-surah');
+    const inp = document.getElementById('muta-q');
+    if (!out || !mutaState.qData || !mutaState.mutaIdx) return;
+
+    if (resetLimit !== false) mutaState.limit = 35;
+    const surahFilter = sel ? Number(sel.value) || 0 : 0;
+    const rawQuery = inp ? inp.value.trim() : '';
+    const qNorm = rawQuery ? window.NoorSearch.normalizeArabic(rawQuery) : '';
+    const N = window.NoorApp.N;
+    const focus = mutaState.focusTarget;
+
+    let list = mutaState.mutaIdx.entries;
+    let bannerHtml = '';
+    if (focus) {
+      const focused = list.filter(function (e) {
+        return e.surah === focus.surah && focus.from >= e.from && focus.from <= e.to;
+      });
+      if (focused.length) {
+        list = focused;
+        const sName = (mutaState.qData.surahs[focus.surah - 1] && mutaState.qData.surahs[focus.surah - 1].name) || '';
+        bannerHtml = `
+          <div class="card row" style="border-right:4px solid var(--gold)">
+            <span>عرض متشابهات: <b>${window.NoorSearch.escapeHtml(sName)} · الآية ${N(focus.from)}</b></span>
+            <button class="btn btn-outline" type="button" onclick="NoorQuran.clearMutaFocus()">عرض جميع متشابهات السورة</button>
+          </div>`;
+      }
+    } else {
+      if (surahFilter) {
+        list = list.filter(function (e) { return e.surah === surahFilter; });
+      }
+      if (qNorm) {
+        list = list.filter(function (e) {
+          const srcInfo = getRefVerseInfo(e.key, mutaState.qData, 1000);
+          if (srcInfo) {
+            if (window.NoorSearch.normalizeArabic(srcInfo.fullText).indexOf(qNorm) !== -1) return true;
+            if (window.NoorSearch.normalizeArabic(srcInfo.surahName).indexOf(qNorm) !== -1) return true;
+          }
+          for (let i = 0; i < e.refs.length; i++) {
+            const refInfo = getRefVerseInfo(e.refs[i], mutaState.qData, 1000);
+            if (refInfo && window.NoorSearch.normalizeArabic(refInfo.fullText).indexOf(qNorm) !== -1) return true;
+          }
+          return false;
+        });
+      }
+    }
+
+    const total = list.length;
+    const slice = (surahFilter || focus || qNorm) ? list : list.slice(0, mutaState.limit);
+    const moreBtn = (slice.length < total)
+      ? `<div style="text-align:center;margin:12px 0"><button class="btn btn-outline" type="button" onclick="NoorQuran.showMoreMutashabihat()">عرض المزيد (${N(slice.length)} / ${N(total)})</button></div>`
+      : '';
+
+    out.innerHTML = bannerHtml +
+      (slice.length
+        ? `<div class="mut" style="margin:6px 4px">عدد المواضع المطابقة: ${N(total)} موضعًا</div>` + renderMutaCards(slice, rawQuery) + moreBtn
+        : '<div class="card mut">لا توجد متشابهات مطابقة للبحث أو التصفية المحددة.</div>');
+  }
+
+  function showMoreMutashabihat() {
+    mutaState.limit += 35;
+    filterMutashabihat(false);
+  }
+
+  function clearMutaFocus() {
+    mutaState.focusTarget = null;
+    filterMutashabihat(true);
+  }
+
+  async function renderMutashabihat(arg) {
+    const app = document.getElementById('app');
+    const N = window.NoorApp.N;
+    app.innerHTML = '<h2>متشابهات القرآن الكريم</h2><div class="card mut">جاري تحميل المتشابهات…</div>';
+    try {
+      const [qData, mutaRaw] = await Promise.all([
+        loadQuran(),
+        window.NoorApp.loadMutashabihat()
+      ]);
+      const mutaIdx = buildMutaIndex(mutaRaw);
+      const countsBySurah = {};
+      for (let i = 0; i < mutaIdx.entries.length; i++) {
+        const sn = mutaIdx.entries[i].surah;
+        countsBySurah[sn] = (countsBySurah[sn] || 0) + 1;
+      }
+
+      let focusTarget = null;
+      if (arg) {
+        const normalizedArg = String(arg).replace('-', ':');
+        focusTarget = parseVerseRef(normalizedArg);
+      }
+
+      mutaState = {
+        qData: qData,
+        mutaIdx: mutaIdx,
+        focusTarget: focusTarget,
+        limit: 35
+      };
+
+      const selectedSurah = focusTarget ? focusTarget.surah : 0;
+      const surahOpts = qData.surahs.map(function (s) {
+        const cnt = countsBySurah[s.number] || 0;
+        return `<option value="${s.number}" ${s.number === selectedSurah ? 'selected' : ''}>${N(s.number)}. ${s.name} (${N(cnt)})</option>`;
+      }).join('');
+
+      app.innerHTML = `
+        <h2>${window.NoorApp.icon('sparkles', 22)} متشابهات القرآن الكريم</h2>
+        <div class="card hero">
+          <div style="font-weight:700;color:#f4d97a">آيات تشبهها في الصيغة أو المعنى</div>
+          <div class="mut" style="margin-top:4px">${N(mutaIdx.entries.length)} موضعًا مترابطًا في الاتجاهين دون إنترنت — اضغط على أي آية للانتقال إليها في المصحف.</div>
+        </div>
+        <div class="card">
+          <div class="row">
+            <select id="muta-surah" aria-label="تصفية حسب السورة" onchange="NoorQuran.clearMutaFocus()">
+              <option value="0">جميع السور (${N(mutaIdx.entries.length)})</option>
+              ${surahOpts}
+            </select>
+            <input id="muta-q" type="search" placeholder="ابحث بكلمة أو عبارة في المتشابهات…" style="flex:1;min-width:190px" oninput="NoorQuran.onMutaQueryInput()">
+          </div>
+        </div>
+        <div id="muta-out"></div>`;
+      filterMutashabihat(true);
+    } catch (e) {
+      app.innerHTML = `<div class="card">⚠️ ${window.NoorSearch.escapeHtml(e.message)}</div>`;
+    }
+  }
+
+  function onMutaQueryInput() {
+    mutaState.focusTarget = null;
+    filterMutashabihat(true);
+  }
+
   window.NoorQuran = {
     loadQuran,
     loadPage,
@@ -1080,6 +1380,12 @@
     markKhatmahDay,
     setKhatmahPage,
     renderKhatmah,
+    toggleMutashabihat,
+    renderMutashabihat,
+    filterMutashabihat,
+    showMoreMutashabihat,
+    clearMutaFocus,
+    onMutaQueryInput,
     getCurrentSurah: () => currentSurahNum
   };
 })();

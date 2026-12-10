@@ -212,7 +212,10 @@
       <h2>بحث شامل (دون تشكيل)</h2>
       <div class="card row">
         <input id="global-q" type="search" value="${escapeHtml(initialQuery)}" placeholder="ابحث مثل: الرحمن، موسى، الاستغفار…" style="flex:1;min-width:200px" onkeydown="if(event.key==='Enter')NoorSearch.runGlobalSearch()">
-        <button class="btn" type="button" onclick="NoorSearch.runGlobalSearch()">بحث</button>
+        <div class="actions-row" style="margin-top:0">
+          <button class="btn" type="button" onclick="NoorSearch.runGlobalSearch()">بحث</button>
+          <a class="btn btn-outline" href="./tarteel-test.html?mode=finder">البحث بالصوت</a>
+        </div>
       </div>
       <div id="global-out"><div class="card mut">ابحث في آيات القرآن الكريم (٦٬٢٣٦ آية) والأذكار والأحاديث بدون الحاجة للتشكيل أو الهمزات.</div></div>
     `;

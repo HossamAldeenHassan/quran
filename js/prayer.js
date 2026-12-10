@@ -1,40 +1,194 @@
 (function () {
   'use strict';
 
+  function city(id, name, nameEn, country, cc, group, lat, lng, tz) {
+    return {
+      id: id,
+      name: name,
+      nameEn: nameEn,
+      country: country,
+      countryCode: cc,
+      group: group,
+      lat: lat,
+      lng: lng,
+      tz: tz
+    };
+  }
+
+  const CITY_GROUPS = [
+    ['eg', 'مصر (٢٧ محافظة)'],
+    ['gcc', 'السعودية ودول الخليج'],
+    ['arab', 'باقي الدول العربية'],
+    ['world', 'مدن عالمية كبرى']
+  ];
+
   const CITIES = [
-    ['القاهرة', 30.0444, 31.2357],
-    ['الجيزة', 30.0131, 31.2089],
-    ['الإسكندرية', 31.2001, 29.9187],
-    ['أسيوط', 27.1809, 31.1837],
-    ['الأقصر', 25.6872, 32.6396],
-    ['أسوان', 24.0889, 32.8998],
-    ['سوهاج', 26.5591, 31.6957],
-    ['قنا', 26.1551, 32.7160],
-    ['المنيا', 28.1099, 30.7503],
-    ['بني سويف', 29.0661, 31.0994],
-    ['الفيوم', 29.3084, 30.8428],
-    ['المنصورة', 31.0409, 31.3785],
-    ['طنطا', 30.7865, 31.0004],
-    ['الزقازيق', 30.5877, 31.5020],
-    ['الإسماعيلية', 30.5965, 32.2715],
-    ['بورسعيد', 31.2653, 32.3019],
-    ['السويس', 29.9668, 32.5498],
-    ['دمنهور', 31.0341, 30.4682],
-    ['كفر الشيخ', 31.1107, 30.9388],
-    ['دمياط', 31.4165, 31.8133],
-    ['شبين الكوم', 30.5503, 31.0094],
-    ['بنها', 30.4660, 31.1849],
-    ['الغردقة', 27.2579, 33.8116],
-    ['مرسى مطروح', 31.3543, 27.2373],
-    ['العريش', 31.1316, 33.7984],
-    ['شرم الشيخ', 27.9158, 34.3300],
-    ['الخارجة', 25.4390, 30.5586]
+    // ---- Egypt (27 Governorates - Default) ----
+    city('eg-cairo', 'القاهرة', 'Cairo', 'مصر', 'EG', 'eg', 30.0444, 31.2357, 'Africa/Cairo'),
+    city('eg-giza', 'الجيزة', 'Giza', 'مصر', 'EG', 'eg', 30.0131, 31.2089, 'Africa/Cairo'),
+    city('eg-alex', 'الإسكندرية', 'Alexandria', 'مصر', 'EG', 'eg', 31.2001, 29.9187, 'Africa/Cairo'),
+    city('eg-asyut', 'أسيوط', 'Asyut', 'مصر', 'EG', 'eg', 27.1809, 31.1837, 'Africa/Cairo'),
+    city('eg-dakahlia', 'المنصورة (الدقهلية)', 'Mansoura Dakahlia', 'مصر', 'EG', 'eg', 31.0409, 31.3785, 'Africa/Cairo'),
+    city('eg-sharqia', 'الزقازيق (الشرقية)', 'Zagazig Sharqia', 'مصر', 'EG', 'eg', 30.5877, 31.5020, 'Africa/Cairo'),
+    city('eg-qalyubia', 'بنها (القليوبية)', 'Banha Qalyubia', 'مصر', 'EG', 'eg', 30.4660, 31.1849, 'Africa/Cairo'),
+    city('eg-gharbia', 'طنطا (الغربية)', 'Tanta Gharbia', 'مصر', 'EG', 'eg', 30.7865, 31.0004, 'Africa/Cairo'),
+    city('eg-monufia', 'شبين الكوم (المنوفية)', 'Shibin El Kom Monufia', 'مصر', 'EG', 'eg', 30.5503, 31.0094, 'Africa/Cairo'),
+    city('eg-beheira', 'دمنهور (البحيرة)', 'Damanhur Beheira', 'مصر', 'EG', 'eg', 31.0341, 30.4682, 'Africa/Cairo'),
+    city('eg-kafr', 'كفر الشيخ', 'Kafr El Sheikh', 'مصر', 'EG', 'eg', 31.1107, 30.9388, 'Africa/Cairo'),
+    city('eg-damietta', 'دمياط', 'Damietta', 'مصر', 'EG', 'eg', 31.4165, 31.8133, 'Africa/Cairo'),
+    city('eg-portsaid', 'بورسعيد', 'Port Said', 'مصر', 'EG', 'eg', 31.2653, 32.3019, 'Africa/Cairo'),
+    city('eg-ismailia', 'الإسماعيلية', 'Ismailia', 'مصر', 'EG', 'eg', 30.5965, 32.2715, 'Africa/Cairo'),
+    city('eg-suez', 'السويس', 'Suez', 'مصر', 'EG', 'eg', 29.9668, 32.5498, 'Africa/Cairo'),
+    city('eg-fayoum', 'الفيوم', 'Fayoum', 'مصر', 'EG', 'eg', 29.3084, 30.8428, 'Africa/Cairo'),
+    city('eg-benisuef', 'بني سويف', 'Beni Suef', 'مصر', 'EG', 'eg', 29.0661, 31.0994, 'Africa/Cairo'),
+    city('eg-minya', 'المنيا', 'Minya', 'مصر', 'EG', 'eg', 28.1099, 30.7503, 'Africa/Cairo'),
+    city('eg-sohag', 'سوهاج', 'Sohag', 'مصر', 'EG', 'eg', 26.5591, 31.6957, 'Africa/Cairo'),
+    city('eg-qena', 'قنا', 'Qena', 'مصر', 'EG', 'eg', 26.1551, 32.7160, 'Africa/Cairo'),
+    city('eg-luxor', 'الأقصر', 'Luxor', 'مصر', 'EG', 'eg', 25.6872, 32.6396, 'Africa/Cairo'),
+    city('eg-aswan', 'أسوان', 'Aswan', 'مصر', 'EG', 'eg', 24.0889, 32.8998, 'Africa/Cairo'),
+    city('eg-redsea', 'الغردقة (البحر الأحمر)', 'Hurghada Red Sea', 'مصر', 'EG', 'eg', 27.2579, 33.8116, 'Africa/Cairo'),
+    city('eg-matrouh', 'مرسى مطروح', 'Marsa Matrouh', 'مصر', 'EG', 'eg', 31.3543, 27.2373, 'Africa/Cairo'),
+    city('eg-nsinai', 'العريش (شمال سيناء)', 'Arish North Sinai', 'مصر', 'EG', 'eg', 31.1316, 33.7984, 'Africa/Cairo'),
+    city('eg-ssinai', 'شرم الشيخ (جنوب سيناء)', 'Sharm El Sheikh South Sinai', 'مصر', 'EG', 'eg', 27.9158, 34.3300, 'Africa/Cairo'),
+    city('eg-newvalley', 'الخارجة (الوادي الجديد)', 'Kharga New Valley', 'مصر', 'EG', 'eg', 25.4390, 30.5586, 'Africa/Cairo'),
+
+    // ---- GCC (Saudi Arabia, UAE, Kuwait, Qatar, Bahrain, Oman) ----
+    city('sa-makkah', 'مكة المكرمة', 'Makkah Mecca', 'السعودية', 'SA', 'gcc', 21.4225, 39.8262, 'Asia/Riyadh'),
+    city('sa-madinah', 'المدينة المنورة', 'Madinah Medina', 'السعودية', 'SA', 'gcc', 24.4672, 39.6111, 'Asia/Riyadh'),
+    city('sa-riyadh', 'الرياض', 'Riyadh', 'السعودية', 'SA', 'gcc', 24.7136, 46.6753, 'Asia/Riyadh'),
+    city('sa-jeddah', 'جدة', 'Jeddah', 'السعودية', 'SA', 'gcc', 21.5433, 39.1728, 'Asia/Riyadh'),
+    city('sa-dammam', 'الدمام', 'Dammam', 'السعودية', 'SA', 'gcc', 26.4207, 50.0888, 'Asia/Riyadh'),
+    city('sa-khobar', 'الخبر', 'Khobar', 'السعودية', 'SA', 'gcc', 26.2172, 50.1971, 'Asia/Riyadh'),
+    city('sa-taif', 'الطائف', 'Taif', 'السعودية', 'SA', 'gcc', 21.2703, 40.4158, 'Asia/Riyadh'),
+    city('sa-tabuk', 'تبوك', 'Tabuk', 'السعودية', 'SA', 'gcc', 28.3838, 36.5550, 'Asia/Riyadh'),
+    city('sa-abha', 'أبها', 'Abha', 'السعودية', 'SA', 'gcc', 18.2164, 42.5053, 'Asia/Riyadh'),
+    city('sa-buraidah', 'بريدة', 'Buraidah', 'السعودية', 'SA', 'gcc', 26.3260, 43.9750, 'Asia/Riyadh'),
+    city('sa-hail', 'حائل', 'Hail', 'السعودية', 'SA', 'gcc', 27.5114, 41.7208, 'Asia/Riyadh'),
+    city('sa-jazan', 'جازان', 'Jazan', 'السعودية', 'SA', 'gcc', 16.8892, 42.5511, 'Asia/Riyadh'),
+    city('sa-najran', 'نجران', 'Najran', 'السعودية', 'SA', 'gcc', 17.5656, 44.2289, 'Asia/Riyadh'),
+
+    city('ae-dubai', 'دبي', 'Dubai', 'الإمارات', 'AE', 'gcc', 25.2048, 55.2708, 'Asia/Dubai'),
+    city('ae-abudhabi', 'أبوظبي', 'Abu Dhabi', 'الإمارات', 'AE', 'gcc', 24.4539, 54.3773, 'Asia/Dubai'),
+    city('ae-sharjah', 'الشارقة', 'Sharjah', 'الإمارات', 'AE', 'gcc', 25.3463, 55.4209, 'Asia/Dubai'),
+    city('ae-ajman', 'عجمان', 'Ajman', 'الإمارات', 'AE', 'gcc', 25.4052, 55.5136, 'Asia/Dubai'),
+    city('ae-rak', 'رأس الخيمة', 'Ras Al Khaimah', 'الإمارات', 'AE', 'gcc', 25.8007, 55.9762, 'Asia/Dubai'),
+    city('ae-fujairah', 'الفجيرة', 'Fujairah', 'الإمارات', 'AE', 'gcc', 25.1288, 56.3265, 'Asia/Dubai'),
+    city('ae-alain', 'العين', 'Al Ain', 'الإمارات', 'AE', 'gcc', 24.2075, 55.7447, 'Asia/Dubai'),
+
+    city('kw-city', 'مدينة الكويت', 'Kuwait City', 'الكويت', 'KW', 'gcc', 29.3759, 47.9774, 'Asia/Kuwait'),
+    city('kw-hawalli', 'حولي', 'Hawalli', 'الكويت', 'KW', 'gcc', 29.3328, 48.0286, 'Asia/Kuwait'),
+    city('kw-salmiya', 'السالمية', 'Salmiya', 'الكويت', 'KW', 'gcc', 29.3339, 48.0761, 'Asia/Kuwait'),
+    city('kw-jahra', 'الجهراء', 'Jahra', 'الكويت', 'KW', 'gcc', 29.3375, 47.6581, 'Asia/Kuwait'),
+    city('kw-ahmadi', 'الأحمدي', 'Ahmadi', 'الكويت', 'KW', 'gcc', 29.0769, 48.0839, 'Asia/Kuwait'),
+
+    city('qa-doha', 'الدوحة', 'Doha', 'قطر', 'QA', 'gcc', 25.2854, 51.5310, 'Asia/Qatar'),
+    city('qa-rayyan', 'الريان', 'Al Rayyan', 'قطر', 'QA', 'gcc', 25.2919, 51.4244, 'Asia/Qatar'),
+    city('qa-wakrah', 'الوكرة', 'Al Wakrah', 'قطر', 'QA', 'gcc', 25.1715, 51.6034, 'Asia/Qatar'),
+    city('qa-khor', 'الخور', 'Al Khor', 'قطر', 'QA', 'gcc', 25.6804, 51.4969, 'Asia/Qatar'),
+
+    city('bh-manama', 'المنامة', 'Manama', 'البحرين', 'BH', 'gcc', 26.2285, 50.5860, 'Asia/Bahrain'),
+    city('bh-riffa', 'الرفاع', 'Riffa', 'البحرين', 'BH', 'gcc', 26.1300, 50.5550, 'Asia/Bahrain'),
+    city('bh-muharraq', 'المحرق', 'Muharraq', 'البحرين', 'BH', 'gcc', 26.2572, 50.6119, 'Asia/Bahrain'),
+
+    city('om-muscat', 'مسقط', 'Muscat', 'عُمان', 'OM', 'gcc', 23.5880, 58.3829, 'Asia/Muscat'),
+    city('om-salalah', 'صلالة', 'Salalah', 'عُمان', 'OM', 'gcc', 17.0151, 54.0924, 'Asia/Muscat'),
+    city('om-sohar', 'صحار', 'Sohar', 'عُمان', 'OM', 'gcc', 24.3419, 56.7094, 'Asia/Muscat'),
+    city('om-nizwa', 'نزوى', 'Nizwa', 'عُمان', 'OM', 'gcc', 22.9333, 57.5333, 'Asia/Muscat'),
+
+    // ---- Levant, Iraq, Yemen & North Africa ----
+    city('jo-amman', 'عمّان', 'Amman', 'الأردن', 'JO', 'arab', 31.9454, 35.9284, 'Asia/Amman'),
+    city('jo-irbid', 'إربد', 'Irbid', 'الأردن', 'JO', 'arab', 32.5568, 35.8469, 'Asia/Amman'),
+    city('jo-zarqa', 'الزرقاء', 'Zarqa', 'الأردن', 'JO', 'arab', 32.0728, 36.0880, 'Asia/Amman'),
+
+    city('ps-jerusalem', 'القدس', 'Jerusalem Al Quds', 'فلسطين', 'PS', 'arab', 31.7683, 35.2137, 'Asia/Hebron'),
+    city('ps-gaza', 'غزة', 'Gaza', 'فلسطين', 'PS', 'arab', 31.5017, 34.4668, 'Asia/Hebron'),
+    city('ps-ramallah', 'رام الله', 'Ramallah', 'فلسطين', 'PS', 'arab', 31.9038, 35.2034, 'Asia/Hebron'),
+    city('ps-nablus', 'نابلس', 'Nablus', 'فلسطين', 'PS', 'arab', 32.2211, 35.2544, 'Asia/Hebron'),
+
+    city('lb-beirut', 'بيروت', 'Beirut', 'لبنان', 'LB', 'arab', 33.8938, 35.5018, 'Asia/Beirut'),
+    city('lb-tripoli', 'طرابلس', 'Tripoli Lebanon', 'لبنان', 'LB', 'arab', 34.4367, 35.8497, 'Asia/Beirut'),
+
+    city('sy-damascus', 'دمشق', 'Damascus', 'سوريا', 'SY', 'arab', 33.5138, 36.2765, 'Asia/Damascus'),
+    city('sy-aleppo', 'حلب', 'Aleppo', 'سوريا', 'SY', 'arab', 36.2021, 37.1343, 'Asia/Damascus'),
+    city('sy-homs', 'حمص', 'Homs', 'سوريا', 'SY', 'arab', 34.7324, 36.7137, 'Asia/Damascus'),
+
+    city('iq-baghdad', 'بغداد', 'Baghdad', 'العراق', 'IQ', 'arab', 33.3152, 44.3661, 'Asia/Baghdad'),
+    city('iq-basra', 'البصرة', 'Basra', 'العراق', 'IQ', 'arab', 30.5085, 47.7804, 'Asia/Baghdad'),
+    city('iq-erbil', 'أربيل', 'Erbil', 'العراق', 'IQ', 'arab', 36.1911, 44.0092, 'Asia/Baghdad'),
+    city('iq-mosul', 'الموصل', 'Mosul', 'العراق', 'IQ', 'arab', 36.3350, 43.1189, 'Asia/Baghdad'),
+
+    city('ye-sanaa', 'صنعاء', 'Sanaa', 'اليمن', 'YE', 'arab', 15.3694, 44.1910, 'Asia/Aden'),
+    city('ye-aden', 'عدن', 'Aden', 'اليمن', 'YE', 'arab', 12.7855, 45.0187, 'Asia/Aden'),
+    city('ye-taiz', 'تعز', 'Taiz', 'اليمن', 'YE', 'arab', 13.5795, 44.0209, 'Asia/Aden'),
+
+    city('ly-tripoli', 'طرابلس', 'Tripoli Libya', 'ليبيا', 'LY', 'arab', 32.8872, 13.1913, 'Africa/Tripoli'),
+    city('ly-benghazi', 'بنغازي', 'Benghazi', 'ليبيا', 'LY', 'arab', 32.1194, 20.0868, 'Africa/Tripoli'),
+
+    city('tn-tunis', 'تونس', 'Tunis', 'تونس', 'TN', 'arab', 36.8065, 10.1815, 'Africa/Tunis'),
+    city('tn-sfax', 'صفاقس', 'Sfax', 'تونس', 'TN', 'arab', 34.7406, 10.7603, 'Africa/Tunis'),
+
+    city('dz-algiers', 'الجزائر', 'Algiers', 'الجزائر', 'DZ', 'arab', 36.7538, 3.0588, 'Africa/Algiers'),
+    city('dz-oran', 'وهران', 'Oran', 'الجزائر', 'DZ', 'arab', 35.6971, -0.6308, 'Africa/Algiers'),
+    city('dz-constantine', 'قسنطينة', 'Constantine', 'الجزائر', 'DZ', 'arab', 36.3650, 6.6147, 'Africa/Algiers'),
+
+    city('ma-rabat', 'الرباط', 'Rabat', 'المغرب', 'MA', 'arab', 34.0209, -6.8416, 'Africa/Casablanca'),
+    city('ma-casablanca', 'الدار البيضاء', 'Casablanca', 'المغرب', 'MA', 'arab', 33.5731, -7.5898, 'Africa/Casablanca'),
+    city('ma-marrakech', 'مراكش', 'Marrakech', 'المغرب', 'MA', 'arab', 31.6295, -7.9811, 'Africa/Casablanca'),
+    city('ma-fes', 'فاس', 'Fes', 'المغرب', 'MA', 'arab', 34.0181, -5.0078, 'Africa/Casablanca'),
+    city('ma-tangier', 'طنجة', 'Tangier', 'المغرب', 'MA', 'arab', 35.7595, -5.8340, 'Africa/Casablanca'),
+
+    city('sd-khartoum', 'الخرطوم', 'Khartoum', 'السودان', 'SD', 'arab', 15.5007, 32.5599, 'Africa/Khartoum'),
+    city('sd-omdurman', 'أم درمان', 'Omdurman', 'السودان', 'SD', 'arab', 15.6445, 32.4777, 'Africa/Khartoum'),
+
+    city('mr-nouakchott', 'نواكشوط', 'Nouakchott', 'موريتانيا', 'MR', 'arab', 18.0735, -15.9582, 'Africa/Nouakchott'),
+
+    // ---- Major International Cities ----
+    city('tr-istanbul', 'إسطنبول', 'Istanbul', 'تركيا', 'TR', 'world', 41.0082, 28.9784, 'Europe/Istanbul'),
+    city('tr-ankara', 'أنقرة', 'Ankara', 'تركيا', 'TR', 'world', 39.9334, 32.8597, 'Europe/Istanbul'),
+    city('tr-bursa', 'بورصة', 'Bursa', 'تركيا', 'TR', 'world', 40.1885, 29.0610, 'Europe/Istanbul'),
+
+    city('gb-london', 'لندن', 'London', 'المملكة المتحدة', 'GB', 'world', 51.5074, -0.1278, 'Europe/London'),
+    city('gb-birmingham', 'برمنغهام', 'Birmingham', 'المملكة المتحدة', 'GB', 'world', 52.4862, -1.8904, 'Europe/London'),
+    city('gb-manchester', 'مانشستر', 'Manchester', 'المملكة المتحدة', 'GB', 'world', 53.4808, -2.2426, 'Europe/London'),
+
+    city('fr-paris', 'باريس', 'Paris', 'فرنسا', 'FR', 'world', 48.8566, 2.3522, 'Europe/Paris'),
+    city('fr-lyon', 'ليون', 'Lyon', 'فرنسا', 'FR', 'world', 45.7640, 4.8357, 'Europe/Paris'),
+    city('fr-marseille', 'مارسيليا', 'Marseille', 'فرنسا', 'FR', 'world', 43.2965, 5.3698, 'Europe/Paris'),
+
+    city('de-berlin', 'برلين', 'Berlin', 'ألمانيا', 'DE', 'world', 52.5200, 13.4050, 'Europe/Berlin'),
+    city('de-frankfurt', 'فرانكفورت', 'Frankfurt', 'ألمانيا', 'DE', 'world', 50.1109, 8.6821, 'Europe/Berlin'),
+    city('de-munich', 'ميونخ', 'Munich', 'ألمانيا', 'DE', 'world', 48.1351, 11.5820, 'Europe/Berlin'),
+
+    city('us-newyork', 'نيويورك', 'New York', 'الولايات المتحدة', 'US', 'world', 40.7128, -74.0060, 'America/New_York'),
+    city('us-dearborn', 'ديربورن / ديترويت', 'Dearborn Detroit', 'الولايات المتحدة', 'US', 'world', 42.3223, -83.1763, 'America/Detroit'),
+    city('us-chicago', 'شيكاغو', 'Chicago', 'الولايات المتحدة', 'US', 'world', 41.8781, -87.6298, 'America/Chicago'),
+    city('us-houston', 'هيوستن', 'Houston', 'الولايات المتحدة', 'US', 'world', 29.7604, -95.3698, 'America/Chicago'),
+    city('us-losangeles', 'لوس أنجلوس', 'Los Angeles', 'الولايات المتحدة', 'US', 'world', 34.0522, -118.2437, 'America/Los_Angeles'),
+
+    city('ca-toronto', 'تورونتو', 'Toronto', 'كندا', 'CA', 'world', 43.6532, -79.3832, 'America/Toronto'),
+    city('ca-montreal', 'مونتريال', 'Montreal', 'كندا', 'CA', 'world', 45.5017, -73.5673, 'America/Toronto'),
+    city('ca-vancouver', 'فانكوفر', 'Vancouver', 'كندا', 'CA', 'world', 49.2827, -123.1207, 'America/Vancouver'),
+
+    city('my-kualalumpur', 'كوالالمبور', 'Kuala Lumpur', 'ماليزيا', 'MY', 'world', 3.1390, 101.6869, 'Asia/Kuala_Lumpur'),
+    city('id-jakarta', 'جاكرتا', 'Jakarta', 'إندونيسيا', 'ID', 'world', -6.2088, 106.8456, 'Asia/Jakarta'),
+
+    city('pk-karachi', 'كراتشي', 'Karachi', 'باكستان', 'PK', 'world', 24.8607, 67.0011, 'Asia/Karachi'),
+    city('pk-lahore', 'لاهور', 'Lahore', 'باكستان', 'PK', 'world', 31.5204, 74.3587, 'Asia/Karachi'),
+    city('pk-islamabad', 'إسلام آباد', 'Islamabad', 'باكستان', 'PK', 'world', 33.6844, 73.0479, 'Asia/Karachi'),
+
+    city('in-delhi', 'نيودلهي', 'New Delhi', 'الهند', 'IN', 'world', 28.6139, 77.2090, 'Asia/Kolkata'),
+    city('in-mumbai', 'مومباي', 'Mumbai', 'الهند', 'IN', 'world', 19.0760, 72.8777, 'Asia/Kolkata'),
+    city('in-hyderabad', 'حيدر آباد', 'Hyderabad', 'الهند', 'IN', 'world', 17.3850, 78.4867, 'Asia/Kolkata')
   ];
 
   const METHODS = [
     [5, 'الهيئة المصرية العامة للمساحة'],
-    [4, 'أم القرى (مكة المكرمة)'],
+    [4, 'تقويم أم القرى (مكة المكرمة)'],
+    [6, 'هيئة دبي'],
+    [7, 'وزارة الأوقاف الكويتية'],
+    [8, 'التقويم القطري'],
     [3, 'رابطة العالم الإسلامي'],
+    [9, 'رئاسة الشؤون الدينية التركية'],
     [2, 'الجمعية الإسلامية بأمريكا الشمالية (ISNA)'],
     [1, 'جامعة العلوم الإسلامية بكراتشي']
   ];
@@ -45,6 +199,7 @@
   let adhanAudio = null;
   let qiblaBearing = null;
   let orientationHandler = null;
+  let cityFilterQuery = '';
 
   function formatTime12(hh, mm) {
     const period = hh >= 12 ? 'م' : 'ص';
@@ -52,14 +207,86 @@
     return String(h12).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ' ' + period;
   }
 
+  function findCity(val) {
+    if (!val) return CITIES[0];
+    const q = String(val).trim();
+    const ql = q.toLowerCase();
+    for (let i = 0; i < CITIES.length; i++) {
+      if (CITIES[i].id === q || CITIES[i].name === q) return CITIES[i];
+    }
+    for (let i = 0; i < CITIES.length; i++) {
+      if (CITIES[i].nameEn.toLowerCase() === ql || CITIES[i].name.indexOf(q) === 0) return CITIES[i];
+    }
+    return CITIES[0];
+  }
+
+  function getDefaultMethodForCountry(cc) {
+    if (cc === 'EG' || cc === 'SD' || cc === 'LY' || cc === 'SY' || cc === 'LB' || cc === 'IQ') return 5;
+    if (cc === 'SA') return 4;
+    if (cc === 'AE') return 6;
+    if (cc === 'KW') return 7;
+    if (cc === 'QA') return 8;
+    if (cc === 'TR') return 9;
+    if (cc === 'US' || cc === 'CA') return 2;
+    if (cc === 'PK' || cc === 'IN') return 1;
+    return 3;
+  }
+
+  function inferMethodByCoords(lat, lng) {
+    if (lat >= 22 && lat <= 33 && lng >= 24 && lng <= 37) return 5; // Egypt
+    if (lat >= 16 && lat <= 32.5 && lng >= 34 && lng <= 55.5) return 4; // Saudi
+    if (lat >= 22.5 && lat <= 26.2 && lng >= 51.5 && lng <= 56.5) return 6; // UAE
+    if (lat >= 28.5 && lat <= 30.2 && lng >= 46.5 && lng <= 48.6) return 7; // Kuwait
+    if (lat >= 24.4 && lat <= 26.3 && lng >= 50.6 && lng <= 51.7) return 8; // Qatar
+    if (lat >= 36 && lat <= 42.2 && lng >= 25.8 && lng <= 44.8) return 9; // Turkey
+    if (lat >= 15 && lat <= 72 && lng >= -168 && lng <= -52) return 2; // North America
+    if (lat >= 6 && lat <= 37 && lng >= 60.5 && lng <= 97.5) return 1; // Pakistan / India
+    return 3; // MWL default worldwide
+  }
+
+  function haversineKm(lat1, lng1, lat2, lng2) {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLng = (lng2 - lng1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function findNearestCity(lat, lng) {
+    let best = null;
+    let bestDist = Infinity;
+    for (let i = 0; i < CITIES.length; i++) {
+      const d = haversineKm(lat, lng, CITIES[i].lat, CITIES[i].lng);
+      if (d < bestDist) {
+        bestDist = d;
+        best = CITIES[i];
+      }
+    }
+    return { city: best, distKm: bestDist };
+  }
+
+  function getMethodLabel(methodId) {
+    const id = Number(methodId || 5);
+    for (let i = 0; i < METHODS.length; i++) {
+      if (METHODS[i][0] === id) return METHODS[i][1];
+    }
+    return METHODS[0][1];
+  }
+
   function getTz() {
     const S = window.NoorApp.S;
-    try {
-      if (S.useGps && S.gps) {
+    if (S.useGps && S.gps) {
+      if (S.gps.tz) return S.gps.tz;
+      try {
         return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo';
+      } catch (e) {
+        return 'Africa/Cairo';
       }
-    } catch (e) {}
-    return 'Africa/Cairo';
+    }
+    const c = findCity(S.city);
+    return c.tz || 'Africa/Cairo';
   }
 
   function getParts(date, tz) {
@@ -113,10 +340,31 @@
   function getCoords() {
     const S = window.NoorApp.S;
     if (S.useGps && S.gps && typeof S.gps.lat === 'number' && typeof S.gps.lng === 'number') {
-      return { name: 'موقعك الحالي (GPS)', lat: S.gps.lat, lng: S.gps.lng };
+      const label = S.gps.name
+        ? (S.gps.country ? S.gps.name + '، ' + S.gps.country : S.gps.name)
+        : ('موقعي الحالي (' + S.gps.lat.toFixed(2) + '، ' + S.gps.lng.toFixed(2) + ')');
+      return {
+        name: label,
+        country: S.gps.country || '',
+        countryCode: S.gps.countryCode || '',
+        lat: S.gps.lat,
+        lng: S.gps.lng,
+        tz: getTz(),
+        isGps: true
+      };
     }
-    const found = CITIES.find(function (c) { return c[0] === S.city; }) || CITIES[0];
-    return { name: found[0], lat: found[1], lng: found[2] };
+    const c = findCity(S.city);
+    return {
+      id: c.id,
+      name: c.name + '، ' + c.country,
+      shortName: c.name,
+      country: c.country,
+      countryCode: c.countryCode,
+      lat: c.lat,
+      lng: c.lng,
+      tz: c.tz,
+      isGps: false
+    };
   }
 
   function getParams() {
@@ -126,7 +374,11 @@
     let params;
     switch (methodId) {
       case 4: params = lib.CalculationMethod.UmmAlQura(); break;
+      case 6: params = lib.CalculationMethod.Dubai(); break;
+      case 7: params = lib.CalculationMethod.Kuwait(); break;
+      case 8: params = lib.CalculationMethod.Qatar(); break;
       case 3: params = lib.CalculationMethod.MuslimWorldLeague(); break;
+      case 9: params = lib.CalculationMethod.Turkey(); break;
       case 2: params = lib.CalculationMethod.NorthAmerica(); break;
       case 1: params = lib.CalculationMethod.Karachi(); break;
       case 5:
@@ -161,12 +413,65 @@
     });
   }
 
+  function getWidgetDateStr(date, N) {
+    try {
+      const h = new Intl.DateTimeFormat('ar-EG-u-ca-islamic-umalqura', {
+        month: 'short',
+        day: 'numeric'
+      }).format(date);
+      const g = new Intl.DateTimeFormat('ar-EG', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric'
+      }).format(date);
+      return h + ' · ' + g;
+    } catch (e) {
+      return N(calcDate);
+    }
+  }
+
+  function syncWidgetData() {
+    try {
+      const cap = window.Capacitor;
+      const prefs = cap && cap.Plugins && cap.Plugins.Preferences;
+      if (!prefs || typeof prefs.set !== 'function' || !times.length) return;
+      const N = window.NoorApp.N;
+      const loc = getCoords();
+      const prayers = [];
+      for (let i = 0; i < times.length; i++) {
+        const p = times[i];
+        if (p.name === 'الشروق') continue;
+        prayers.push({
+          name: p.name,
+          time12: N(p.time),
+          epochMs: p.date.getTime()
+        });
+      }
+      const tom = calculateForOffset(1);
+      const tomFajr = tom && tom.length ? tom[0] : null;
+      const payload = {
+        cityName: loc.shortName || loc.name,
+        fullLocation: loc.name,
+        dateStr: getWidgetDateStr(new Date(), N),
+        updatedAt: Date.now(),
+        prayers: prayers,
+        tomorrowFajrTime12: tomFajr ? N(tomFajr.time) : '',
+        tomorrowFajrEpochMs: tomFajr ? tomFajr.date.getTime() : 0
+      };
+      prefs.set({
+        key: 'noor_widget_prayer_v1',
+        value: JSON.stringify(payload)
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
   function calculateToday() {
     if (typeof window.adhan === 'undefined') return [];
     const tz = getTz();
     const nowParts = getParts(new Date(), tz);
     times = calculateForOffset(0);
     calcDate = nowParts.dateStr;
+    syncWidgetData();
     return times;
   }
 
@@ -372,44 +677,157 @@
 
   function init() {
     const S = window.NoorApp.S;
-    if (!CITIES.some(function (c) { return c[0] === S.city; })) S.city = 'القاهرة';
+    const matched = findCity(S.city);
+    S.city = matched.id;
     if (!S.n) S.n = { on: false, adhan: true, pre: 0, vol: 1, sound: 'adhan1' };
     if (!S.nf) S.nf = { d: '', k: [] };
-    if (!S.m) S.m = 5;
+    if (!S.m) S.m = getDefaultMethodForCountry(matched.countryCode);
     calculateToday();
     if (!timerStarted) {
       timerStarted = true;
       setInterval(tick, 1000);
+      if (typeof document !== 'undefined' && document.addEventListener) {
+        document.addEventListener('visibilitychange', function () {
+          calculateToday();
+        });
+      }
     }
     tick();
     scheduleNativeNotifications();
   }
 
-  function selectCity(city) {
+  function selectCity(cityIdOrName) {
     const S = window.NoorApp.S;
-    S.city = city;
+    const c = findCity(cityIdOrName);
+    S.city = c.id;
     S.useGps = false;
+    S.m = getDefaultMethodForCountry(c.countryCode);
+    if (!S.madhabManual) {
+      S.madhab = (c.countryCode === 'PK' || c.countryCode === 'IN') ? 'hanafi' : 'shafi';
+    }
     window.NoorApp.sv();
     calculateToday();
     scheduleNativeNotifications();
     renderPrayer();
   }
 
-  function useMyGps() {
+  function setManualMethod(methodId) {
     const S = window.NoorApp.S;
-    if (!navigator.geolocation) return window.NoorApp.toast('المتصفح لا يدعم تحديد الموقع');
-    navigator.geolocation.getCurrentPosition(
-      function (pos) {
-        S.gps = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        S.useGps = true;
+    S.m = Number(methodId) || 5;
+    window.NoorApp.sv();
+    calculateToday();
+    scheduleNativeNotifications();
+    if (location.hash === '#prayer') renderPrayer();
+  }
+
+  function setMadhab(madhab) {
+    const S = window.NoorApp.S;
+    S.madhab = madhab === 'hanafi' ? 'hanafi' : 'shafi';
+    S.madhabManual = true;
+    window.NoorApp.sv();
+    calculateToday();
+    scheduleNativeNotifications();
+    if (location.hash === '#prayer') renderPrayer();
+  }
+
+  function tryOnlineReverseGeocode(lat, lng) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (typeof fetch === 'undefined') return;
+    try {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 3000) : null;
+      fetch('https://nominatim.openstreetmap.org/reverse?format=json&lat=' + encodeURIComponent(lat) + '&lon=' + encodeURIComponent(lng) + '&accept-language=ar', {
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (res) {
+        if (timer) clearTimeout(timer);
+        if (!res || !res.ok) return null;
+        return res.json();
+      }).then(function (data) {
+        if (!data || !data.address) return;
+        const addr = data.address;
+        const cityNm = addr.city || addr.town || addr.village || addr.state || '';
+        const countryNm = addr.country || '';
+        const cc = addr.country_code ? String(addr.country_code).toUpperCase() : '';
+        const S = window.NoorApp.S;
+        if (!S.useGps || !S.gps) return;
+        if (cityNm) S.gps.name = cityNm;
+        if (countryNm) S.gps.country = countryNm;
+        if (cc) {
+          S.gps.countryCode = cc;
+          S.m = getDefaultMethodForCountry(cc);
+        }
         window.NoorApp.sv();
         calculateToday();
         scheduleNativeNotifications();
-        window.NoorApp.toast('تم ضبط المواقيت حسب موقعك الحالي (GPS)');
-        renderPrayer();
+        if (location.hash === '#prayer') renderPrayer();
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  function useMyGps() {
+    const S = window.NoorApp.S;
+    if (!navigator.geolocation) return window.NoorApp.toast('الجهاز أو المتصفح لا يدعم تحديد الموقع');
+    window.NoorApp.toast('جاري تحديد موقعك الحالي…');
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        let localTz = 'Africa/Cairo';
+        try {
+          localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo';
+        } catch (e) {}
+
+        const nearest = findNearestCity(lat, lng);
+        if (nearest.city && nearest.distKm < 60) {
+          const nc = nearest.city;
+          S.gps = {
+            lat: lat,
+            lng: lng,
+            name: nc.name,
+            country: nc.country,
+            countryCode: nc.countryCode,
+            tz: nc.tz,
+            matchedId: nc.id
+          };
+          S.m = getDefaultMethodForCountry(nc.countryCode);
+          if (!S.madhabManual) {
+            S.madhab = (nc.countryCode === 'PK' || nc.countryCode === 'IN') ? 'hanafi' : 'shafi';
+          }
+          S.useGps = true;
+          window.NoorApp.sv();
+          calculateToday();
+          scheduleNativeNotifications();
+          window.NoorApp.toast('تم تحديد موقعك: ' + nc.name + '، ' + nc.country);
+          renderPrayer();
+        } else {
+          S.gps = {
+            lat: lat,
+            lng: lng,
+            name: 'موقعي الحالي (' + lat.toFixed(2) + '، ' + lng.toFixed(2) + ')',
+            country: '',
+            countryCode: '',
+            tz: localTz
+          };
+          S.m = inferMethodByCoords(lat, lng);
+          S.useGps = true;
+          window.NoorApp.sv();
+          calculateToday();
+          scheduleNativeNotifications();
+          window.NoorApp.toast('تم ضبط المواقيت حسب إحداثيات موقعك الحالي');
+          renderPrayer();
+          tryOnlineReverseGeocode(lat, lng);
+        }
       },
-      function () { window.NoorApp.toast('تعذّر الحصول على إذن الموقع'); },
-      { timeout: 10000 }
+      function (err) {
+        if (err && err.code === 1) {
+          window.NoorApp.toast('تم رفض إذن الموقع — اختر مدينتك يدويًا أو اسمح بالوصول للموقع');
+        } else if (err && err.code === 2) {
+          window.NoorApp.toast('تعذّر تحديد الموقع — تأكد من تشغيل خدمة GPS على الجهاز');
+        } else {
+          window.NoorApp.toast('انتهت مهلة تحديد الموقع — يمكنك اختيار مدينتك يدويًا');
+        }
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
     );
   }
 
@@ -455,6 +873,45 @@
     if (window.NoorApp.S.n && window.NoorApp.S.n.adhan) playAdhan();
   }
 
+  function buildCityOptionsHtml(filterText) {
+    const S = window.NoorApp.S;
+    const q = String(filterText || '').trim().toLowerCase();
+    const normQ = window.NoorSearch && window.NoorSearch.normalizeArabic ? window.NoorSearch.normalizeArabic(q) : q;
+    let html = '';
+
+    for (let g = 0; g < CITY_GROUPS.length; g++) {
+      const gid = CITY_GROUPS[g][0];
+      const glabel = CITY_GROUPS[g][1];
+      const opts = [];
+      for (let i = 0; i < CITIES.length; i++) {
+        const c = CITIES[i];
+        if (c.group !== gid) continue;
+        if (q) {
+          const hayAr = window.NoorSearch && window.NoorSearch.normalizeArabic
+            ? window.NoorSearch.normalizeArabic(c.name + ' ' + c.country)
+            : (c.name + ' ' + c.country);
+          const hayEn = (c.nameEn + ' ' + c.countryCode).toLowerCase();
+          if (hayAr.indexOf(normQ) === -1 && hayEn.indexOf(q) === -1) continue;
+        }
+        const label = gid === 'eg' ? c.name : (c.name + ' — ' + c.country);
+        const sel = !S.useGps && S.city === c.id ? ' selected' : '';
+        opts.push('<option value="' + c.id + '"' + sel + '>' + label + '</option>');
+      }
+      if (opts.length) {
+        html += '<optgroup label="' + glabel + '">' + opts.join('') + '</optgroup>';
+      }
+    }
+    return html || '<option value="">لا توجد مدينة مطابقة</option>';
+  }
+
+  function filterCityList(q) {
+    cityFilterQuery = q || '';
+    const sel = document.getElementById('prayer-city-select');
+    if (sel) {
+      sel.innerHTML = buildCityOptionsHtml(cityFilterQuery);
+    }
+  }
+
   function renderPrayer() {
     const app = document.getElementById('app');
     const S = window.NoorApp.S;
@@ -462,32 +919,33 @@
     calculateToday();
     const info = getNextPrayerInfo();
     const loc = getCoords();
-    const methodFound = METHODS.find(function (m) { return m[0] === Number(S.m || 5); });
-    const methodLabel = methodFound ? methodFound[1] : METHODS[0][1];
+    const methodLabel = getMethodLabel(S.m || 5);
 
     app.innerHTML =
-      '<h2>مواقيت الصلاة (دون إنترنت)</h2>' +
+      '<h2>مواقيت الصلاة العالمية (دون إنترنت)</h2>' +
       '<div class="card hero">' +
-        '<div class="mut">' + loc.name + ' · ' + getTz() + '</div>' +
-        '<div style="margin-top:4px">الصلاة القادمة: <b id="prayer-next-name" class="accent-text">' + (info ? info.name + ' (' + N(info.time) + ')' : '—') + '</b></div>' +
+        '<div style="font-weight:700;color:#f4d97a">' + loc.name + ' • ' + methodLabel + '</div>' +
+        '<div class="mut" style="font-size:0.84rem;margin-top:2px">' + getTz() + '</div>' +
+        '<div style="margin-top:6px">الصلاة القادمة: <b id="prayer-next-name" class="accent-text">' + (info ? info.name + ' (' + N(info.time) + ')' : '—') + '</b></div>' +
         '<div id="prayer-countdown" style="font-size:2.1rem;font-weight:700;color:#f4d97a;margin-top:4px">' + N(info ? info.countdown : '00:00:00') + '</div>' +
       '</div>' +
       '<div class="card">' +
+        '<div class="row" style="margin-bottom:8px">' +
+          '<input id="prayer-city-q" type="search" value="' + (window.NoorSearch ? window.NoorSearch.escapeHtml(cityFilterQuery) : cityFilterQuery) + '" placeholder="ابحث عن مدينة أو دولة (عربي / English)…" aria-label="البحث عن مدينة" style="flex:1;min-width:190px" oninput="NoorPrayer.filterCityList(this.value)">' +
+          '<button class="btn btn-outline" type="button" onclick="NoorPrayer.useMyGps()">' + window.NoorApp.icon('mapPin', 18) + ' تحديد موقعي تلقائيًا (GPS)</button>' +
+        '</div>' +
         '<div class="row">' +
-          '<select aria-label="اختر المحافظة" onchange="NoorPrayer.selectCity(this.value)">' +
-            CITIES.map(function (c) {
-              return '<option value="' + c[0] + '" ' + (!S.useGps && c[0] === S.city ? 'selected' : '') + '>' + c[0] + '</option>';
-            }).join('') +
+          '<select id="prayer-city-select" aria-label="اختر المدينة" style="flex:1;min-width:210px" onchange="if(this.value)NoorPrayer.selectCity(this.value)">' +
+            buildCityOptionsHtml(cityFilterQuery) +
           '</select>' +
-          '<button class="btn btn-outline" type="button" onclick="NoorPrayer.useMyGps()">' + window.NoorApp.icon('mapPin', 18) + ' استخدام موقعي (GPS)</button>' +
         '</div>' +
         '<div class="row" style="margin-top:8px">' +
-          '<select aria-label="طريقة الحساب" onchange="NoorApp.S.m=+this.value;NoorApp.sv();NoorPrayer.calculateToday();NoorPrayer.scheduleNativeNotifications();NoorPrayer.renderPrayer()">' +
+          '<select aria-label="طريقة الحساب" onchange="NoorPrayer.setManualMethod(this.value)">' +
             METHODS.map(function (m) {
               return '<option value="' + m[0] + '" ' + (Number(S.m || 5) === m[0] ? 'selected' : '') + '>' + m[1] + '</option>';
             }).join('') +
           '</select>' +
-          '<select aria-label="مذهب العصر" onchange="NoorApp.S.madhab=this.value;NoorApp.sv();NoorPrayer.calculateToday();NoorPrayer.scheduleNativeNotifications();NoorPrayer.renderPrayer()">' +
+          '<select aria-label="مذهب العصر" onchange="NoorPrayer.setMadhab(this.value)">' +
             '<option value="shafi" ' + (S.madhab !== 'hanafi' ? 'selected' : '') + '>العصر: الجمهور (الشافعي/المالكي/الحنبلي)</option>' +
             '<option value="hanafi" ' + (S.madhab === 'hanafi' ? 'selected' : '') + '>العصر: الحنفي</option>' +
           '</select>' +
@@ -496,7 +954,7 @@
       times.map(function (p) {
         return '<div class="card row prayer-row ' + (info && info.name === p.name ? 'next-up' : '') + '"><b>' + p.name + '</b><span>' + N(p.time) + '</span></div>';
       }).join('') +
-      '<div class="mut">الطريقة: ' + methodLabel + ' · حساب فلكي محلي ١٠٠٪ عبر مكتبة Adhan.js (يراعي التوقيت الصيفي والشتوي تلقائيًا).</div>' +
+      '<div class="mut">الحساب الحالي: ' + methodLabel + ' · حساب فلكي محلي ١٠٠٪ عبر مكتبة Adhan.js لأي نقطة على وجه الأرض.</div>' +
       '<div class="card">' +
         '<b>' + window.NoorApp.icon('bell', 18) + ' التنبيهات والأذان</b>' +
         '<div class="actions-row">' +
@@ -517,6 +975,10 @@
           '</select>' +
         '</div>' +
         '<p class="mut" style="margin-bottom:0">تبدأ مراقبة المواقيت فور فتح التطبيق. في تطبيق أندرويد (APK) تُجدوَل تنبيهات الأذان محليًا في الخلفية تلقائيًا.</p>' +
+      '</div>' +
+      '<div class="card">' +
+        '<b>' + window.NoorApp.icon('clock', 18) + ' أداة الشاشة الرئيسية (Widget)</b>' +
+        '<p class="mut" style="margin-bottom:0">أداة الشاشة الرئيسية (Widget): يمكنك إضافة أداة مواقيت الصلاة والعدّ التنازلي لشاشة هاتفك الرئيسية من قائمة Widgets في الأندرويد.</p>' +
       '</div>';
   }
 
@@ -680,9 +1142,13 @@
     formatTime12: formatTime12,
     init: init,
     calculateToday: calculateToday,
+    syncWidgetData: syncWidgetData,
     getNextPrayerInfo: getNextPrayerInfo,
     scheduleNativeNotifications: scheduleNativeNotifications,
     selectCity: selectCity,
+    filterCityList: filterCityList,
+    setManualMethod: setManualMethod,
+    setMadhab: setMadhab,
     useMyGps: useMyGps,
     toggleNotifications: toggleNotifications,
     testAlert: testAlert,
