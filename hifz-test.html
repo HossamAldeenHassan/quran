@@ -376,12 +376,9 @@
       if (!S.run.length) { alert('مفيش آيات في المدى ده'); return; }
       renderVoiceRun();
       qAlert.hidden = false;
-      qAlert.textContent = 'جاري تجهيز النموذج…';
-      try {
-        await ensureTilawaReady();
-      } catch (e) {
-        console.error('TILAWA_ERR', e);
-        qAlert.textContent = 'تعذّر تجهيز النموذج الصوتي. جرّب تاني أو استخدم «اختيار من متعدد».';
+      if (!tilawa) {
+        qAlert.textContent = 'لسه بيجهز النموذج… استنى ثانية ودوس «ابدأ الاختبار» تاني';
+        ensureTilawaReady().catch(() => {});
         return;
       }
       const from = S.run[0].ayah, to = S.run[S.run.length - 1].ayah, surah = S.run[0].surah;
@@ -514,6 +511,7 @@
       quran = await r.json();
       AY = allAyahs();
       fillScopeSelect();
+      ensureTilawaReady().catch(e => { console.error('TILAWA_ERR', e); });
       const saved = JSON.parse(localStorage.getItem('noor_v2') || '{}');
       if (saved.theme === 'dark') document.body.classList.add('dark');
       else if (saved.theme === 'sepia') document.body.classList.add('sepia');

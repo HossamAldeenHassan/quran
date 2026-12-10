@@ -462,6 +462,10 @@
 
     app.innerHTML =
       heroCard +
+      '<div class="home-ayah-card">' +
+        '<div id="home-ayah" class="home-ayah-text">…</div>' +
+        '<small id="home-ayah-ref" class="mut"></small>' +
+      '</div>' +
       khatmahCard +
       continueCard +
       tasmieCard +

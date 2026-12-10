@@ -274,15 +274,27 @@
     return { map, sourceLabel: fromNet ? 'تم الحفظ للقراءة دون إنترنت ✓' : 'محفوظ أوفلاين ✓' };
   }
 
+  const SHORT_AYAT = [
+    [1, 1], [1, 2], [1, 5], [2, 45], [2, 152], [2, 153], [2, 186],
+    [3, 139], [3, 173], [3, 200], [4, 103], [7, 56], [8, 46], [9, 51],
+    [13, 28], [16, 128], [21, 87], [29, 69], [33, 41], [39, 53],
+    [40, 60], [55, 13], [57, 4], [62, 10], [64, 11], [65, 3], [66, 8],
+    [73, 8], [93, 5], [94, 5], [94, 6], [103, 1], [103, 2], [103, 3],
+    [108, 1], [110, 1], [112, 1], [112, 2], [112, 3], [112, 4]
+  ];
+  const BASMALA_STRIP = /^ب\u0651?\u0650سْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\s*/;
+
   function getAyahOfDay(dayIdx) {
     if (!quranData) return null;
-    const targetNum = (dayIdx * 37) % 6236 + 1;
-    for (const s of quranData.surahs) {
-      for (const a of s.ayahs) {
-        if (a.number === targetNum) {
-          return { surah: s.number, surahName: s.name, ayah: a.numberInSurah, text: a.text };
-        }
-      }
+    const n = SHORT_AYAT.length;
+    for (let k = 0; k < n; k++) {
+      const ref = SHORT_AYAT[(dayIdx + k) % n];
+      const s = quranData.surahs[ref[0] - 1];
+      const a = s && s.ayahs[ref[1] - 1];
+      if (!a) continue;
+      let text = String(a.text || '');
+      if (a.numberInSurah === 1 && ref[0] !== 1 && ref[0] !== 9) text = text.replace(BASMALA_STRIP, '');
+      return { surah: s.number, surahName: s.name, ayah: a.numberInSurah, text: text };
     }
     const f = quranData.surahs[0];
     return { surah: 1, surahName: f.name, ayah: 1, text: f.ayahs[0].text };

@@ -315,11 +315,15 @@
           });
           tilawa = instance;
           setModelState('ready');
+          btnListen.textContent = 'بدء التسميع بالميكروفون';
           btnListen.disabled = isListening;
           return tilawa;
         } catch (e) {
           tilawaLoadingPromise = null;
-          setModelState('error');
+          console.error('TILAWA_ERR', e);
+          setPosStatus('تعذّر تجهيز النموذج: ' + ((e && e.message) ? String(e.message).slice(0, 90) : 'خطأ'), true);
+          btnListen.disabled = false;
+          btnListen.textContent = 'إعادة تجهيز النموذج';
           throw e;
         }
       })();
@@ -827,16 +831,17 @@
 
     btnListen.addEventListener('click', async () => {
       if (isListening) return;
+      if (!tilawa) { ensureTilawaReady().catch(() => {}); return; }
       renderPassage();
       const { surah, fromAyah, toAyah } = getRange();
+      btnListen.disabled = true;
       try {
-        btnListen.disabled = true;
-        await ensureTilawaReady();
         await startTilawaRun(surah, fromAyah, toAyah);
       } catch (e) {
+        console.error('MIC_ERR', e);
         await stopListening(false);
         btnListen.disabled = false;
-        showAlert('تعذّر تشغيل الميكروفون أو تجهيز النموذج. جرّب تاني.', 'bad');
+        showAlert('تعذّر تشغيل الميكروفون: ' + ((e && e.message) ? String(e.message).slice(0, 80) : ''), 'bad');
       }
     });
 
@@ -1093,6 +1098,13 @@
         ? 'جاهز للعمل دون إنترنت (محفوظ محليًا في المتصفح).'
         : 'يُحفظ النموذج تلقائيًا في المتصفح عند التشغيل الأول للعمل لاحقًا دون إنترنت.';
     }
+
+    btnListen.disabled = true;
+    btnListen.textContent = 'جاري تجهيز النموذج…';
+    ensureTilawaReady().then(() => {
+      btnListen.textContent = 'بدء التسميع بالميكروفون';
+      btnListen.disabled = isListening;
+    }).catch(() => {});
 
     renderReviewList();
     updateOfflineModelHint();

@@ -1,4 +1,4 @@
-const CACHE_STATIC = 'noor-static-v32';
+const CACHE_STATIC = 'noor-static-v33';
 const CACHE_DATA = 'noor-data-v1';
 const CACHE_AUDIO = 'noor-audio-v1';
 const CACHE_DYNAMIC = 'noor-dynamic-v1';
@@ -52,7 +52,8 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(
-        keys.filter(function (k) { return !allowed.has(k); }).map(function (k) { return caches.delete(k); })
+        keys.filter(function (k) { return k.indexOf('noor-') === 0 && !allowed.has(k); })
+          .map(function (k) { return caches.delete(k); })
       );
     })
   );
@@ -99,6 +100,7 @@ self.addEventListener('fetch', function (event) {
     const isHeavy = url.pathname.indexOf('/data/') !== -1 ||
       url.pathname.indexOf('/audio/') !== -1 ||
       url.pathname.indexOf('/fonts/') !== -1 ||
+      url.pathname.indexOf('/models/') !== -1 ||
       url.pathname.indexOf('/lib/tilawa/') !== -1;
     const targetCache = isHeavy ? CACHE_DATA : CACHE_STATIC;
 
