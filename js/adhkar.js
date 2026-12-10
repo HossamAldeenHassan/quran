@@ -91,13 +91,13 @@
 
   const MINI_CIRC = 62.83;
 
-  function renderMiniRing(cur, max) {
-    const ratio = max > 0 ? Math.min(1, cur / max) : 0;
-    const offset = MINI_CIRC * (1 - ratio);
-    return '<svg class="mini-ring" viewBox="0 0 24 24" aria-hidden="true">' +
-      '<circle class="mini-ring-bg" cx="12" cy="12" r="10"/>' +
-      '<circle class="mini-ring-fg" cx="12" cy="12" r="10" stroke-dasharray="' + MINI_CIRC + '" stroke-dashoffset="' + offset.toFixed(2) + '"/>' +
-      '</svg>';
+  function renderBeads(cur, max) {
+    const shown = 9;
+    const filled = max > 0 ? Math.round((Math.min(cur, max) / max) * shown) : 0;
+    let out = '<span class="bead-row" aria-hidden="true">';
+    for (let i = 0; i < shown; i++) out += '<i class="b' + (i < filled ? ' on' : '') + '"></i>';
+    out += '</span>';
+    return out;
   }
 
   function renderCategory(catId) {
@@ -119,9 +119,9 @@
           '<div style="font-size:1.15rem;line-height:2">' + escapeHtml(item.text) + '</div>' +
           '<div class="mut" style="margin-top:6px">التكرار المطلوب: ' + N(item.count) + ' · المصدر: حصن المسلم (الشيخ سعيد بن علي بن وهف القحطاني)</div>' +
           '<div class="actions-row">' +
-            '<button class="btn ' + (done ? 'btn-gold' : '') + '" type="button" id="dc-' + k + '" onclick="NoorAdhkar.incDhikr(\'' + k + '\',' + item.count + ')">' +
-              renderMiniRing(cur, item.count) +
-              '<span>' + (done ? ic('check', 16) + ' ' : '') + N(cur) + ' / ' + N(item.count) + '</span>' +
+            '<button class="dhikr-btn' + (done ? ' done' : '') + '" type="button" id="dc-' + k + '" onclick="NoorAdhkar.incDhikr(\'' + k + '\',' + item.count + ')">' +
+              renderBeads(cur, item.count) +
+              '<span class="dhikr-cnt">' + (done ? ic('check', 15) + ' ' : '') + '<b>' + N(cur) + '</b> / ' + N(item.count) + '</span>' +
             '</button>' +
             '<button class="btn btn-outline" type="button" onclick="NoorAdhkar.resetDhikr(\'' + k + '\',' + item.count + ')">' + ic('refresh', 16) + ' إعادة</button>' +
             '<button class="btn btn-outline" type="button" onclick="NoorAdhkar.copyDhikr(' + cat.id + ',' + item.id + ')">' + ic('copy', 16) + ' نسخ</button>' +
@@ -186,8 +186,8 @@
     const ic = window.NoorApp.icon;
     if (btn) {
       const done = next >= max;
-      btn.classList.toggle('btn-gold', done);
-      btn.innerHTML = renderMiniRing(next, max) + '<span>' + (done ? ic('check', 16) + ' ' : '') + N(next) + ' / ' + N(max) + '</span>';
+      btn.classList.toggle('done', done);
+      btn.innerHTML = renderBeads(next, max) + '<span class="dhikr-cnt">' + (done ? ic('check', 15) + ' ' : '') + '<b>' + N(next) + '</b> / ' + N(max) + '</span>';
     }
     if (next === max && navigator.vibrate) navigator.vibrate([50, 40, 70]);
     else if (navigator.vibrate) navigator.vibrate(15);
@@ -200,7 +200,7 @@
     const btn = document.getElementById('dc-' + key);
     if (btn) {
       btn.classList.remove('btn-gold');
-      btn.innerHTML = renderMiniRing(0, max) + '<span>' + window.NoorApp.N(0) + ' / ' + window.NoorApp.N(max) + '</span>';
+      btn.innerHTML = renderBeads(0, max) + '<span>' + window.NoorApp.N(0) + ' / ' + window.NoorApp.N(max) + '</span>';
     }
   }
 
@@ -240,6 +240,39 @@
     return (TASBEEH_CIRC * (1 - pct)).toFixed(2);
   }
 
+  function misbahaSvg(count, target) {
+    const NB = 33, CX = 130, CY = 130, R = 112;
+    const prog = target ? ((count % target) / target) : (Math.min(count, NB) / NB);
+    const filled = Math.round(prog * NB);
+    let out = '<circle class="mb-string" cx="' + CX + '" cy="' + CY + '" r="' + R + '"/>';
+    /* الحبّة الكبيرة (الإمام) في الأسفل */
+    const iy = (CY + R).toFixed(1);
+    out += '<circle class="mb-imam' + (filled >= NB ? ' on' : '') + '" cx="' + CX + '" cy="' + iy + '" r="12"/>';
+    /* ٣٣ حبّة موزّعة من بعد الإمام وصولًا إليه */
+    const GAP = 9;
+    const span = 360 - GAP * 2;
+    for (let i = 0; i < NB; i++) {
+      const a = (90 + GAP + i * (span / (NB - 1))) * Math.PI / 180;
+      const x = (CX + R * Math.cos(a)).toFixed(1);
+      const y = (CY + R * Math.sin(a)).toFixed(1);
+      const on = i < filled ? ' on' : '';
+      out += '<circle class="mb-bead' + on + '" cx="' + x + '" cy="' + y + '" r="7"/>';
+    }
+    return out;
+  }
+
+  function paintBeads(svgEl, count, target) {
+    if (!svgEl) return;
+    const NB = 33;
+    const prog = target ? ((count % target) / target) : (Math.min(count, NB) / NB);
+    const filled = Math.round(prog * NB);
+    svgEl.querySelectorAll('.mb-bead').forEach(function (b, i) {
+      b.classList.toggle('on', i < filled);
+    });
+    const imam = svgEl.querySelector('.mb-imam');
+    if (imam) imam.classList.toggle('on', filled >= NB);
+  }
+
   function renderTasbeeh() {
     const app = document.getElementById('app');
     const S = window.NoorApp.S;
@@ -249,7 +282,6 @@
     if (S.tsbTarget === undefined || S.tsbTarget === null) S.tsbTarget = 33;
     const count = S.tsb[S.cur] || 0;
     const total = Object.values(S.tsb).reduce(function (a, b) { return a + b; }, 0);
-    const dashOff = tasbeehDashOffset(count, S.tsbTarget || 33);
 
     app.innerHTML =
       '<h2>المسبحة الإلكترونية</h2>' +
@@ -264,14 +296,11 @@
             }).join('') +
           '</select>' +
         '</div>' +
-        '<div style="font-size:1.4rem;font-weight:700;color:var(--accent);margin-top:12px">' + S.cur + '</div>' +
+        '<div class="tsb-dhikr">' + S.cur + '</div>' +
         '<div class="tasbeeh-wrap">' +
-          '<svg class="tasbeeh-ring" viewBox="0 0 236 236" aria-hidden="true">' +
-            '<circle class="tasbeeh-ring-bg" cx="118" cy="118" r="108"/>' +
-            '<circle id="tasbeeh-ring-fg" class="tasbeeh-ring-fg" cx="118" cy="118" r="108" stroke-dasharray="' + TASBEEH_CIRC + '" stroke-dashoffset="' + dashOff + '"/>' +
-          '</svg>' +
+          '<svg id="misbaha-svg" class="misbaha" viewBox="0 0 260 260" aria-hidden="true">' + misbahaSvg(count, S.tsbTarget) + '</svg>' +
           '<button class="tasbeeh-btn" id="tasbeeh-tap" type="button" onclick="NoorAdhkar.tapTasbeeh()">' +
-            '<span class="tasbeeh-num"><span id="tasbeeh-val">' + N(count) + '</span>' +
+            '<span class="tasbeeh-num" dir="ltr"><span id="tasbeeh-val">' + N(count) + '</span>' +
             (S.tsbTarget ? '<small>/ ' + N(S.tsbTarget) + '</small>' : '') + '</span>' +
           '</button>' +
         '</div>' +
@@ -289,10 +318,10 @@
     window.NoorApp.sv();
     const valEl = document.getElementById('tasbeeh-val');
     const totEl = document.getElementById('tasbeeh-total');
-    const ringEl = document.getElementById('tasbeeh-ring-fg');
+    const svgEl = document.getElementById('misbaha-svg');
     if (valEl) valEl.textContent = N(S.tsb[S.cur]);
     if (totEl) totEl.textContent = 'إجمالي التسبيحات: ' + N(Object.values(S.tsb).reduce(function (a, b) { return a + b; }, 0));
-    if (ringEl) ringEl.setAttribute('stroke-dashoffset', tasbeehDashOffset(S.tsb[S.cur], S.tsbTarget || 33));
+    paintBeads(svgEl, S.tsb[S.cur], S.tsbTarget || 33);
     if (S.tsbTarget && S.tsb[S.cur] % S.tsbTarget === 0) {
       if (navigator.vibrate) navigator.vibrate([60, 40, 80]);
       window.NoorApp.toast('أتممت ' + N(S.tsb[S.cur]) + ' من «' + S.cur + '»');
@@ -311,6 +340,7 @@
         '<div class="card row">' +
           '<input id="names-q" type="search" placeholder="ابحث عن اسم أو معنى…" style="flex:1" oninput="NoorAdhkar.filterNames(this.value)">' +
         '</div>' +
+        '<div id="name-detail" class="card name-sheet" hidden></div>' +
         '<div id="names-out"></div>' +
         '<div class="mut" style="margin-top:8px">المصدر: شرح أسماء الله الحسنى للشيخ سعيد بن علي بن وهف القحطاني (بيانات محلية دون إنترنت).</div>';
       filterNames('');
@@ -323,7 +353,6 @@
     const out = document.getElementById('names-out');
     if (!out || !namesData) return;
     const qNorm = window.NoorSearch.normalizeArabic(query);
-    const N = window.NoorApp.N;
     const escapeHtml = window.NoorSearch.escapeHtml;
 
     const filtered = namesData.filter(function (n) {
@@ -332,21 +361,42 @@
         window.NoorSearch.normalizeArabic(n.meaning).includes(qNorm);
     });
 
-    out.innerHTML = '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr))">' +
-      filtered.map(function (n) {
-        return (
-          '<details class="card" style="margin:0">' +
-            '<summary style="cursor:pointer;list-style:none">' +
-              '<div class="row">' +
-                '<strong style="font-size:1.35rem;color:var(--accent)">' + escapeHtml(n.name_arabic || n.name) + '</strong>' +
-                '<span class="badge">' + N(n.id) + '</span>' +
-              '</div>' +
-              '<div style="margin-top:6px;font-size:0.95rem">' + escapeHtml(n.meaning) + '</div>' +
-            '</summary>' +
-            (n.explanation ? '<div class="mut" style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px;white-space:pre-line">' + escapeHtml(n.explanation) + '</div>' : '') +
-          '</details>'
-        );
-      }).join('') + '</div>';
+    if (!filtered.length) {
+      out.innerHTML = '<div class="card mut">لا يوجد اسم مطابق.</div>';
+      return;
+    }
+
+    out.innerHTML =
+      '<div class="names-grid">' +
+        filtered.map(function (n) {
+          return '<button class="name-tile" type="button" data-id="' + n.id + '" onclick="NoorAdhkar.openName(' + n.id + ')">' +
+            '<span class="nt-name">' + escapeHtml(n.name_arabic || n.name) + '</span>' +
+          '</button>';
+        }).join('') +
+      '</div>';
+  }
+
+  function openName(id) {
+    if (!namesData) return;
+    const n = namesData.find(function (x) { return Number(x.id) === Number(id); });
+    if (!n) return;
+    const escapeHtml = window.NoorSearch.escapeHtml;
+    const holder = document.getElementById('name-detail');
+    if (!holder) return;
+    holder.hidden = false;
+    holder.innerHTML =
+      '<div class="name-sheet-head">' +
+        '<span class="name-sheet-name">' + escapeHtml(n.name_arabic || n.name) + '</span>' +
+        '<button class="name-sheet-x" type="button" aria-label="إغلاق" onclick="NoorAdhkar.closeName()">×</button>' +
+      '</div>' +
+      '<div class="name-sheet-mean">' + escapeHtml(n.meaning) + '</div>' +
+      (n.explanation ? '<div class="name-sheet-expl">' + escapeHtml(n.explanation) + '</div>' : '');
+    holder.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  function closeName() {
+    const holder = document.getElementById('name-detail');
+    if (holder) { holder.hidden = true; holder.innerHTML = ''; }
   }
 
   async function renderSeerah() {
@@ -505,7 +555,7 @@
     renderCategory: renderCategory,
     searchInline: searchInline,
     incDhikr: incDhikr,
-    resetDhikr: resetDhikr,
+    resetDhikr: resetDhikr, openName: openName, closeName: closeName,
     copyDhikr: copyDhikr,
     shareDhikr: shareDhikr,
     renderTasbeeh: renderTasbeeh,

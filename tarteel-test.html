@@ -13,10 +13,10 @@
     .t-word { display: inline-block; padding: 2px 5px; margin: 2px; border-radius: 6px; transition: all 0.15s ease; }
     .t-word.masked { filter: blur(6px); opacity: 0.35; user-select: none; }
     .t-word.ok { filter: none; opacity: 1; background: rgba(31, 138, 91, 0.22); color: var(--primary); font-weight: 700; }
-    .t-word.err { filter: none; opacity: 1; background: rgba(185, 119, 14, 0.22); color: #8a4b08; text-decoration: underline wavy; }
+    .t-word.err { filter: none; opacity: 1; background: rgba(192, 57, 43, 0.20); color: #b3261e; font-weight: 700; text-decoration: underline wavy #b3261e; }
     .t-word.peek { filter: none !important; opacity: 1 !important; background: rgba(212, 175, 55, 0.28); outline: 1px dashed var(--gold); }
     body.dark .t-word.ok { color: #8af0bf; }
-    body.dark .t-word.err { color: #ffd28a; }
+    body.dark .t-word.err { color: #ff8a80; background: rgba(224, 90, 74, 0.28); }
     .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 10px; }
     .stat-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px; text-align: center; }
     .picker-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; margin-bottom: 10px; }
@@ -31,6 +31,17 @@
     .mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .mode-tabs .btn.active { background: var(--primary); color: #ffffff; border-color: var(--primary); }
     .finder-prompt { text-align: center; padding: 18px 14px; border-right: 4px solid var(--gold); }
+    .t-alert { display: flex; align-items: center; gap: 10px; background: rgba(192,57,43,0.12); border: 1px solid #c0392b; color: #8a1f1f; border-radius: 12px; padding: 11px 14px; margin-bottom: 12px; font-weight: 700; font-size: 0.9rem; line-height: 1.6; }
+    .t-alert[hidden] { display: none; }
+    .t-alert.warn { background: rgba(212,175,55,0.16); border-color: #c9a227; color: #7a5a00; }
+    .t-alert.warn .t-alert-ic { background: #c9a227; }
+    .t-alert-ic { width: 22px; height: 22px; border-radius: 50%; background: #c0392b; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.85rem; flex-shrink: 0; }
+    body.dark .t-alert { color: #ffb3b3; border-color: #e05a4a; }
+    body.dark .t-alert.warn { color: #f6dc84; border-color: #c9a227; }
+    .t-word.err-h { filter: none; opacity: 1; background: rgba(212,175,55,0.30); color: #7a5a00; text-decoration: underline wavy; }
+    body.dark .t-word.err-h { color: #f6dc84; }
+    .t-word.due { outline: 2px dashed var(--gold); outline-offset: 1px; }
+    .t-word.peek { background: rgba(212,175,55,0.42) !important; }
   </style>
   <script type="importmap">
   {
@@ -53,35 +64,17 @@
   <main>
     <div class="card hero">
       <h2 style="color:#f4d97a;margin:0 0 4px;font-size:1.15rem">التسميع الذكي والبحث الصوتي</h2>
-      <div style="font-size:0.78rem;color:#cfe0d4;margin-bottom:8px">Tilawa Lite <span class="badge" style="font-size:0.66rem;padding:2px 7px">تجريبي</span></div>
       <p class="mut" style="margin:0">سمّع أي مقطع من سور القرآن الـ114 أو ابحث عن أي آية بصوتك، ويعمل النموذج محليًا على جهازك دون إرسال صوتك لأي خادم.</p>
     </div>
 
     <div class="card" style="border-right:4px solid var(--gold)">
-      <b>ملاحظة مهمّة:</b> يتتبّع المحرك دقة الكلمات وتحديد الآية فقط، <b>ولا يقيّم أحكام التجويد أو التشكيل</b>. تعمل المعالجة الصوتية محليًا على جهازك دون إرسال صوتك لأي خادم.
+      <b>ملاحظة مهمّة:</b> يتتبّع المحرك دقة الكلمات والتشكيل (الحركات والمد)، <b>ولا يقيّم أحكام التجويد</b>. تعمل المعالجة الصوتية محليًا على جهازك دون إرسال صوتك لأي خادم.
     </div>
 
     <div class="card">
       <div class="mode-tabs" role="tablist">
         <button id="tab-tasmie" class="btn btn-outline active" type="button" role="tab" aria-selected="true">التسميع من الحفظ</button>
         <button id="tab-finder" class="btn btn-outline" type="button" role="tab" aria-selected="false">البحث بالصوت (تعرّف على الآية)</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <h3 style="margin-top:0;font-size:1rem">نموذج التعرف الصوتي (Tilawa Lite)</h3>
-      <div class="actions-row" style="margin-top:0">
-        <button id="btn-load-model" class="btn" type="button">تجهيز النموذج</button>
-        <span id="model-status" class="badge" style="display:none"></span>
-      </div>
-      <div id="model-offline-hint" class="mut" style="font-size:0.84rem;margin-top:8px"></div>
-      <div class="progress-bar" id="model-progress-wrap" style="margin-top:10px;display:none">
-        <div id="model-progress" class="progress-fill" style="width:0%"></div>
-      </div>
-      <div class="stat-grid" id="model-stats" style="display:none">
-        <div class="stat-box"><div class="mut">زمن التحميل</div><b id="stat-load">—</b></div>
-        <div class="stat-box"><div class="mut">محرك التشغيل</div><b id="stat-backend">—</b></div>
-        <div class="stat-box"><div class="mut">الفاصل بين الأحداث</div><b id="stat-latency">—</b></div>
       </div>
     </div>
 
@@ -98,14 +91,19 @@
           <span>وضع التسميع (إخفاء الكلمات حتى تقرأها)</span>
         </label>
         <div class="actions-row">
-          <button id="btn-listen" class="btn btn-gold" type="button" disabled>بدء التسميع بالميكروفون</button>
+          <button id="btn-listen" class="btn btn-gold" type="button">بدء التسميع بالميكروفون</button>
           <button id="btn-stop" class="btn btn-outline" type="button" disabled>إيقاف وإنهاء</button>
           <button id="btn-reset-view" class="btn btn-outline" type="button">إعادة العرض</button>
         </div>
         <div class="actions-row">
-          <button id="btn-peek" class="btn btn-outline" type="button">ورّيني الكلمة</button>
+          <button id="btn-peek" class="btn btn-outline" type="button">ورّيني الكلمة <span id="peek-count" class="badge" style="display:none"></span></button>
           <button id="btn-retry-ayah" class="btn btn-outline" type="button" disabled>أعد تسميع الآية</button>
         </div>
+      </div>
+
+      <div id="tasmie-alert" class="t-alert" hidden>
+        <span class="t-alert-ic" aria-hidden="true">!</span>
+        <span id="tasmie-alert-txt"></span>
       </div>
 
       <div id="pos-status" class="pos-status">جاري تحميل القرآن الكريم…</div>
@@ -169,26 +167,17 @@
     const summaryEl = document.getElementById('session-summary');
     const reviewListEl = document.getElementById('review-list');
     const btnClearReview = document.getElementById('btn-clear-review');
-    const statusEl = document.getElementById('model-status');
-    const hintEl = document.getElementById('model-offline-hint');
-    const progEl = document.getElementById('model-progress');
-    const statLoad = document.getElementById('stat-load');
-    const statBackend = document.getElementById('stat-backend');
-    const statLatency = document.getElementById('stat-latency');
-    const btnLoad = document.getElementById('btn-load-model');
-    const progWrap = document.getElementById('model-progress-wrap');
-    const statGrid = document.getElementById('model-stats');
+    const alertEl = document.getElementById('tasmie-alert');
+    const alertTxt = document.getElementById('tasmie-alert-txt');
+    const peekBadge = document.getElementById('peek-count');
+    const hintEl = null;
+    const statusEl = null;
+    const btnLoad = null;
 
     function setModelState(st, text) {
-      if (!btnLoad || !statusEl) return;
-      const showBtn = (st === 'idle' || st === 'error');
-      btnLoad.style.display = showBtn ? '' : 'none';
-      btnLoad.disabled = (st === 'preparing');
-      btnLoad.textContent = (st === 'error') ? 'حاول تاني' : 'تجهيز النموذج';
-      statusEl.style.display = (st === 'idle') ? 'none' : '';
-      if (typeof text === 'string') statusEl.textContent = text;
-      if (progWrap) progWrap.style.display = (st === 'preparing') ? '' : 'none';
-      if (statGrid) statGrid.style.display = (st === 'ready') ? '' : 'none';
+      if (st === 'preparing') setPosStatus(typeof text === 'string' ? text : 'جاري تجهيز النموذج…', true);
+      else if (st === 'ready') setPosStatus('النموذج جاهز — اضغط «بدء التسميع»', false);
+      else if (st === 'error') setPosStatus('تعذّر تجهيز النموذج، حاول تاني', true);
     }
     const btnListen = document.getElementById('btn-listen');
     const btnStop = document.getElementById('btn-stop');
@@ -218,6 +207,8 @@
     let lastConfirmedAyah = null;
     let sessionNotes = [];
     let peekTimer = null;
+    let peekCount = 0;
+    let blockedAt = null;
 
     let finderSession = null;
     let finderMic = null;
@@ -307,7 +298,6 @@
       if (tilawa) return Promise.resolve(tilawa);
       if (tilawaLoadingPromise) return tilawaLoadingPromise;
       setModelState('preparing', 'جاري تجهيز النموذج…');
-      if (progEl) progEl.style.width = '0%';
       const t0 = performance.now();
       tilawaLoadingPromise = (async () => {
         try {
@@ -320,26 +310,21 @@
             telemetry: false,
             onProgress: p => {
               const pct = Math.round((p.fraction || 0) * 100);
-              progEl.style.width = pct + '%';
-              statusEl.textContent = 'جاري التجهيز ' + arN(pct) + '%';
+              setPosStatus('جاري تجهيز النموذج ' + arN(pct) + '%', true);
             }
           });
           tilawa = instance;
-          statLoad.textContent = Math.round(performance.now() - t0) + ' ms';
-          setModelState('ready', 'جاهز للعمل دون إنترنت ✓');
+          setModelState('ready');
           btnListen.disabled = isListening;
           return tilawa;
         } catch (e) {
           tilawaLoadingPromise = null;
-          setModelState('error', 'تعذّر تجهيز النموذج');
-          btnLoad.disabled = false;
+          setModelState('error');
           throw e;
         }
       })();
       return tilawaLoadingPromise;
     }
-
-    btnLoad.addEventListener('click', () => { ensureTilawaReady().catch(() => {}); });
 
     function getRange() {
       const surah = Number(surahSel.value) || 1;
@@ -361,7 +346,7 @@
       chkHide.disabled = !!locked;
       btnReset.disabled = !!locked;
       btnRetryAyah.disabled = !locked;
-      btnListen.disabled = !!locked || !tilawa;
+      btnListen.disabled = !!locked;
       btnStop.disabled = !locked;
     }
 
@@ -532,6 +517,11 @@
 
       sessionNotes = [];
       summaryEl.style.display = 'none';
+      blockedAt = null;
+      peekCount = 0;
+      updatePeekBadge();
+      hideAlert();
+      markDueWord();
       setPosStatus('مقطع التسميع: ' + sObj.name + '، من آية ' + arN(fromAyah) + ' إلى آية ' + arN(toAyah), false);
       renderNotesLog();
     }
@@ -550,6 +540,104 @@
       renderPassage();
     }
 
+    /* ===== أدوات التسميع الصارم ===== */
+    const YELLOW_CLASSES = ['short_vowel', 'missing_shadda', 'madd_natural', 'harf_madd', 'madd_arid', 'madd_lin', 'ghunna', 'qalqala'];
+    function isYellowCls(c) {
+      const v = String(c || '');
+      if (YELLOW_CLASSES.indexOf(v) >= 0) return true;
+      return /^(short_vowel|madd|missing_shadda|harf_|ghunna|qalqala|tafkheem|tarqeeq)/.test(v);
+    }
+
+    let alertTimer = null;
+    function showAlert(text, kind) {
+      if (!alertEl) return;
+      alertEl.hidden = false;
+      alertEl.className = 't-alert' + (kind === 'warn' ? ' warn' : '');
+      if (alertTxt) alertTxt.textContent = text;
+      if (alertTimer) clearTimeout(alertTimer);
+      alertTimer = setTimeout(() => { alertEl.hidden = true; }, 7000);
+    }
+    function hideAlert() {
+      if (!alertEl) return;
+      alertEl.hidden = true;
+      if (alertTimer) { clearTimeout(alertTimer); alertTimer = null; }
+    }
+    function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+
+    function ayahElOf(ayah) { return stageEl.querySelector('.t-ayah[data-ayah="' + ayah + '"]'); }
+
+    function currentAyahGate() {
+      const list = Array.from(stageEl.querySelectorAll('.t-ayah'));
+      for (const a of list) {
+        if (a.querySelector('.t-word:not(.ok)')) return { ayah: Number(a.dataset.ayah), el: a };
+      }
+      return null;
+    }
+
+    function dueWordEl() {
+      const list = Array.from(stageEl.querySelectorAll('.t-ayah'));
+      for (const a of list) {
+        const w = a.querySelector('.t-word:not(.ok)');
+        if (w) return w;
+      }
+      return null;
+    }
+
+    function markDueWord() {
+      stageEl.querySelectorAll('.t-word.due').forEach(x => x.classList.remove('due'));
+      const d = dueWordEl();
+      if (d) d.classList.add('due');
+    }
+
+    function ayahDone(ayah) {
+      const a = ayahElOf(ayah);
+      if (!a) return false;
+      return !a.querySelector('.t-word:not(.ok)');
+    }
+
+    function flagSkippedBefore(ayah, word) {
+      const a = ayahElOf(ayah);
+      const out = [];
+      let firstWord = word;
+      if (!a) { out.firstWord = word; return out; }
+      for (const wEl of a.querySelectorAll('.t-word')) {
+        const idx = Number((wEl.dataset.sa || '').split(':')[2]);
+        if (idx >= word) break;
+        if (!wEl.classList.contains('ok')) {
+          if (firstWord === word) firstWord = idx;
+          wEl.classList.remove('masked', 'peek');
+          wEl.classList.add('err');
+          out.push(wEl.textContent.trim());
+        }
+      }
+      out.firstWord = firstWord;
+      return out;
+    }
+
+    function flagRemaining(ayah) {
+      const a = ayahElOf(ayah);
+      if (!a) return 0;
+      let n = 0;
+      a.querySelectorAll('.t-word').forEach(wEl => {
+        if (!wEl.classList.contains('ok')) {
+          wEl.classList.remove('masked', 'peek');
+          wEl.classList.add('err');
+          n++;
+        }
+      });
+      return n;
+    }
+
+    function updatePeekBadge() {
+      if (!peekBadge) return;
+      if (peekCount > 0) {
+        peekBadge.style.display = '';
+        peekBadge.textContent = arN(peekCount);
+      } else {
+        peekBadge.style.display = 'none';
+      }
+    }
+
     async function startTilawaRun(surah, startAyah, endAyah) {
       const sObj = quran.surahs[surah - 1];
       lockedOnce = false;
@@ -558,12 +646,15 @@
       lastEventTs = performance.now();
       setSessionLocked(true);
       summaryEl.style.display = 'none';
+      blockedAt = null;
+      hideAlert();
+      markDueWord();
 
       activeSession = tilawa.startMemorization({ surah, fromAyah: startAyah, toAyah: endAyah });
       activeSession.subscribe(ev => {
         const now = performance.now();
         if (ev.type === 'capabilities') {
-          statBackend.textContent = (ev.backend || 'wasm') + ' (' + (ev.tier || 'lite') + ')';
+          /* backend info removed from UI */
         } else if (ev.type === 'position') {
           if (ev.state === 'ambiguous' || ev.state === 'lost') {
             if (lastConfirmedAyah) {
@@ -575,38 +666,95 @@
           }
           if (ev.state !== 'locked') return;
           lockedOnce = true;
-          statLatency.textContent = Math.round(now - lastEventTs) + ' ms';
           lastEventTs = now;
           const w = ev.observed && ev.observed[0] && ev.observed[0].word;
-          if (w) {
-            lastConfirmedSurah = w.surah;
-            lastConfirmedAyah = w.ayah;
-            setPosStatus('✓ ' + sObj.name + ' · الآية ' + arN(w.ayah), false);
-            const el = stageEl.querySelector('[data-sa="' + w.surah + ':' + w.ayah + ':' + w.word + '"]');
-            if (el) {
-              el.classList.remove('masked', 'peek');
-              el.classList.add('ok');
-            }
+          if (!w || !w.surah || w.surah !== surah || w.ayah < startAyah) return;
+
+          /* مقفول على غلط لحد ما يتصلح أو يدوس «ورّيني الكلمة» */
+          if (blockedAt && (w.ayah > blockedAt.ayah || (w.ayah === blockedAt.ayah && w.word > blockedAt.word))) {
+            return;
           }
-        } else if (ev.type === 'checker' && ev.state === 'confirmed') {
-          if (!lockedOnce) return;
+
+          const gate = currentAyahGate();
+          if (!gate) {
+            setPosStatus('✓ خلّصت المقطع كله — اضغط «إيقاف وإنهاء»', false);
+            return;
+          }
+
+          /* تجاوز آية كاملة */
+          if (w.ayah > gate.ayah) {
+            const skipped = flagRemaining(gate.ayah);
+            if (skipped) {
+              showAlert('تجاوزت الآية ' + arN(gate.ayah) + ' قبل ما تخلّصها. ارجع اقرأها من الأول.', 'bad');
+              buzz([90, 70, 90, 70, 140]);
+              setPosStatus('واقف عند الآية ' + arN(gate.ayah) + ' — مينفعش تعدّيها', true);
+              blockedAt = { ayah: gate.ayah, word: 0 };
+            }
+            return;
+          }
+
+          /* تجاوز كلمات في نفس الآية */
+          const skippedWords = flagSkippedBefore(w.ayah, w.word);
+          if (skippedWords.length) {
+            showAlert('فوّت ' + arN(skippedWords.length) + ' كلمة: ' + skippedWords.join(' · '), 'bad');
+            buzz([90, 70, 90]);
+            setPosStatus('واقف عند الآية ' + arN(w.ayah) + ' — كلمة ناقصة', true);
+            blockedAt = { ayah: w.ayah, word: skippedWords.firstWord };
+            return;
+          }
+
+          lastConfirmedSurah = w.surah;
+          lastConfirmedAyah = w.ayah;
+          const el = stageEl.querySelector('[data-sa="' + w.surah + ':' + w.ayah + ':' + w.word + '"]');
+          if (el) {
+            el.classList.remove('masked', 'peek', 'err', 'err-h', 'due');
+            el.classList.add('ok');
+          }
+          if (blockedAt && w.ayah === blockedAt.ayah && w.word >= blockedAt.word) blockedAt = null;
+          markDueWord();
+          const doneAyah = ayahDone(w.ayah);
+          setPosStatus(doneAyah
+            ? '✓ ' + sObj.name + ' · خلّصت الآية ' + arN(w.ayah)
+            : '✓ ' + sObj.name + ' · الآية ' + arN(w.ayah), false);
+        } else if (ev.type === 'checker') {
           const loc = ev.location || {};
+          const cls = ev.errorClass || '';
           const errSurah = loc.surah || surah;
           const errAyah = loc.ayah || lastConfirmedAyah || startAyah;
           const errWord = loc.word || 0;
           const el = errWord ? stageEl.querySelector('[data-sa="' + errSurah + ':' + errAyah + ':' + errWord + '"]') : null;
-          let wordText = '';
-          if (el) {
-            el.classList.remove('masked', 'ok', 'peek');
-            el.classList.add('err');
-            wordText = el.textContent.trim();
+          const wordText = el ? el.textContent.trim() : '';
+
+          if (ev.state === 'resolved') {
+            if (el) el.classList.remove('err', 'err-h');
+            blockedAt = null;
+            hideAlert();
+            setPosStatus('✓ رجعت صح — كمّل', false);
+            return;
           }
+          if (!lockedOnce) return;
+
+          const yellow = isYellowCls(cls);
+          if (el) {
+            el.classList.remove('masked', 'ok', 'peek', 'due');
+            el.classList.add(yellow ? 'err-h' : 'err');
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+          blockedAt = { ayah: errAyah, word: errWord };
+
           const labels = {
-            wrong_word: 'ملاحظة من التتبع: اختلاف لفظ',
-            omitted_word: 'ملاحظة من التتبع: كلمة ناقصة',
-            added_word: 'ملاحظة من التتبع: كلمة زائدة',
-            skipped_passage: 'ملاحظة من التتبع: تجاوز مقطع'
+            wrong_word: 'الكلمة غلط',
+            omitted_word: 'كلمة ناقصة',
+            added_word: 'كلمة زايدة',
+            skipped_passage: 'تجاوز مقطع',
+            short_vowel: 'حركة/تشكيل غلط',
+            missing_shadda: 'شدّة ناقصة',
+            madd_natural: 'مدّ غلط'
           };
+          const label = labels[cls] || (yellow ? 'تشكيل غلط' : 'لفظ غلط');
+          showAlert((wordText ? '«' + wordText + '» — ' : '') + label + '. أعِد الكلمة صح عشان تكمّل.', yellow ? 'warn' : 'bad');
+          buzz(yellow ? [45] : [90, 70, 90]);
+
           sessionNotes.push({
             id: Date.now() + ':' + sessionNotes.length,
             surah: errSurah,
@@ -614,7 +762,8 @@
             ayah: errAyah,
             word: errWord,
             wordText: wordText,
-            label: labels[ev.errorClass] || ('ملاحظة من التتبع: ' + (ev.errorClass || 'تنبيه')),
+            label: label,
+            cls: cls,
             dismissed: false
           });
           renderNotesLog();
@@ -650,6 +799,7 @@
             '<div class="stat-box"><div class="mut">آيات مكتملة</div><b>' + arN(completedAyahs) + ' / ' + arN(ayahEls.length) + '</b></div>' +
             '<div class="stat-box"><div class="mut">دقة التلاوة</div><b>' + (totalEvaluated ? arN(pct) + '%' : '—') + '</b></div>' +
             '<div class="stat-box"><div class="mut">ملاحظات فعّالة</div><b>' + arN(activeNotes.length) + '</b></div>' +
+            '<div class="stat-box"><div class="mut">مرات «ورّيني الكلمة»</div><b>' + arN(peekCount) + '</b></div>' +
           '</div>';
         summaryEl.style.display = 'block';
 
@@ -676,27 +826,37 @@
     }
 
     btnListen.addEventListener('click', async () => {
-      if (!tilawa || isListening) return;
+      if (isListening) return;
       renderPassage();
       const { surah, fromAyah, toAyah } = getRange();
       try {
+        btnListen.disabled = true;
+        await ensureTilawaReady();
         await startTilawaRun(surah, fromAyah, toAyah);
       } catch (e) {
         await stopListening(false);
-        logEl.textContent = 'تعذّر فتح الميكروفون: ' + (e.message || e);
+        btnListen.disabled = false;
+        showAlert('تعذّر تشغيل الميكروفون أو تجهيز النموذج. جرّب تاني.', 'bad');
       }
     });
 
     btnStop.addEventListener('click', () => stopListening(true));
 
     btnPeek.addEventListener('click', () => {
-      const nextWord = stageEl.querySelector('.t-word:not(.ok)');
-      if (!nextWord) return;
+      const nextWord = dueWordEl();
+      if (!nextWord) { showAlert('خلّصت المقطع كله، مفيش كلمة مستنية.', 'warn'); return; }
+      peekCount++;
+      updatePeekBadge();
       stageEl.querySelectorAll('.t-word.peek').forEach(el => el.classList.remove('peek'));
+      nextWord.classList.remove('masked', 'due');
       nextWord.classList.add('peek');
       nextWord.scrollIntoView({ behavior: 'smooth', block: 'center' });
       if (peekTimer) clearTimeout(peekTimer);
-      peekTimer = setTimeout(() => { nextWord.classList.remove('peek'); }, 2500);
+      peekTimer = setTimeout(() => { nextWord.classList.remove('peek'); markDueWord(); }, 4000);
+      blockedAt = null;
+      hideAlert();
+      setPosStatus('الكلمة اللي عليك: «' + nextWord.textContent.trim() + '» — اقرأها وكمّل', false);
+      buzz(25);
     });
 
     btnRetryAyah.addEventListener('click', async () => {
@@ -712,6 +872,8 @@
           else wEl.classList.remove('masked');
         });
       }
+      blockedAt = null;
+      hideAlert();
       await stopListening(false);
       try {
         await startTilawaRun(surah, targetAyah, toAyah);
@@ -879,10 +1041,9 @@
         finderSession.subscribe(ev => {
           const now = performance.now();
           if (ev.type === 'capabilities') {
-            statBackend.textContent = (ev.backend || 'wasm') + ' (' + (ev.tier || 'lite') + ')';
+            /* backend info removed from UI */
           } else if (ev.type === 'position') {
             if (ev.state === 'locked') {
-              statLatency.textContent = Math.round(now - lastEventTs) + ' ms';
               lastEventTs = now;
               const w = ev.observed && ev.observed[0] && ev.observed[0].word;
               if (w && w.surah && w.ayah) {
@@ -914,7 +1075,7 @@
       const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
       if (isNative) {
         hintEl.textContent = 'جاهز للعمل دون إنترنت (الموديل مدمج داخل التطبيق)';
-        if (statusEl && !tilawa) setModelState('ready', 'جاهز للعمل دون إنترنت (الموديل مدمج) ✓');
+
         return;
       }
       let isCached = false;

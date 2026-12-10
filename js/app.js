@@ -125,7 +125,7 @@
     el.textContent = text;
     el.style.display = 'block';
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.style.display = 'none'; }, 3000);
+    toastTimer = setTimeout(function () { el.style.display = 'none'; }, 2200);
   }
 
   function applyRootCSS() {
@@ -418,12 +418,12 @@
           '<div style="flex:1;min-width:170px">' +
             '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
               '<b style="font-size:0.95rem">' + icon('beads', 17) + ' التسميع الذكي من الحفظ</b>' +
-              '<span class="hm-beta-pill">تجريبي</span>' +
             '</div>' +
-            '<div class="mut" style="font-size:0.8rem;margin-top:2px">سمّع وأنت تقرأ، والتطبيق يتابع معك كلمة بكلمة</div>' +
+            '<div class="mut" style="font-size:0.8rem;margin-top:2px">سمّع والتطبيق يتابعك كلمة بكلمة ويوقفك عند الغلط</div>' +
           '</div>' +
           '<div class="actions-row" style="margin-top:0">' +
             '<a class="btn btn-outline hm-sm-btn" href="./tarteel-test.html">ابدأ التسميع</a>' +
+            '<a class="btn btn-outline hm-sm-btn" href="./hifz-test.html">' + icon('award', 14) + ' اختبر حفظك</a>' +
             '<a class="btn btn-outline hm-sm-btn" href="./tarteel-test.html?mode=finder">' + icon('search', 14) + ' بالصوت</a>' +
           '</div>' +
         '</div>' +
@@ -464,6 +464,7 @@
       heroCard +
       khatmahCard +
       continueCard +
+      tasmieCard +
       '<div class="sec-head">المصحف والذكر</div>' +
       '<div class="qgrid">' +
         '<button class="qtile" type="button" onclick="NoorApp.go(\'mushaf\')"><span class="qic">' + IC_MUSHAF + '</span>' +
@@ -482,11 +483,11 @@
         '<button class="chip" type="button" onclick="NoorApp.go(\'names\')">' + icon('sparkles', 20) + '<b>الأسماء</b></button>' +
         '<button class="chip" type="button" onclick="NoorApp.go(\'quiz\')">' + icon('award', 20) + '<b>الاختبار</b></button>' +
       '</div>' +
-      '<div class="actions-row" style="margin:2px 0 4px">' +
-        '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'quran\')">القرآن الكريم</button>' +
-        '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'mutashabihat\')">المتشابهات</button>' +
-        '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'duas\')">الأدعية</button>' +
-        '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'settings\')">الإعدادات</button>' +
+      '<div class="chips">' +
+        '<button class="chip" type="button" onclick="NoorApp.go(\'quran\')">' + icon('bookOpen', 20) + '<b>القرآن الكريم</b></button>' +
+        '<button class="chip" type="button" onclick="NoorApp.go(\'mutashabihat\')">' + icon('target', 20) + '<b>المتشابهات</b></button>' +
+        '<button class="chip" type="button" onclick="NoorApp.go(\'duas\')">' + icon('heart', 20) + '<b>الأدعية</b></button>' +
+        '<button class="chip" type="button" onclick="NoorApp.go(\'settings\')">' + icon('settings', 20) + '<b>الإعدادات</b></button>' +
       '</div>' +
       '<div class="card hm-daily">' +
         '<b style="font-size:0.92rem">' + icon('scroll', 16) + ' حديث اليوم (صحيح)</b>' +
@@ -570,8 +571,8 @@
       '<h2>' + icon('settings', 22) + ' الإعدادات</h2>' +
       '<div class="card" style="border-color:var(--gold)">' +
         '<b>' + icon('beads', 18) + ' التسميع الذكي والبحث بالصوت</b>' +
-        '<p class="mut">تتبع التلاوة بالذكاء الاصطناعي محليًا دون إنترنت عبر Tilawa Lite (يتتبع دقة الكلمات ولا يقيّم أحكام التجويد).</p>' +
-        '<a class="btn" href="./tarteel-test.html">' + icon('play', 18) + ' فتح مختبر التلاوة التجريبي</a>' +
+        '<p class="mut">تتبع التلاوة بالذكاء الاصطناعي محليًا دون إنترنت (يتتبع دقة الكلمات والتشكيل ولا يقيّم أحكام التجويد).</p>' +
+        '<a class="btn" href="./tarteel-test.html">' + icon('play', 18) + ' التسميع الذكي والبحث بالصوت</a>' +
       '</div>' +
       '<div class="card">' +
         '<div class="row" style="margin-bottom:12px">' +

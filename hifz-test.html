@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="google" content="notranslate">
+  <meta name="theme-color" content="#0b3d2e">
+  <title>اختبر حفظك – نور الإسلام</title>
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <style>
+    .seg { display: grid; grid-auto-flow: column; gap: 8px; margin: 10px 0; }
+    .seg button { min-height: 46px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-family: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer; padding: 6px 4px; -webkit-tap-highlight-color: transparent; }
+    .seg button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .q-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 0.9rem; }
+    .q-bar { height: 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; margin-top: 10px; }
+    .q-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #d4af37, #14604a); transition: width 0.3s ease; }
+    .q-ayah { font-size: 1.35rem; line-height: 2.4; }
+    .q-word { display: inline-block; padding: 2px 5px; margin: 2px; border-radius: 6px; transition: all 0.15s ease; }
+    .q-word.masked { filter: blur(7px); opacity: 0.3; user-select: none; }
+    .q-word.ok { background: rgba(31,138,91,0.22); color: var(--primary); font-weight: 700; }
+    .q-word.err { background: rgba(192,57,43,0.20); color: #b3261e; font-weight: 700; text-decoration: underline wavy #b3261e; }
+    .q-word.err-h { background: rgba(212,175,55,0.30); color: #7a5a00; text-decoration: underline wavy; }
+    .q-word.blank { background: rgba(212,175,55,0.14); border-bottom: 2px dashed var(--gold); color: var(--gold); letter-spacing: 2px; }
+    body.dark .q-word.ok { color: #8af0bf; }
+    body.dark .q-word.err { color: #ff8a80; background: rgba(224,90,74,0.28); }
+    body.dark .q-word.err-h { color: #f6dc84; }
+    .opt { display: block; width: 100%; text-align: right; margin-top: 10px; min-height: 52px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-family: inherit; font-size: 1.05rem; font-weight: 700; padding: 10px 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: all 0.15s ease; }
+    .opt.correct { background: rgba(31,138,91,0.20); border-color: #1f8a5b; color: var(--primary); }
+    .opt.wrong { background: rgba(192,57,43,0.18); border-color: #c0392b; color: #b3261e; }
+    .opt:disabled { opacity: 0.85; }
+    body.dark .opt.correct { color: #8af0bf; }
+    body.dark .opt.wrong { color: #ff8a80; }
+    .res-big { direction: ltr; font-size: 2.6rem; font-weight: 800; color: var(--accent); text-align: center; margin: 6px 0; }
+    .res-sub { text-align: center; color: var(--muted); margin-bottom: 10px; }
+    .rev-row { border: 1px solid var(--border); background: var(--surface-2); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+    .rev-row b { color: #b3261e; }
+    .rev-row s { color: var(--muted); }
+    .hint-strip[hidden] { display: none !important; }
+    .hint-strip { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; font-weight: 700; color: var(--accent); font-size: 0.88rem; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "@tilawa/core/web": "./lib/tilawa/tilawa-core.bundle.mjs",
+      "onnxruntime-web/all": "./lib/tilawa/ort/ort.wasm.bundle.min.mjs"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="topbar-pill" href="./index.html#home" style="text-decoration:none">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+      <span>الرئيسية</span>
+    </a>
+    <span class="brand">اختبر حفظك</span>
+  </header>
+
+  <main>
+    <section id="setup">
+      <div class="card">
+        <h2 style="margin:0 0 4px;font-size:1.2rem">اختبر حفظك</h2>
+        <p class="mut" style="margin:0 0 6px">اختار المدى وطريقة الاختبار، وهنسألك ١٠ أسئلة.</p>
+
+        <div class="sec-head" style="margin-top:14px">المدى</div>
+        <div class="seg" id="scope-tabs">
+          <button type="button" data-scope="surah" class="active">سورة</button>
+          <button type="button" data-scope="juz">جزء</button>
+          <button type="button" data-scope="hizb">حزب</button>
+          <button type="button" data-scope="rub">ربع</button>
+        </div>
+        <select id="scope-select" aria-label="اختر المدى"></select>
+
+        <div class="sec-head" style="margin-top:16px">طريقة الاختبار</div>
+        <div class="seg" id="mode-tabs">
+          <button type="button" data-mode="voice" class="active">تسميع بالصوت</button>
+          <button type="button" data-mode="mcq">اختيار من متعدد</button>
+        </div>
+        <p class="mut" id="mode-hint" style="font-size:0.84rem;margin:0 0 4px">تسميع بالصوت: يظهر أول كل آية وتكمّل الباقي، والغلط يتعلّم بالأحمر.</p>
+
+        <div class="actions-row">
+          <button id="btn-start" class="btn btn-gold" type="button">ابدأ الاختبار</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="quiz" hidden>
+      <div class="card">
+        <div class="q-head">
+          <span id="q-count">سؤال ١ من ١٠</span>
+          <span id="q-score">٠ صح</span>
+        </div>
+        <div class="q-bar"><i id="q-bar-fill"></i></div>
+      </div>
+      <div id="q-alert" class="hint-strip" hidden></div>
+      <div id="q-stage" class="card"></div>
+      <div class="actions-row">
+        <button id="btn-quit" class="btn btn-outline" type="button">إنهاء وعرض النتيجة</button>
+      </div>
+    </section>
+
+    <section id="result" hidden></section>
+  </main>
+
+  <script type="module">
+    const WAQF_RX = /^[\u06D6-\u06ED\u06DE\u06E9]+$/;
+    const BASMALA_RX = /^ب\u0651?\u0650سْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\s*/;
+
+    const el = id => document.getElementById(id);
+    const setupEl = el('setup'), quizEl = el('quiz'), resEl = el('result');
+    const scopeTabs = el('scope-tabs'), modeTabs = el('mode-tabs');
+    const scopeSel = el('scope-select'), modeHint = el('mode-hint');
+    const btnStart = el('btn-start'), btnQuit = el('btn-quit');
+    const stageEl = el('q-stage'), qCount = el('q-count'), qScore = el('q-score'), qBar = el('q-bar-fill');
+    const qAlert = el('q-alert');
+
+    let quran = null;
+    let tilawa = null, tilawaLoading = null;
+    let session = null, mic = null;
+
+    const S = { scope: 'surah', mode: 'voice', qs: [], i: 0, score: 0, wrong: [], errors: 0, running: false, blocked: null, run: [], completed: 0 };
+
+    const TOTAL_Q = 10;
+
+    function arN(v) { return String(v); }
+    function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+    function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+
+    function displayText(surah, ayahObj) {
+      const t = String(ayahObj.text || '');
+      if (ayahObj.numberInSurah === 1 && surah !== 1 && surah !== 9) return t.replace(BASMALA_RX, '');
+      return t;
+    }
+
+    function splitWords(text) {
+      return String(text || '').trim().split(/\s+/).filter(w => w && !WAQF_RX.test(w));
+    }
+
+    function allAyahs() {
+      const out = [];
+      quran.surahs.forEach(s => {
+        s.ayahs.forEach(a => {
+          const txt = displayText(s.number, a);
+          out.push({
+            surah: s.number, surahName: s.name, ayah: a.numberInSurah,
+            juz: a.juz, hq: a.hizbQuarter, text: txt, words: splitWords(txt)
+          });
+        });
+      });
+      return out;
+    }
+
+    let AY = [];
+
+    function scopeAyahs() {
+      const key = Number(scopeSel.value) || 1;
+      if (S.scope === 'surah') return AY.filter(a => a.surah === key);
+      if (S.scope === 'juz') return AY.filter(a => a.juz === key);
+      if (S.scope === 'hizb') return AY.filter(a => Math.ceil(a.hq / 4) === key);
+      return AY.filter(a => a.hq === key);
+    }
+
+    function fillScopeSelect() {
+      let html = '';
+      if (S.scope === 'surah') {
+        html = quran.surahs.map(s => '<option value="' + s.number + '">' + esc(s.name) + ' (' + arN(s.ayahCount) + ' آية)</option>').join('');
+      } else if (S.scope === 'juz') {
+        for (let i = 1; i <= 30; i++) html += '<option value="' + i + '">الجزء ' + arN(i) + '</option>';
+      } else if (S.scope === 'hizb') {
+        for (let i = 1; i <= 60; i++) html += '<option value="' + i + '">الحزب ' + arN(i) + '</option>';
+      } else {
+        for (let i = 1; i <= 240; i++) html += '<option value="' + i + '">الربع ' + arN(i) + '</option>';
+      }
+      scopeSel.innerHTML = html;
+    }
+
+    scopeTabs.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      [...scopeTabs.children].forEach(x => x.classList.toggle('active', x === b));
+      S.scope = b.dataset.scope;
+      fillScopeSelect();
+    });
+
+    modeTabs.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      [...modeTabs.children].forEach(x => x.classList.toggle('active', x === b));
+      S.mode = b.dataset.mode;
+      modeHint.textContent = S.mode === 'voice'
+        ? 'تسميع بالصوت: يظهر أول كل آية وتكمّل الباقي، والغلط يتعلّم بالأحمر.'
+        : 'اختيار من متعدد: آية فيها فراغ، اختار الكلمة الصح من ٣.';
+    });
+
+    /* ============ اختيار من متعدد ============ */
+    function buildMcq() {
+      let list = scopeAyahs().filter(a => a.words.length >= 4);
+      for (const min of [3, 2]) {
+        if (list.length >= TOTAL_Q) break;
+        list = scopeAyahs().filter(a => a.words.length >= min);
+      }
+      const wordPool = [];
+      scopeAyahs().forEach(a => a.words.forEach(w => { if (w.length > 2) wordPool.push(w); }));
+      if (wordPool.length < 6) AY.forEach(a => a.words.forEach(w => { if (w.length > 2) wordPool.push(w); }));
+
+      const qs = [];
+      const used = new Set();
+      let guard = 0;
+      while (qs.length < TOTAL_Q && guard < 800) {
+        guard++;
+        if (!list.length) break;
+        const a = pick(list);
+        const key = a.surah + ':' + a.ayah;
+        if (used.has(key)) continue;
+        used.add(key);
+        const idx = 1 + Math.floor(Math.random() * (a.words.length - 1));
+        const correct = a.words[idx];
+        const distract = [];
+        let g2 = 0;
+        while (distract.length < 2 && g2 < 300) {
+          g2++;
+          const w = pick(wordPool);
+          if (!w || w === correct || distract.indexOf(w) >= 0 || Math.abs(w.length - correct.length) > 4) continue;
+          distract.push(w);
+        }
+        while (distract.length < 2) distract.push('كلمة' + (distract.length + 1));
+        const opts = [correct, ...distract].sort(() => Math.random() - 0.5);
+        qs.push({ a, idx, correct, opts });
+      }
+      return qs;
+    }
+
+    function renderMcq() {
+      const q = S.qs[S.i];
+      if (!q) return finish();
+      qCount.textContent = 'سؤال ' + arN(S.i + 1) + ' من ' + arN(S.qs.length);
+      qScore.textContent = arN(S.score) + ' صح';
+      qBar.style.width = Math.round((S.i / S.qs.length) * 100) + '%';
+
+      const wordsHtml = q.a.words.map((w, k) =>
+        k === q.idx
+          ? '<span class="q-word blank">…………</span>'
+          : '<span class="q-word">' + esc(w) + '</span>'
+      ).join(' ');
+
+      stageEl.innerHTML =
+        '<div class="mut" style="font-size:0.84rem;margin-bottom:8px">' + esc(q.a.surahName) + ' · الآية ' + arN(q.a.ayah) + '</div>' +
+        '<div class="q-ayah" translate="no">' + wordsHtml + ' <span class="ayah-num">﴿' + arN(q.a.ayah) + '﴾</span></div>' +
+        '<div style="margin-top:14px" id="opts">' +
+          q.opts.map((o, k) => '<button class="opt" type="button" data-k="' + k + '">' + esc(o) + '</button>').join('') +
+        '</div>';
+
+      stageEl.querySelectorAll('.opt').forEach(btn => {
+        btn.addEventListener('click', () => answerMcq(Number(btn.dataset.k)));
+      });
+    }
+
+    function answerMcq(k) {
+      const q = S.qs[S.i];
+      if (!q || q.answered) return;
+      q.answered = true;
+      const chosen = q.opts[k];
+      const ok = chosen === q.correct;
+      stageEl.querySelectorAll('.opt').forEach(btn => {
+        btn.disabled = true;
+        if (q.opts[Number(btn.dataset.k)] === q.correct) btn.classList.add('correct');
+      });
+      if (ok) {
+        S.score++;
+        buzz(20);
+      } else {
+        stageEl.querySelectorAll('.opt')[k].classList.add('wrong');
+        buzz([90, 60, 90]);
+        S.wrong.push({ q, chosen });
+      }
+      qScore.textContent = arN(S.score) + ' صح';
+      setTimeout(() => { S.i++; renderMcq(); }, ok ? 550 : 1200);
+    }
+
+    /* ============ تسميع بالصوت ============ */
+    function ensureTilawaReady() {
+      if (tilawa) return Promise.resolve(tilawa);
+      if (tilawaLoading) return tilawaLoading;
+      tilawaLoading = (async () => {
+        const mod = await import('@tilawa/core/web');
+        tilawa = await mod.createTilawa({
+          tier: 'lite',
+          assetBase: new URL('./', location.href).href,
+          wasmPaths: new URL('./lib/tilawa/ort/', location.href).href,
+          providers: ['wasm'],
+          telemetry: false,
+          onProgress: p => {
+            const pct = Math.round((p.fraction || 0) * 100);
+            qAlert.hidden = false;
+            qAlert.textContent = 'جاري تجهيز النموذج ' + arN(pct) + '%';
+          }
+        });
+        return tilawa;
+      })();
+      return tilawaLoading;
+    }
+
+    function buildVoiceRun() {
+      const list = scopeAyahs();
+      if (!list.length) return [];
+      const byS = {};
+      list.forEach(a => { (byS[a.surah] = byS[a.surah] || []).push(a); });
+      const keys = Object.keys(byS).filter(k => byS[k].length >= 1);
+      const s = pick(keys);
+      const arr = byS[s];
+      const n = Math.min(TOTAL_Q, arr.length);
+      const start = Math.floor(Math.random() * Math.max(1, arr.length - n + 1));
+      return arr.slice(start, start + n);
+    }
+
+    function renderVoiceRun() {
+      const first = S.run[0];
+      stageEl.innerHTML =
+        '<div class="mut" style="font-size:0.84rem;margin-bottom:8px">' + esc(first.surahName) + ' · من الآية ' + arN(first.ayah) + '</div>' +
+        '<div class="q-ayah" id="vstage" translate="no">' +
+          S.run.map(a => {
+            const words = a.words.map((w, k) =>
+              '<span class="q-word' + (k === 0 ? '' : ' masked') + '" data-sa="' + a.surah + ':' + a.ayah + ':' + (k + 1) + '">' + esc(w) + '</span>'
+            ).join(' ');
+            return '<span class="v-ayah" data-ayah="' + a.ayah + '">' + words + ' <span class="ayah-num">﴿' + arN(a.ayah) + '﴾</span></span> ';
+          }).join('') +
+        '</div>';
+      qCount.textContent = 'الآية ' + arN(first.ayah) + ' من ' + arN(S.run[S.run.length - 1].ayah);
+      qScore.textContent = arN(S.completed) + ' خلّصتها';
+      qBar.style.width = '0%';
+    }
+
+    function vAyahEl(ayah) { return stageEl.querySelector('.v-ayah[data-ayah="' + ayah + '"]'); }
+
+    function vCurrentGate() {
+      const list = [...stageEl.querySelectorAll('.v-ayah')];
+      for (const a of list) {
+        if (a.querySelector('.q-word:not(.ok)')) return { ayah: Number(a.dataset.ayah), el: a };
+      }
+      return null;
+    }
+
+    function vAyahDone(ayah) {
+      const a = vAyahEl(ayah);
+      return a ? !a.querySelector('.q-word:not(.ok)') : false;
+    }
+
+    function vFlagBefore(ayah, word) {
+      const a = vAyahEl(ayah); const out = []; let first = word;
+      if (!a) return out;
+      for (const w of a.querySelectorAll('.q-word')) {
+        const idx = Number((w.dataset.sa || '').split(':')[2]);
+        if (idx >= word) break;
+        if (!w.classList.contains('ok')) {
+          if (first === word) first = idx;
+          w.classList.remove('masked'); w.classList.add('err'); out.push(w.textContent.trim());
+        }
+      }
+      out.firstWord = first;
+      return out;
+    }
+
+    function vFlagRest(ayah) {
+      const a = vAyahEl(ayah); if (!a) return 0;
+      let n = 0;
+      a.querySelectorAll('.q-word').forEach(w => { if (!w.classList.contains('ok')) { w.classList.remove('masked'); w.classList.add('err'); n++; } });
+      return n;
+    }
+
+    function isYellow(c) {
+      return /^(short_vowel|madd|missing_shadda|harf_|ghunna|qalqala)/.test(String(c || ''));
+    }
+
+    async function startVoice() {
+      S.run = buildVoiceRun();
+      if (!S.run.length) { alert('مفيش آيات في المدى ده'); return; }
+      renderVoiceRun();
+      qAlert.hidden = false;
+      qAlert.textContent = 'جاري تجهيز النموذج…';
+      try {
+        await ensureTilawaReady();
+      } catch (e) {
+        console.error('TILAWA_ERR', e);
+        qAlert.textContent = 'تعذّر تجهيز النموذج الصوتي. جرّب تاني أو استخدم «اختيار من متعدد».';
+        return;
+      }
+      const from = S.run[0].ayah, to = S.run[S.run.length - 1].ayah, surah = S.run[0].surah;
+      S.running = true;
+      S.blocked = null;
+      qAlert.hidden = false;
+      qAlert.textContent = 'اتكلم بصوت واضح… ابدأ من أول الآية';
+      session = tilawa.startMemorization({ surah, fromAyah: from, toAyah: to });
+      session.subscribe(ev => {
+        if (ev.type === 'position') {
+          if (ev.state !== 'locked') return;
+          const w = ev.observed && ev.observed[0] && ev.observed[0].word;
+          if (!w || w.surah !== surah) return;
+          if (S.blocked && (w.ayah > S.blocked.ayah || (w.ayah === S.blocked.ayah && w.word > S.blocked.word))) return;
+          const gate = vCurrentGate();
+          if (!gate) return;
+          if (w.ayah > gate.ayah) {
+            if (vFlagRest(gate.ayah)) {
+              S.errors++;
+              buzz([90, 70, 90, 70, 140]);
+              qAlert.hidden = false;
+              qAlert.textContent = 'تجاوزت الآية ' + arN(gate.ayah) + ' — ارجع اقرأها من أولها';
+              S.blocked = { ayah: gate.ayah, word: 0 };
+            }
+            return;
+          }
+          const skipped = vFlagBefore(w.ayah, w.word);
+          if (skipped.length) {
+            S.errors++;
+            buzz([90, 70, 90]);
+            qAlert.hidden = false;
+            qAlert.textContent = 'فوّت ' + arN(skipped.length) + ' كلمة: ' + skipped.join(' · ');
+            S.blocked = { ayah: w.ayah, word: skipped.firstWord };
+            return;
+          }
+          const wel = stageEl.querySelector('[data-sa="' + w.surah + ':' + w.ayah + ':' + w.word + '"]');
+          if (wel) { wel.classList.remove('masked', 'err', 'err-h'); wel.classList.add('ok'); }
+          if (S.blocked && w.ayah === S.blocked.ayah && w.word >= S.blocked.word) S.blocked = null;
+          if (vAyahDone(w.ayah)) {
+            S.completed = S.run.filter(a => vAyahDone(a.ayah)).length;
+            qScore.textContent = arN(S.completed) + ' خلّصتها';
+            qBar.style.width = Math.round((S.completed / S.run.length) * 100) + '%';
+            qAlert.hidden = false;
+            qAlert.textContent = '✓ خلّصت الآية ' + arN(w.ayah) + ' — كمّل';
+            buzz(25);
+          }
+          if (!vCurrentGate()) finish();
+        } else if (ev.type === 'checker') {
+          const loc = ev.location || {};
+          if (ev.state === 'resolved') {
+            const r = loc.word ? stageEl.querySelector('[data-sa="' + (loc.surah || surah) + ':' + (loc.ayah || 0) + ':' + loc.word + '"]') : null;
+            if (r) r.classList.remove('err', 'err-h');
+            S.blocked = null;
+            qAlert.hidden = true;
+            return;
+          }
+          if (!loc.word) return;
+          const e2 = stageEl.querySelector('[data-sa="' + (loc.surah || surah) + ':' + (loc.ayah || 0) + ':' + loc.word + '"]');
+          const yellow = isYellow(ev.errorClass);
+          if (e2) {
+            e2.classList.remove('masked', 'ok');
+            e2.classList.add(yellow ? 'err-h' : 'err');
+            e2.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+          S.errors++;
+          S.blocked = { ayah: loc.ayah || 0, word: loc.word };
+          buzz(yellow ? [45] : [90, 70, 90]);
+          qAlert.hidden = false;
+          qAlert.textContent = (e2 ? '«' + e2.textContent.trim() + '» — ' : '') + (yellow ? 'التشكيل غلط' : 'الكلمة غلط') + '، أعِدها صح';
+        }
+      });
+      try { mic = await tilawa.listen(session); } catch (e) {
+        qAlert.textContent = 'تعذّر فتح الميكروفون';
+      }
+    }
+
+    async function stopVoice() {
+      S.running = false;
+      try { if (mic) await mic.stop(); } catch (e) {}
+      mic = null; session = null;
+    }
+
+    /* ============ التحكم ============ */
+    async function startQuiz() {
+      setupEl.hidden = true; resEl.hidden = true; quizEl.hidden = false;
+      S.i = 0; S.score = 0; S.wrong = []; S.errors = 0; S.completed = 0; S.blocked = null;
+      if (S.mode === 'mcq') {
+        S.qs = buildMcq();
+        if (!S.qs.length) { finish(); return; }
+        renderMcq();
+      } else {
+        await startVoice();
+      }
+    }
+
+    async function finish() {
+      await stopVoice();
+      quizEl.hidden = true; resEl.hidden = false;
+      const total = S.mode === 'mcq' ? S.qs.length : S.run.length;
+      const right = S.mode === 'mcq' ? S.score : S.completed;
+      const pct = total ? Math.round((right / total) * 100) : 0;
+
+      let html = '<div class="card summary-card">' +
+        '<h2 style="margin:0 0 4px;font-size:1.15rem">نتيجة الاختبار</h2>' +
+        '<div class="res-big">' + arN(right) + ' / ' + arN(total) + '</div>' +
+        '<div class="res-sub">' + arN(pct) + '%' +
+          (S.mode === 'voice' ? ' · أخطاء: ' + arN(S.errors) : '') + '</div>' +
+        '<div class="actions-row">' +
+          '<button class="btn btn-gold" type="button" id="btn-again">اختبار تاني</button>' +
+          '<a class="btn btn-outline" href="./index.html#home">الرئيسية</a>' +
+        '</div></div>';
+
+      if (S.mode === 'mcq' && S.wrong.length) {
+        html += '<div class="card"><h3 style="margin-top:0">راجع دول</h3>' +
+          S.wrong.map(w =>
+            '<div class="rev-row"><div class="mut" style="font-size:0.8rem">' + esc(w.q.a.surahName) + ' · الآية ' + arN(w.q.a.ayah) + '</div>' +
+            '<div>الصح: <b style="color:var(--primary)">' + esc(w.q.correct) + '</b> — إجابتك: <s>' + esc(w.chosen) + '</s></div></div>'
+          ).join('') + '</div>';
+      }
+      resEl.innerHTML = html;
+      el('btn-again').addEventListener('click', () => { resEl.hidden = true; setupEl.hidden = false; });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    btnStart.addEventListener('click', startQuiz);
+    btnQuit.addEventListener('click', () => finish());
+
+    (async () => {
+      const r = await fetch('./data/quran.json');
+      quran = await r.json();
+      AY = allAyahs();
+      fillScopeSelect();
+      const saved = JSON.parse(localStorage.getItem('noor_v2') || '{}');
+      if (saved.theme === 'dark') document.body.classList.add('dark');
+      else if (saved.theme === 'sepia') document.body.classList.add('sepia');
+    })();
+  </script>
+</body>
+</html>

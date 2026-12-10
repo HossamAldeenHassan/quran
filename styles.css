@@ -696,42 +696,89 @@ body.sepia .mushaf-page {
   }
 }
 
-/* Tasbeeh Circular Progress Ring */
+/* لا مربعات لمس على أي زر */
+button, a, .tasbeeh-btn, .qtile, .chip, select {
+  -webkit-tap-highlight-color: transparent;
+}
+button:focus, button:focus-visible, .tasbeeh-btn:focus {
+  outline: none;
+}
+
+/* Tasbeeh — real misbaha beads */
 .tasbeeh-wrap {
   position: relative;
-  width: 236px;
-  height: 236px;
-  margin: 18px auto;
+  width: 264px;
+  height: 264px;
+  margin: 14px auto 6px;
   display: grid;
   place-items: center;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+  background: none;
+  border: 0;
 }
 
-.tasbeeh-ring {
+.misbaha {
   position: absolute;
   inset: 0;
-  width: 236px;
-  height: 236px;
-  transform: rotate(-90deg);
+  width: 264px;
+  height: 264px;
   pointer-events: none;
+  background: none;
+  border: 0;
 }
 
-.tasbeeh-ring-bg {
+.mb-string {
   fill: none;
   stroke: var(--border);
-  stroke-width: 8;
+  stroke-width: 1.4;
+  stroke-dasharray: 3 4;
+  opacity: 0.75;
 }
 
-.tasbeeh-ring-fg {
-  fill: none;
-  stroke: #d4af37;
-  stroke-width: 8;
-  stroke-linecap: round;
-  transition: stroke-dashoffset 0.22s ease;
+.mb-bead {
+  fill: var(--surface-2);
+  stroke: currentColor;
+  stroke-opacity: 0.3;
+  stroke-width: 1.4;
+  transition: fill 0.18s ease, stroke 0.18s ease;
+}
+
+.misbaha { color: var(--text); }
+
+.mb-bead.on {
+  fill: #d4af37;
+  stroke: #b8912b;
+  stroke-opacity: 1;
+}
+
+.mb-imam {
+  fill: var(--surface-2);
+  stroke: var(--gold, #d4af37);
+  stroke-width: 2;
+  transition: fill 0.18s ease;
+}
+
+.mb-imam.on {
+  fill: #d4af37;
+  stroke: #b8912b;
+}
+
+.tsb-dhikr {
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--accent);
+  margin-top: 12px;
+  margin-bottom: 2px;
 }
 
 .tasbeeh-btn {
-  width: 204px;
-  height: 204px;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  outline: none;
+  width: 186px;
+  height: 186px;
   border-radius: 50%;
   font-family: inherit;
   font-size: 4.2rem;
@@ -1534,3 +1581,83 @@ body.dark h2::before{background:var(--gold)}
 .sec-head{display:flex;align-items:center;gap:8px}
 .sec-head::before{content:"";width:9px;height:9px;flex:0 0 auto;transform:rotate(45deg);
   background:linear-gradient(135deg,var(--gold),#b8912c);border-radius:1.5px}
+
+/* ===== Adhkar counter as a misbaha strand ===== */
+.dhikr-btn{display:flex;flex-direction:column;align-items:center;gap:9px;width:100%;margin-top:10px;
+  padding:14px 12px 12px;border-radius:18px;cursor:pointer;font-family:inherit;
+  background:linear-gradient(180deg,var(--surface-2),var(--surface));
+  border:1px solid rgba(212,175,55,.45);color:var(--text);
+  transition:transform .14s ease,background-color .18s ease}
+.dhikr-btn:active{transform:scale(.985)}
+.dhikr-btn.done{background:linear-gradient(180deg,rgba(212,175,55,.20),rgba(212,175,55,.06));border-color:var(--gold)}
+body.dark .dhikr-btn{background:linear-gradient(180deg,#182a22,#12211a);border-color:rgba(229,193,88,.34)}
+body.dark .dhikr-btn.done{background:linear-gradient(180deg,rgba(229,193,88,.20),rgba(229,193,88,.05))}
+.bead-row{display:inline-flex;align-items:center;gap:7px}
+.bead-row .b{display:block;width:11px;height:11px;border-radius:50%;
+  border:1.6px solid rgba(212,175,55,.75);background:transparent;
+  transition:background-color .18s ease,transform .18s ease}
+.bead-row .b.on{background:var(--gold);border-color:var(--gold);transform:scale(1.06)}
+body.dark .bead-row .b{border-color:rgba(229,193,88,.7)}
+body.dark .bead-row .b.on{background:var(--gold)}
+.dhikr-cnt{font-size:.86rem;color:var(--muted);display:inline-flex;align-items:center;gap:4px}
+.dhikr-cnt b{font-size:1.12rem;color:var(--text);font-variant-numeric:tabular-nums}
+.bead-row .b{width:13px;height:13px}
+.bead-row{position:relative;padding:0 3px}
+.bead-row::before{content:"";position:absolute;left:3px;right:3px;top:50%;height:1.6px;
+  margin-top:-.8px;background:rgba(212,175,55,.45);z-index:0}
+.bead-row .b{position:relative;z-index:1;background:var(--surface)}
+body.dark .bead-row .b{background:#12211a}
+.bead-row .b.on{background:var(--gold)}
+
+/* ===== Toggle switches ===== */
+.card-title{display:flex;align-items:center;gap:8px;font-weight:700;margin-bottom:4px}
+.sw-list{display:flex;flex-direction:column;margin-top:6px}
+.sw-row{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:12px 0;border-bottom:1px solid rgba(0,0,0,.07)}
+body.dark .sw-row{border-bottom-color:rgba(255,255,255,.09)}
+.sw-row:last-child{border-bottom:0}
+.sw-row span{font-size:.95rem}
+.sw{width:48px;height:28px;flex:0 0 auto;border-radius:999px;border:1px solid rgba(0,0,0,.14);
+  background:var(--surface-2);position:relative;cursor:pointer;padding:0;transition:background-color .2s ease,border-color .2s ease}
+.sw i{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s ease,background-color .2s ease}
+.sw[aria-pressed="true"]{background:var(--primary-2);border-color:var(--primary-2)}
+.sw[aria-pressed="true"] i{transform:translateX(-20px);background:var(--gold)}
+body.dark .sw{background:#1b2b23;border-color:rgba(255,255,255,.14)}
+body.dark .sw[aria-pressed="true"]{background:#2f7a58;border-color:#2f7a58}
+
+/* ===== Asma' Allah — 99 tiles ===== */
+.names-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:4px}
+.name-tile{position:relative;aspect-ratio:1/1;display:grid;place-items:center;padding:6px;
+  border-radius:16px;cursor:pointer;font-family:inherit;
+  background:linear-gradient(160deg,rgba(212,175,55,.13),rgba(212,175,55,.03));
+  border:1px solid rgba(212,175,55,.42);color:var(--accent);
+  transition:transform .14s ease,background-color .18s ease}
+.name-tile:active{transform:scale(.96)}
+.name-tile::before{content:"";position:absolute;inset:5px;border:1px solid rgba(212,175,55,.28);
+  border-radius:11px;pointer-events:none}
+.nt-name{font-size:1.06rem;font-weight:700;line-height:1.3;text-align:center;
+  color:var(--accent);letter-spacing:0}
+body.dark .name-tile{background:linear-gradient(160deg,rgba(229,193,88,.16),rgba(229,193,88,.04));border-color:rgba(229,193,88,.36)}
+body.dark .nt-name{color:var(--gold)}
+
+.name-sheet{margin-bottom:12px;border-color:rgba(212,175,55,.5)!important}
+.name-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.name-sheet-name{font-size:1.7rem;font-weight:800;color:var(--accent)}
+body.dark .name-sheet-name{color:var(--gold)}
+.name-sheet-x{width:32px;height:32px;border-radius:50%;border:1px solid rgba(0,0,0,.12);
+  background:var(--surface-2);font-size:1.2rem;line-height:1;cursor:pointer;color:var(--muted)}
+.name-sheet-mean{margin-top:8px;font-size:1rem;line-height:1.9}
+.name-sheet-expl{margin-top:10px;padding-top:10px;border-top:1px solid rgba(0,0,0,.08);
+  font-size:.9rem;line-height:1.9;color:var(--muted);white-space:pre-line}
+body.dark .name-sheet-expl{border-top-color:rgba(255,255,255,.1)}
+
+/* ===== Toast: compact, above the nav ===== */
+#toast{top:auto;bottom:calc(84px + env(safe-area-inset-bottom));
+  font-size:13px;font-weight:600;line-height:1.45;padding:8px 14px;
+  border-radius:12px;max-width:76vw;box-shadow:0 6px 20px rgba(0,0,0,.28)}
+
+/* Toast: back at the top, still compact */
+#toast{top:calc(60px + env(safe-area-inset-top));bottom:auto;
+  font-size:13px;font-weight:600;line-height:1.45;padding:8px 14px;
+  border-radius:12px;max-width:76vw}

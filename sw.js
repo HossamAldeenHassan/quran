@@ -1,4 +1,4 @@
-const CACHE_STATIC = 'noor-static-v24';
+const CACHE_STATIC = 'noor-static-v32';
 const CACHE_DATA = 'noor-data-v1';
 const CACHE_AUDIO = 'noor-audio-v1';
 const CACHE_DYNAMIC = 'noor-dynamic-v1';
@@ -26,6 +26,7 @@ const PRECACHE_URLS = [
   './assets/icon-192.png',
   './assets/icon-512.png',
   './tarteel-test.html',
+  './hifz-test.html',
   './lib/tilawa/tilawa-core.bundle.mjs',
   './lib/tilawa/ort/ort.wasm.bundle.min.mjs',
   './lib/tilawa/ort/ort-wasm-simd-threaded.mjs',

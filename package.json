@@ -4,7 +4,7 @@
   "private": true,
   "description": "نور الإسلام – Noor Al Islam Offline-First Islamic & Quran App (PWA + Android APK)",
   "scripts": {
-    "prepare:www": "node -e \"const fs=require('fs'),p=require('path');fs.rmSync('www',{recursive:true,force:true});fs.mkdirSync('www/data/align',{recursive:true});for(const f of ['index.html','tarteel-test.html','styles.css','manifest.json','sw.js'])fs.copyFileSync(f,p.join('www',f));for(const f of fs.readdirSync('data'))if(f.endsWith('.json'))fs.copyFileSync(p.join('data',f),p.join('www/data',f));if(fs.existsSync('data/align/Alafasy_128kbps.json'))fs.copyFileSync('data/align/Alafasy_128kbps.json','www/data/align/Alafasy_128kbps.json');for(const d of ['js','fonts','lib','assets','audio'])fs.cpSync(d,p.join('www',d),{recursive:true});console.log('Prepared www directory');\"",
+    "prepare:www": "node -e \"const fs=require('fs'),p=require('path');fs.rmSync('www',{recursive:true,force:true});fs.mkdirSync('www/data/align',{recursive:true});for(const f of ['index.html','tarteel-test.html','hifz-test.html','styles.css','manifest.json','sw.js'])fs.copyFileSync(f,p.join('www',f));for(const f of fs.readdirSync('data'))if(f.endsWith('.json'))fs.copyFileSync(p.join('data',f),p.join('www/data',f));if(fs.existsSync('data/align/Alafasy_128kbps.json'))fs.copyFileSync('data/align/Alafasy_128kbps.json','www/data/align/Alafasy_128kbps.json');for(const d of ['js','fonts','lib','assets','audio'])fs.cpSync(d,p.join('www',d),{recursive:true});console.log('Prepared www directory');\"",
     "cap:sync": "npm run prepare:www && npx cap sync android"
   },
   "dependencies": {
