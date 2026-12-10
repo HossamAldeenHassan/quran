@@ -1,0 +1,15 @@
+{
+  "appId": "com.nooralislam.app",
+  "appName": "نور الإسلام",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#0b3d2e"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_launcher",
+      "iconColor": "#0b3d2e",
+      "sound": "adhan1.mp3"
+    }
+  }
+}

@@ -3,6 +3,8 @@
 
   let quranData = null;
   let pagesMap = null;
+  let juzIndex = null;
+  let hizbIndex = null;
   let muyassarData = null;
   const externalTafsirCache = new Map();
 
@@ -47,7 +49,7 @@
         req.onsuccess = () => resolve(req.result || null);
         req.onerror = () => reject(req.error);
       });
-    } catch {
+    } catch (e) {
       return null;
     }
   }
@@ -61,7 +63,7 @@
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
-    } catch {}
+    } catch (e) {}
   }
 
   function clearTafsirMemory() {
@@ -70,21 +72,47 @@
 
   async function loadQuran() {
     if (quranData) return quranData;
-    const res = await fetch('data/quran.json');
+    const res = await fetch('./data/quran.json');
     if (!res.ok) throw new Error('تعذّر تحميل نص القرآن الكريم المحلي.');
     quranData = await res.json();
     pagesMap = new Array(605);
     for (let p = 1; p <= 604; p++) pagesMap[p] = [];
-    for (const s of quranData.surahs) {
-      for (const a of s.ayahs) {
-        pagesMap[a.page].push({
-          ...a,
+    const seenJuz = {};
+    const seenHizb = {};
+    juzIndex = [];
+    hizbIndex = [];
+    for (let i = 0; i < quranData.surahs.length; i++) {
+      const s = quranData.surahs[i];
+      for (let j = 0; j < s.ayahs.length; j++) {
+        const a = s.ayahs[j];
+        pagesMap[a.page].push(Object.assign({}, a, {
           surahNumber: s.number,
           surahName: s.name
-        });
+        }));
+        if (!seenJuz[a.juz]) {
+          seenJuz[a.juz] = true;
+          juzIndex.push({
+            juz: a.juz,
+            surah: s.number,
+            surahName: s.name,
+            ayah: a.numberInSurah,
+            page: a.page
+          });
+        }
+        const hizb = Math.ceil((a.hizbQuarter || 1) / 4);
+        if (!seenHizb[hizb]) {
+          seenHizb[hizb] = true;
+          hizbIndex.push({
+            hizb: hizb,
+            juz: a.juz,
+            surah: s.number,
+            surahName: s.name,
+            ayah: a.numberInSurah,
+            page: a.page
+          });
+        }
       }
     }
-    window.NoorSearch.buildQuranIndex(quranData);
     return quranData;
   }
 
@@ -97,7 +125,7 @@
     const ed = normalizeTafsirEdition(edition);
     if (ed === 'ar-tafsir-muyassar') {
       if (!muyassarData) {
-        const res = await fetch('data/tafsir-muyassar.json');
+        const res = await fetch('./data/tafsir-muyassar.json');
         if (!res.ok) throw new Error('تعذّر تحميل التفسير الميسر المحلي.');
         muyassarData = await res.json();
       }
@@ -121,7 +149,7 @@
       try {
         const cachedResp = await caches.match(url);
         if (cachedResp && cachedResp.ok) arr = await cachedResp.json();
-      } catch {}
+      } catch (e) {}
     }
 
     let fromNet = false;
@@ -132,7 +160,7 @@
         try {
           const cache = await caches.open(TAFSIR_DYNAMIC_CACHE);
           cache.put(url, res.clone());
-        } catch {}
+        } catch (e) {}
       }
       arr = await res.json();
       fromNet = true;
@@ -188,9 +216,14 @@
         ${lastBanner}
         <div class="card">
           <div class="row">
-            <input id="quran-q" type="search" placeholder="ابحث باسم السورة أو رقمها أو بكلمة في الآيات…" style="flex:1;min-width:200px" oninput="NoorQuran.filterSurahs()" onkeydown="if(event.key==='Enter')NoorQuran.searchAyahs()">
+            <input id="quran-q" type="search" placeholder="ابحث باسم السورة أو رقمها أو بكلمة في الآيات…" style="flex:1;min-width:190px" oninput="NoorQuran.filterSurahs()" onkeydown="if(event.key==='Enter')NoorQuran.searchAyahs()">
             <button class="btn" type="button" onclick="NoorQuran.searchAyahs()">بحث في الآيات</button>
-            <button class="btn btn-outline" type="button" onclick="NoorQuran.renderBookmarks()">المفضلة ★ (${N(S.fav.q.length)})</button>
+          </div>
+          <div class="tab-strip" style="margin-top:10px">
+            <button class="btn btn-outline active" id="qtab-surahs" type="button" onclick="NoorQuran.setIndexTab('surahs')">السور (١١٤)</button>
+            <button class="btn btn-outline" id="qtab-juz" type="button" onclick="NoorQuran.setIndexTab('juz')">الأجزاء (٣٠)</button>
+            <button class="btn btn-outline" id="qtab-hizb" type="button" onclick="NoorQuran.setIndexTab('hizb')">الأحزاب (٦٠)</button>
+            <button class="btn btn-outline" id="qtab-fav" type="button" onclick="NoorQuran.setIndexTab('fav')">المفضلة ★ (${N(S.fav.q.length)})</button>
           </div>
         </div>
         <div id="quran-out"></div>
@@ -201,11 +234,60 @@
     }
   }
 
+  function setIndexTab(tab) {
+    ['surahs', 'juz', 'hizb', 'fav'].forEach(function (t) {
+      const btn = document.getElementById('qtab-' + t);
+      if (btn) btn.classList.toggle('active', t === tab);
+    });
+    if (tab === 'juz') return renderJuzList();
+    if (tab === 'hizb') return renderHizbList();
+    if (tab === 'fav') return renderBookmarks();
+    return filterSurahs();
+  }
+
+  function renderJuzList() {
+    const out = document.getElementById('quran-out');
+    if (!out || !juzIndex) return;
+    const N = window.NoorApp.N;
+    out.innerHTML = juzIndex.map(function (j) {
+      return `
+        <div class="card row">
+          <div>
+            <b>الجزء ${N(j.juz)}</b>
+            <div class="mut">${j.surahName} · الآية ${N(j.ayah)} · صفحة ${N(j.page)}</div>
+          </div>
+          <div class="actions-row" style="margin-top:0">
+            <button class="btn" type="button" onclick="NoorApp.go('quran','${j.surah}-${j.ayah}')">قراءة</button>
+            <button class="btn btn-outline" type="button" onclick="NoorApp.go('mushaf','${j.page}')">المصحف</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function renderHizbList() {
+    const out = document.getElementById('quran-out');
+    if (!out || !hizbIndex) return;
+    const N = window.NoorApp.N;
+    out.innerHTML = hizbIndex.map(function (h) {
+      return `
+        <div class="card row">
+          <div>
+            <b>الحزب ${N(h.hizb)}</b> <span class="badge">الجزء ${N(h.juz)}</span>
+            <div class="mut">${h.surahName} · الآية ${N(h.ayah)} · صفحة ${N(h.page)}</div>
+          </div>
+          <div class="actions-row" style="margin-top:0">
+            <button class="btn" type="button" onclick="NoorApp.go('quran','${h.surah}-${h.ayah}')">قراءة</button>
+            <button class="btn btn-outline" type="button" onclick="NoorApp.go('mushaf','${h.page}')">المصحف</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
   function filterSurahs() {
     const out = document.getElementById('quran-out');
     const qInput = document.getElementById('quran-q');
     if (!out || !quranData) return;
-    const rawQ = (qInput?.value || '').trim();
+    const rawQ = (qInput && qInput.value ? qInput.value : '').trim();
     const normQ = window.NoorSearch.normalizeArabic(rawQ);
     const { N } = window.NoorApp;
 
@@ -261,7 +343,7 @@
     out.innerHTML = S.fav.q.map(key => {
       const [sn, an] = key.split('-').map(Number);
       const s = data.surahs[sn - 1];
-      const a = s?.ayahs[an - 1];
+      const a = s && s.ayahs ? s.ayahs[an - 1] : null;
       if (!s || !a) return '';
       return `
         <div class="card" id="bm-${key}">
@@ -270,7 +352,7 @@
             <span class="mut">${s.name} · الآية ${N(an)}</span>
             <div class="actions-row" style="margin-top:0">
               <button class="btn" type="button" onclick="NoorApp.go('quran','${key}')">فتح</button>
-              <button class="btn btn-outline" type="button" onclick="NoorQuran.toggleFav('${key}',this);document.getElementById('bm-${key}')?.remove()">إزالة</button>
+              <button class="btn btn-outline" type="button" onclick="NoorQuran.toggleFav('${key}',this);var el=document.getElementById('bm-${key}');if(el)el.remove()">إزالة</button>
             </div>
           </div>
         </div>`;
@@ -309,7 +391,7 @@
           <h2 class="quran-text" translate="no" style="color:#f4d97a;font-size:1.65rem;margin:0">${s.name}</h2>
           <div class="mut">${s.revelationType === 'Meccan' ? 'سورة مكية' : 'سورة مدنية'} · ${N(s.ayahCount)} آية · صفحة ${N(s.ayahs[0].page)}</div>
           <div class="actions-row" style="justify-content:center;margin-top:12px">
-            <button class="btn btn-gold" type="button" onclick="NoorAudio.play(${sn},1)">▶ استماع للسورة</button>
+            <button class="btn btn-gold" type="button" onclick="NoorAudio.play(${sn},1)">${window.NoorApp.icon('play', 18)} استماع للسورة</button>
             ${sn > 1 ? `<button class="btn btn-outline" type="button" onclick="NoorApp.go('quran','${sn - 1}')">السورة السابقة</button>` : ''}
             ${sn < 114 ? `<button class="btn btn-outline" type="button" onclick="NoorApp.go('quran','${sn + 1}')">السورة التالية</button>` : ''}
           </div>
@@ -326,9 +408,9 @@
               <button class="btn btn-outline ${S.mode === 'page' ? 'active' : ''}" type="button" onclick="NoorApp.S.mode='page';NoorApp.sv();NoorQuran.renderSurah(${sn})">نص متصل</button>
             </div>
             <div class="actions-row" style="margin-top:0">
-              <button class="btn btn-outline" type="button" onclick="NoorApp.setFontSize(20)">صغير</button>
-              <button class="btn btn-outline" type="button" onclick="NoorApp.setFontSize(25)">متوسط</button>
-              <button class="btn btn-outline" type="button" onclick="NoorApp.setFontSize(32)">كبير</button>
+              <button class="btn btn-outline" type="button" aria-label="تصغير الخط" onclick="NoorApp.setFontSize((NoorApp.S.fs||24)-2)">${window.NoorApp.icon('zoomOut', 18)} تصغير</button>
+              <button class="btn btn-outline" type="button" aria-label="تكبير الخط" onclick="NoorApp.setFontSize((NoorApp.S.fs||24)+2)">${window.NoorApp.icon('zoomIn', 18)} تكبير</button>
+              <button class="btn btn-outline" type="button" onclick="NoorApp.toggleTheme()">تبديل المظهر</button>
             </div>
           </div>
         </div>`;
@@ -336,22 +418,23 @@
       let bodyHtml = '';
       if (S.mode === 'page') {
         bodyHtml = `<div class="card quran-text" translate="no" style="text-align:justify">${
-          s.ayahs.map(a => `<span class="mushaf-ayah" id="ayah-${sn}-${a.numberInSurah}" data-surah="${sn}" data-ayah="${a.numberInSurah}" onclick="NoorAudio.play(${sn},${a.numberInSurah})">${a.text} <span class="ayah-num">﴿${N(a.numberInSurah)}﴾</span> </span>`).join('')
+          s.ayahs.map(a => `<span class="mushaf-ayah" id="ayah-${sn}-${a.numberInSurah}" data-surah="${sn}" data-ayah="${a.numberInSurah}" onclick="NoorAudio.play(${sn},${a.numberInSurah})">${a.text} <span class="ayah-num">﴿${N(a.numberInSurah)}﴾</span>${a.sajda ? ' <span class="sajda-mark" title="آية سجدة تلاوة">۩ سجدة</span>' : ''} </span>`).join('')
         }</div>`;
       } else {
         bodyHtml = s.ayahs.map(a => {
           const key = `${sn}-${a.numberInSurah}`;
           const isFav = S.fav.q.includes(key);
+          const sajdaTag = a.sajda ? ' <span class="sajda-mark" title="آية سجدة تلاوة">۩ سجدة تلاوة</span>' : '';
           return `
             <div class="card ayah-card" id="ayah-${sn}-${a.numberInSurah}" data-surah="${sn}" data-ayah="${a.numberInSurah}">
-              <div class="quran-text" translate="no">${a.text} <span class="ayah-num">﴿${N(a.numberInSurah)}﴾</span></div>
+              <div class="quran-text" translate="no">${a.text} <span class="ayah-num">﴿${N(a.numberInSurah)}﴾</span>${sajdaTag}</div>
               <div class="actions-row">
-                <button class="btn" type="button" aria-label="استماع للآية ${a.numberInSurah}" onclick="NoorAudio.play(${sn},${a.numberInSurah})">▶ استماع</button>
-                <button class="btn btn-outline" type="button" onclick="NoorQuran.toggleTafsir(${sn},${a.numberInSurah})">تفسير</button>
-                <button class="btn btn-outline ${isFav ? 'active' : ''}" type="button" aria-pressed="${isFav}" onclick="NoorQuran.toggleFav('${key}',this)">${isFav ? '★ محفوظة' : '☆ مفضلة'}</button>
-                <button class="btn btn-outline" type="button" onclick="NoorQuran.copyAyah(${sn},${a.numberInSurah})">نسخ</button>
-                <button class="btn btn-outline" type="button" onclick="NoorQuran.shareAyah(${sn},${a.numberInSurah})">مشاركة</button>
-                <button class="btn btn-outline" type="button" onclick="NoorQuran.openShareCard(${sn},${a.numberInSurah})">🖼️ صورة</button>
+                <button class="btn" type="button" aria-label="استماع للآية ${a.numberInSurah}" onclick="NoorAudio.play(${sn},${a.numberInSurah})">${window.NoorApp.icon('play', 16)} استماع</button>
+                <button class="btn btn-outline" type="button" onclick="NoorQuran.toggleTafsir(${sn},${a.numberInSurah})">${window.NoorApp.icon('bookOpen', 16)} تفسير</button>
+                <button class="btn btn-outline ${isFav ? 'active' : ''}" type="button" aria-pressed="${isFav}" onclick="NoorQuran.toggleFav('${key}',this)">${isFav ? window.NoorApp.icon('starFilled', 16) + ' محفوظة' : window.NoorApp.icon('star', 16) + ' مفضلة'}</button>
+                <button class="btn btn-outline" type="button" onclick="NoorQuran.copyAyah(${sn},${a.numberInSurah})">${window.NoorApp.icon('copy', 16)} نسخ</button>
+                <button class="btn btn-outline" type="button" onclick="NoorQuran.shareAyah(${sn},${a.numberInSurah})">${window.NoorApp.icon('share', 16)} مشاركة</button>
+                <button class="btn btn-outline" type="button" onclick="NoorQuran.openShareCard(${sn},${a.numberInSurah})">${window.NoorApp.icon('image', 16)} صورة</button>
               </div>
               <div id="tafsir-${sn}-${a.numberInSurah}" class="tafsir-box" hidden></div>
             </div>`;
@@ -363,7 +446,7 @@
 
       if (targetAyah) {
         const el = document.getElementById(`ayah-${sn}-${targetAyah}`);
-        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     } catch (e) {
       app.innerHTML = `<div class="card">⚠️ ${window.NoorSearch.escapeHtml(e.message)}</div>`;
@@ -379,7 +462,7 @@
     try {
       const { map, sourceLabel } = await loadTafsirForSurah(ed, surahNum);
       const txt = map[String(ayahNum)] || 'لم يتوفر نص التفسير لهذه الآية.';
-      const attr = TAFSIR_EDITIONS[ed]?.attr || '';
+      const attr = (TAFSIR_EDITIONS[ed] && TAFSIR_EDITIONS[ed].attr) || '';
       const opts = Object.entries(TAFSIR_EDITIONS)
         .map(([k, v]) => `<option value="${k}" ${k === ed ? 'selected' : ''}>${v.label}</option>`)
         .join('');
@@ -436,14 +519,14 @@
     if (btnEl) {
       btnEl.classList.toggle('active', added);
       btnEl.setAttribute('aria-pressed', String(added));
-      btnEl.textContent = added ? '★ محفوظة' : '☆ مفضلة';
+      btnEl.innerHTML = added ? window.NoorApp.icon('starFilled', 16) + ' محفوظة' : window.NoorApp.icon('star', 16) + ' مفضلة';
     }
     toast(added ? 'أُضيفت الآية إلى المفضلة ★' : 'أُزيلت الآية من المفضلة');
   }
 
   function getAyahRecord(surahNum, ayahNum) {
-    const s = quranData?.surahs[surahNum - 1];
-    const a = s?.ayahs[ayahNum - 1];
+    const s = quranData && quranData.surahs ? quranData.surahs[surahNum - 1] : null;
+    const a = s && s.ayahs ? s.ayahs[ayahNum - 1] : null;
     return s && a ? { s, a } : null;
   }
 
@@ -548,18 +631,21 @@
     ctx.textBaseline = 'middle';
 
     const verseStr = `${rec.a.text} ﴿${window.NoorApp.N(ayahNum)}﴾`;
-    let fontSize = verseStr.length > 260 ? 34 : verseStr.length > 140 ? 42 : 52;
+    const len = verseStr.length;
+    const ratio = len > 800 ? 1.42 : len > 400 ? 1.58 : 1.85;
+    const maxW = W - 150;
+    let fontSize = len > 900 ? 24 : len > 500 ? 30 : len > 260 ? 34 : len > 140 ? 42 : 52;
     ctx.font = `${fontSize}px UthmanicHafs, AmiriQuran, serif`;
-    let lines = wrapTextLines(ctx, verseStr, W - 180);
-    while (lines.length * (fontSize * 1.85) > 580 && fontSize > 24) {
-      fontSize -= 3;
+    let lines = wrapTextLines(ctx, verseStr, maxW);
+    while (lines.length * (fontSize * ratio) > 620 && fontSize > 14) {
+      fontSize -= 2;
       ctx.font = `${fontSize}px UthmanicHafs, AmiriQuran, serif`;
-      lines = wrapTextLines(ctx, verseStr, W - 180);
+      lines = wrapTextLines(ctx, verseStr, maxW);
     }
 
-    const lineH = fontSize * 1.85;
+    const lineH = fontSize * ratio;
     const blockH = lines.length * lineH;
-    const centerY = 495;
+    const centerY = 505;
     const startY = centerY - blockH / 2 + lineH / 2;
     ctx.fillStyle = p.fg;
     lines.forEach((line, idx) => {
@@ -584,7 +670,7 @@
   }
 
   function onModalBackdropClick(e) {
-    if (e.target?.id === 'modal-root') closeModal();
+    if (e.target && e.target.id === 'modal-root') closeModal();
   }
 
   function onModalEscape(e) {
@@ -647,7 +733,7 @@
         try {
           await navigator.share({ files: [file], title: 'آية من القرآن الكريم' });
           return;
-        } catch {}
+        } catch (e) {}
       }
       downloadShareCard(surahNum, ayahNum);
     });
@@ -669,8 +755,8 @@
   async function renderMushaf(targetPage) {
     const app = document.getElementById('app');
     const { S, N } = window.NoorApp;
-    S.mz ??= 24;
-    S.mp ??= 1;
+    if (!S.mz) S.mz = 24;
+    if (!S.mp) S.mp = 1;
     if (targetPage) S.mp = Number(targetPage);
 
     app.innerHTML = '<h2>المصحف الشريف</h2><div class="card mut">جاري فتح المصحف…</div>';
@@ -678,6 +764,9 @@
       const data = await loadQuran();
       const surahOpts = data.surahs
         .map(s => `<option value="${s.ayahs[0].page}">${N(s.number)}. ${s.name}</option>`)
+        .join('');
+      const juzOpts = (juzIndex || [])
+        .map(j => `<option value="${j.page}">الجزء ${N(j.juz)} (ص ${N(j.page)})</option>`)
         .join('');
 
       app.innerHTML = `
@@ -688,14 +777,18 @@
               <option value="">اختر سورة…</option>
               ${surahOpts}
             </select>
+            <select aria-label="الانتقال إلى جزء" onchange="if(this.value)NoorQuran.goMushafPage(+this.value)">
+              <option value="">اختر جزءًا…</option>
+              ${juzOpts}
+            </select>
             <div class="actions-row" style="margin-top:0">
               <input id="mushaf-num" type="number" min="1" max="604" value="${S.mp}" aria-label="رقم الصفحة" style="width:84px" onkeydown="if(event.key==='Enter')NoorQuran.goMushafPage(+this.value)">
               <button class="btn" type="button" onclick="NoorQuran.goMushafPage(+document.getElementById('mushaf-num').value)">انتقال</button>
             </div>
             <div class="actions-row" style="margin-top:0">
-              <button class="btn btn-outline" type="button" aria-label="تكبير خط المصحف" onclick="NoorQuran.zoomMushaf(2)">A+</button>
-              <button class="btn btn-outline" type="button" aria-label="تصغير خط المصحف" onclick="NoorQuran.zoomMushaf(-2)">A-</button>
-              <button class="btn btn-outline" type="button" onclick="NoorQuran.bookmarkMushaf()">🔖 حفظ العلامة</button>
+              <button class="btn btn-outline" type="button" aria-label="تكبير خط المصحف" onclick="NoorQuran.zoomMushaf(2)">${window.NoorApp.icon('zoomIn', 18)} تكبير</button>
+              <button class="btn btn-outline" type="button" aria-label="تصغير خط المصحف" onclick="NoorQuran.zoomMushaf(-2)">${window.NoorApp.icon('zoomOut', 18)} تصغير</button>
+              <button class="btn btn-outline" type="button" onclick="NoorQuran.bookmarkMushaf()">${window.NoorApp.icon('bookmark', 18)} حفظ العلامة</button>
               <button class="btn btn-outline" type="button" onclick="NoorApp.S.bm?NoorQuran.goMushafPage(NoorApp.S.bm):NoorApp.toast('لا توجد علامة محفوظة')">العودة للعلامة</button>
             </div>
           </div>
@@ -761,14 +854,15 @@
           chunks.push(`<div class="surah-banner" translate="no">${a.surahName}</div>`);
         }
         chunks.push(
-          `<span class="mushaf-ayah" id="ayah-${a.surahNumber}-${a.numberInSurah}" data-surah="${a.surahNumber}" data-ayah="${a.numberInSurah}" translate="no" onclick="NoorAudio.play(${a.surahNumber},${a.numberInSurah})">${a.text} <span class="ayah-num">﴿${N(a.numberInSurah)}﴾</span></span> `
+          `<span class="mushaf-ayah" id="ayah-${a.surahNumber}-${a.numberInSurah}" data-surah="${a.surahNumber}" data-ayah="${a.numberInSurah}" translate="no" onclick="NoorAudio.play(${a.surahNumber},${a.numberInSurah})">${a.text} <span class="ayah-num">﴿${N(a.numberInSurah)}﴾</span>${a.sajda ? ' <span class="sajda-mark" title="سجدة تلاوة">۩</span>' : ''}</span> `
         );
       }
+      const hizbNum = Math.ceil((ayahs[0].hizbQuarter || 1) / 4);
       return `
         <article class="mushaf-page" aria-label="صفحة ${N(pageNum)}">
           <div class="mushaf-head">
             <span translate="no">${ayahs[0].surahName}</span>
-            <span>الجزء ${N(ayahs[0].juz)}</span>
+            <span>الجزء ${N(ayahs[0].juz)} · الحزب ${N(hizbNum)}</span>
           </div>
           <div class="mushaf-text" style="font-size:${S.mz || 24}px" translate="no">${chunks.join('')}</div>
           <div class="mushaf-foot">${N(pageNum)}</div>
@@ -783,12 +877,144 @@
     window.NoorAudio.highlightCurrent();
   }
 
+  /* ---- Khatmah & Daily Wird Tracker ---- */
+  function getKhatmahSummary() {
+    const S = window.NoorApp.S;
+    const k = S.khatmah || {};
+    const active = !!k.active;
+    const days = Math.max(7, Math.min(365, Number(k.days) || 30));
+    const dailyPages = Math.ceil(604 / days);
+    const currentPage = Math.max(1, Math.min(605, Number(k.currentPage) || 1));
+    const completedPages = Math.min(604, currentPage - 1);
+    const pct = Math.min(100, Math.round((completedPages / 604) * 100));
+    const fromPage = Math.min(604, currentPage);
+    const toPage = Math.min(604, fromPage + dailyPages - 1);
+    return {
+      active: active,
+      days: days,
+      dailyPages: dailyPages,
+      currentPage: currentPage,
+      fromPage: fromPage,
+      toPage: toPage,
+      completedPages: completedPages,
+      pct: pct,
+      completedDays: Number(k.completedDays) || 0,
+      isDone: currentPage > 604
+    };
+  }
+
+  function startKhatmah(days) {
+    const S = window.NoorApp.S;
+    const d = Math.max(7, Math.min(365, Number(days) || 30));
+    S.khatmah = {
+      active: true,
+      days: d,
+      currentPage: 1,
+      completedDays: 0,
+      lastMarkedDate: ''
+    };
+    window.NoorApp.sv();
+    window.NoorApp.toast('تم بدء خطة ختمة في ' + window.NoorApp.N(d) + ' يومًا');
+    renderKhatmah();
+  }
+
+  function markKhatmahDay(fromHome) {
+    const S = window.NoorApp.S;
+    const N = window.NoorApp.N;
+    if (!S.khatmah || !S.khatmah.active) return;
+    const sum = getKhatmahSummary();
+    if (sum.isDone) {
+      window.NoorApp.toast('تقبّل الله ختمتك! يمكنك بدء ختمة جديدة.');
+      return;
+    }
+    const nextPage = Math.min(605, sum.currentPage + sum.dailyPages);
+    S.khatmah.currentPage = nextPage;
+    S.khatmah.completedDays = (Number(S.khatmah.completedDays) || 0) + 1;
+    window.NoorApp.sv();
+    if (nextPage > 604) {
+      window.NoorApp.toast('مبارك! أتممت ختم القرآن الكريم، تقبّل الله طاعتك');
+    } else {
+      window.NoorApp.toast('أحسنت! تم تسجيل ورد اليوم — التالي من صفحة ' + N(nextPage));
+    }
+    if (fromHome) window.NoorApp.go('home');
+    else renderKhatmah();
+  }
+
+  function setKhatmahPage(page) {
+    const S = window.NoorApp.S;
+    if (!S.khatmah) S.khatmah = { active: true, days: 30, currentPage: 1, completedDays: 0 };
+    S.khatmah.active = true;
+    S.khatmah.currentPage = Math.max(1, Math.min(604, Number(page) || 1));
+    window.NoorApp.sv();
+    window.NoorApp.toast('تم تحديث موضع الختمة إلى صفحة ' + window.NoorApp.N(S.khatmah.currentPage));
+    renderKhatmah();
+  }
+
+  function renderKhatmah() {
+    const app = document.getElementById('app');
+    const N = window.NoorApp.N;
+    const sum = getKhatmahSummary();
+
+    let bodyHtml = '';
+    if (!sum.active) {
+      bodyHtml = `
+        <div class="card hero">
+          <h3 style="margin-top:0;color:#f4d97a">ابدأ ختمة القرآن الكريم</h3>
+          <p class="mut">اختر المدة المناسبة لك ليحسب التطبيق الورد اليومي بالصفحات ويتابع تقدمك دون إنترنت.</p>
+          <div class="actions-row" style="justify-content:center;margin-top:12px">
+            <button class="btn btn-gold" type="button" onclick="NoorQuran.startKhatmah(15)">ختمة ١٥ يومًا (٤١ صفحة/يوم)</button>
+            <button class="btn btn-gold" type="button" onclick="NoorQuran.startKhatmah(30)">ختمة ٣٠ يومًا (٢١ صفحة/يوم)</button>
+            <button class="btn btn-gold" type="button" onclick="NoorQuran.startKhatmah(60)">ختمة ٦٠ يومًا (١١ صفحة/يوم)</button>
+          </div>
+          <div class="row" style="justify-content:center;margin-top:12px">
+            <input id="khatmah-days" type="number" min="7" max="365" value="30" aria-label="عدد الأيام" style="width:96px">
+            <button class="btn btn-outline" type="button" onclick="NoorQuran.startKhatmah(document.getElementById('khatmah-days').value)">تحديد مدة مخصصة</button>
+          </div>
+        </div>`;
+    } else {
+      bodyHtml = `
+        <div class="card hero">
+          <div class="mut">خطة الختمة في ${N(sum.days)} يومًا</div>
+          <div style="font-size:2rem;font-weight:700;color:#f4d97a;margin:4px 0">${N(sum.pct)}٪</div>
+          <div class="progress-bar"><div class="progress-fill" style="width:${sum.pct}%"></div></div>
+          <div class="mut">${N(sum.completedPages)} / ٦٠٤ صفحة · عدد الأوراد المنجزة: ${N(sum.completedDays)}</div>
+        </div>
+
+        <div class="card">
+          ${sum.isDone
+            ? '<h3 style="margin-top:0">' + window.NoorApp.icon('award', 20) + ' مبارك إتمام الختمة!</h3><p class="mut">نسأل الله أن يتقبل منك وأن يجعل القرآن ربيع قلبك.</p>'
+            : `<h3 style="margin-top:0">ورد اليوم</h3>
+               <p style="margin:6px 0">المطلوب اليوم: <b>من صفحة ${N(sum.fromPage)} إلى صفحة ${N(sum.toPage)}</b> (${N(sum.dailyPages)} صفحة)</p>
+          <div class="actions-row">
+            <button class="btn" type="button" onclick="NoorApp.go('mushaf','${sum.fromPage}')">${window.NoorApp.icon('bookOpen', 18)} اقرأ ورد اليوم في المصحف</button>
+            <button class="btn btn-gold" type="button" onclick="NoorQuran.markKhatmahDay(false)">${window.NoorApp.icon('check', 18)} أتممت ورد اليوم</button>
+          </div>`}
+        </div>
+
+        <div class="card">
+          <b>تعديل الصفحة الحالية أو بدء ختمة جديدة</b>
+          <div class="row" style="margin-top:8px">
+            <div class="actions-row" style="margin-top:0">
+              <input id="khatmah-pg" type="number" min="1" max="604" value="${Math.min(604, sum.currentPage)}" aria-label="رقم الصفحة الحالية" style="width:90px">
+              <button class="btn btn-outline" type="button" onclick="NoorQuran.setKhatmahPage(document.getElementById('khatmah-pg').value)">تحديث الصفحة</button>
+            </div>
+            <button class="btn btn-outline" type="button" onclick="NoorQuran.startKhatmah(30)">ختمة جديدة (٣٠ يومًا)</button>
+          </div>
+        </div>`;
+    }
+
+    app.innerHTML = '<h2>متابعة الختمة والورد اليومي</h2>' + bodyHtml;
+  }
+
   window.NoorQuran = {
     loadQuran,
     loadPage,
     loadTafsirForSurah,
     getAyahOfDay,
     renderQuran,
+    setIndexTab,
+    renderJuzList,
+    renderHizbList,
     filterSurahs,
     searchAyahs,
     renderBookmarks,
@@ -809,6 +1035,11 @@
     stepMushaf,
     zoomMushaf,
     bookmarkMushaf,
+    getKhatmahSummary,
+    startKhatmah,
+    markKhatmahDay,
+    setKhatmahPage,
+    renderKhatmah,
     getCurrentSurah: () => currentSurahNum
   };
 })();

@@ -1,4 +1,4 @@
-(() => {
+(function () {
   'use strict';
 
   const RECITERS = {
@@ -29,20 +29,34 @@
     ayahCount: 7,
     surahName: 'سُورَةُ ٱلْفَاتِحَةِ',
     repeat: false,
-    speedIdx: 1
+    speedIdx: 1,
+    drawerOpen: false,
+    rangeActive: false,
+    rangeStart: 1,
+    rangeEnd: 7,
+    sleepSec: 0
   };
 
   let elAudio = null;
   let bound = false;
+  let sleepInterval = null;
 
   function ensureAudioEl() {
     if (!elAudio) elAudio = document.getElementById('quran-audio');
     if (elAudio && !bound) {
       bound = true;
-      elAudio.addEventListener('ended', () => {
+      elAudio.addEventListener('ended', function () {
         if (state.repeat) {
           elAudio.currentTime = 0;
           elAudio.play().catch(onPlayErr);
+        } else if (state.rangeActive) {
+          const rStart = Math.max(1, Math.min(state.ayahCount, state.rangeStart));
+          const rEnd = Math.max(rStart, Math.min(state.ayahCount, state.rangeEnd));
+          if (state.ayah >= rEnd || state.ayah < rStart) {
+            play(state.surah, rStart);
+          } else {
+            play(state.surah, state.ayah + 1);
+          }
         } else if (state.ayah < state.ayahCount) {
           play(state.surah, state.ayah + 1);
         } else {
@@ -50,11 +64,11 @@
           renderBar();
         }
       });
-      elAudio.addEventListener('play', () => {
+      elAudio.addEventListener('play', function () {
         state.playing = true;
         renderBar();
       });
-      elAudio.addEventListener('pause', () => {
+      elAudio.addEventListener('pause', function () {
         state.playing = false;
         renderBar();
       });
@@ -79,13 +93,13 @@
   function buildUrl(reciter, surah, ayah) {
     const s3 = String(surah).padStart(3, '0');
     const a3 = String(ayah).padStart(3, '0');
-    return `https://everyayah.com/data/${reciter}/${s3}${a3}.mp3`;
+    return 'https://everyayah.com/data/' + reciter + '/' + s3 + a3 + '.mp3';
   }
 
   function highlightCurrent() {
-    document.querySelectorAll('.playing').forEach(el => el.classList.remove('playing'));
+    document.querySelectorAll('.playing').forEach(function (el) { el.classList.remove('playing'); });
     if (!state.active) return;
-    const target = document.getElementById(`ayah-${state.surah}-${state.ayah}`);
+    const target = document.getElementById('ayah-' + state.surah + '-' + state.ayah);
     if (target) {
       target.classList.add('playing');
       target.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -95,7 +109,7 @@
   async function play(surahNum, ayahNum) {
     const audio = ensureAudioEl();
     if (!audio) return;
-    const { S, sv } = window.NoorApp;
+    const S = window.NoorApp.S;
     S.rec = normalizeReciter(S.rec);
 
     const data = await window.NoorQuran.loadQuran();
@@ -103,18 +117,24 @@
     if (!s) return;
     const aNum = Math.max(1, Math.min(s.ayahCount, Number(ayahNum) || 1));
 
+    const surahChanged = state.surah !== s.number;
     state.active = true;
     state.surah = s.number;
     state.ayah = aNum;
     state.ayahCount = s.ayahCount;
     state.surahName = s.name;
+    if (surahChanged) {
+      state.rangeStart = 1;
+      state.rangeEnd = s.ayahCount;
+      state.rangeActive = false;
+    }
 
-    S.last = `${s.number}-${aNum}`;
-    sv();
+    S.last = s.number + '-' + aNum;
+    window.NoorApp.sv();
 
     const url = buildUrl(S.rec, s.number, aNum);
     if (audio.src !== url) audio.src = url;
-    audio.volume = S.vol ?? 1;
+    audio.volume = S.vol !== undefined && S.vol !== null ? S.vol : 1;
     audio.playbackRate = SPEEDS[state.speedIdx];
 
     renderBar();
@@ -124,7 +144,7 @@
       await audio.play();
       state.playing = true;
       renderBar();
-    } catch {
+    } catch (e) {
       onPlayErr();
     }
   }
@@ -151,6 +171,7 @@
 
   function toggleRepeat() {
     state.repeat = !state.repeat;
+    if (state.repeat) state.rangeActive = false;
     renderBar();
     window.NoorApp.toast(state.repeat ? 'تم تفعيل تكرار الآية الحالية' : 'تم إيقاف التكرار');
   }
@@ -162,18 +183,86 @@
   }
 
   function setReciter(rec) {
-    const { S, sv } = window.NoorApp;
+    const S = window.NoorApp.S;
     S.rec = normalizeReciter(rec);
-    sv();
+    window.NoorApp.sv();
     if (state.active) {
       play(state.surah, state.ayah);
     }
+  }
+
+  function toggleDrawer() {
+    state.drawerOpen = !state.drawerOpen;
+    renderBar();
+  }
+
+  function setSleepTimer(minutes) {
+    if (sleepInterval) {
+      clearInterval(sleepInterval);
+      sleepInterval = null;
+    }
+    const mins = Number(minutes) || 0;
+    state.sleepSec = mins * 60;
+    if (mins > 0) {
+      sleepInterval = setInterval(function () {
+        if (state.sleepSec <= 1) {
+          clearInterval(sleepInterval);
+          sleepInterval = null;
+          state.sleepSec = 0;
+          if (elAudio && !elAudio.paused) elAudio.pause();
+          window.NoorApp.toast('توقفت التلاوة بانتهاء مؤقت النوم');
+          renderBar();
+          return;
+        }
+        state.sleepSec--;
+        const badge = document.getElementById('sleep-rem');
+        if (badge) badge.textContent = formatSleepRem();
+      }, 1000);
+      window.NoorApp.toast('تم ضبط مؤقت النوم على ' + window.NoorApp.N(mins) + ' دقيقة');
+    } else {
+      window.NoorApp.toast('تم إلغاء مؤقت النوم');
+    }
+    renderBar();
+  }
+
+  function formatSleepRem() {
+    const m = Math.floor(state.sleepSec / 60);
+    const s = state.sleepSec % 60;
+    return window.NoorApp.N(String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0'));
+  }
+
+  function toggleRangeLoop() {
+    const startEl = document.getElementById('hifz-start');
+    const endEl = document.getElementById('hifz-end');
+    const a1 = Math.max(1, Math.min(state.ayahCount, Number(startEl ? startEl.value : state.rangeStart) || 1));
+    const a2 = Math.max(a1, Math.min(state.ayahCount, Number(endEl ? endEl.value : state.rangeEnd) || state.ayahCount));
+    state.rangeStart = a1;
+    state.rangeEnd = a2;
+    state.rangeActive = !state.rangeActive;
+    if (state.rangeActive) {
+      state.repeat = false;
+      window.NoorApp.toast('تكرار الحفظ من الآية ' + window.NoorApp.N(a1) + ' إلى ' + window.NoorApp.N(a2));
+      if (state.ayah < a1 || state.ayah > a2) {
+        play(state.surah, a1);
+        return;
+      }
+    } else {
+      window.NoorApp.toast('تم إيقاف تكرار الحفظ');
+    }
+    renderBar();
   }
 
   function stop() {
     const audio = ensureAudioEl();
     state.active = false;
     state.playing = false;
+    state.drawerOpen = false;
+    state.rangeActive = false;
+    if (sleepInterval) {
+      clearInterval(sleepInterval);
+      sleepInterval = null;
+    }
+    state.sleepSec = 0;
     if (audio) {
       audio.pause();
       audio.removeAttribute('src');
@@ -191,34 +280,65 @@
       bar.innerHTML = '';
       return;
     }
-    const { S, N } = window.NoorApp;
+    const S = window.NoorApp.S;
+    const N = window.NoorApp.N;
+    const ic = window.NoorApp.icon;
     const rec = normalizeReciter(S.rec);
     const speed = SPEEDS[state.speedIdx];
     bar.classList.remove('hidden');
-    bar.innerHTML = `
-      <div class="row" style="gap:6px">
-        <strong class="quran-text" translate="no" style="font-size:1rem;line-height:1.3;color:#f4d97a">${state.surahName}</strong>
-        <span style="font-size:0.85rem">آية ${N(state.ayah)}/${N(state.ayahCount)}</span>
-      </div>
-      <div class="row" style="gap:6px">
-        <button class="btn-mini" type="button" aria-label="الآية السابقة" onclick="NoorAudio.prevAyah()">⏮</button>
-        <button class="btn-mini on" type="button" aria-label="${state.playing ? 'إيقاف مؤقت' : 'تشغيل'}" onclick="NoorAudio.togglePlay()">${state.playing ? '⏸' : '▶'}</button>
-        <button class="btn-mini" type="button" aria-label="الآية التالية" onclick="NoorAudio.nextAyah()">⏭</button>
-        <button class="btn-mini ${state.repeat ? 'on' : ''}" type="button" aria-label="تكرار الآية" aria-pressed="${state.repeat}" onclick="NoorAudio.toggleRepeat()">🔁</button>
-        <button class="btn-mini" type="button" aria-label="سرعة التلاوة" onclick="NoorAudio.cycleSpeed()">${speed}x</button>
-        <select aria-label="تغيير القارئ" onchange="NoorAudio.setReciter(this.value)">
-          ${Object.entries(RECITERS).map(([k, v]) => `<option value="${k}" ${k === rec ? 'selected' : ''}>${v.name}</option>`).join('')}
-        </select>
-        <button class="btn-mini" type="button" aria-label="إغلاق المشغل" onclick="NoorAudio.stop()">✕</button>
-      </div>
-    `;
+
+    const extraHtml = state.drawerOpen
+      ? '<div class="audio-extra">' +
+          '<div class="row">' +
+            '<span style="font-size:0.88rem">' + ic('repeat', 16) + ' تكرار للحفظ: من آية ' +
+              '<input id="hifz-start" type="number" min="1" max="' + state.ayahCount + '" value="' + state.rangeStart + '" aria-label="من آية" style="width:72px"> ' +
+              'إلى آية <input id="hifz-end" type="number" min="1" max="' + state.ayahCount + '" value="' + state.rangeEnd + '" aria-label="إلى آية" style="width:72px">' +
+            '</span>' +
+            '<button class="btn-mini ' + (state.rangeActive ? 'on' : '') + '" type="button" onclick="NoorAudio.toggleRangeLoop()">' + (state.rangeActive ? 'إيقاف التكرار' : 'تفعيل التكرار') + '</button>' +
+          '</div>' +
+          '<div class="row">' +
+            '<span style="font-size:0.88rem">' + ic('timer', 16) + ' مؤقت النوم: ' + (state.sleepSec > 0 ? '<b id="sleep-rem">' + formatSleepRem() + '</b>' : 'موقوف') + '</span>' +
+            '<div class="actions-row" style="margin-top:0">' +
+              '<button class="btn-mini" type="button" onclick="NoorAudio.setSleepTimer(15)">١٥ د</button>' +
+              '<button class="btn-mini" type="button" onclick="NoorAudio.setSleepTimer(30)">٣٠ د</button>' +
+              '<button class="btn-mini" type="button" onclick="NoorAudio.setSleepTimer(60)">٦٠ د</button>' +
+              '<button class="btn-mini" type="button" onclick="NoorAudio.setSleepTimer(0)">إيقاف</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>'
+      : '';
+
+    bar.innerHTML =
+      '<div class="audio-main">' +
+        '<div class="row" style="gap:6px">' +
+          '<strong class="quran-text" translate="no" style="font-size:1rem;line-height:1.3;color:#f4d97a">' + state.surahName + '</strong>' +
+          '<span style="font-size:0.86rem">آية ' + N(state.ayah) + '/' + N(state.ayahCount) + '</span>' +
+          (state.sleepSec > 0 && !state.drawerOpen ? '<span id="sleep-rem" class="badge">' + formatSleepRem() + '</span>' : '') +
+        '</div>' +
+        '<div class="row" style="gap:6px">' +
+          '<button class="btn-mini" type="button" aria-label="الآية السابقة" onclick="NoorAudio.prevAyah()">' + ic('skipPrev', 18) + '</button>' +
+          '<button class="btn-mini on" type="button" aria-label="' + (state.playing ? 'إيقاف مؤقت' : 'تشغيل') + '" onclick="NoorAudio.togglePlay()">' + (state.playing ? ic('pause', 18) : ic('play', 18)) + '</button>' +
+          '<button class="btn-mini" type="button" aria-label="الآية التالية" onclick="NoorAudio.nextAyah()">' + ic('skipNext', 18) + '</button>' +
+          '<button class="btn-mini ' + (state.repeat ? 'on' : '') + '" type="button" aria-label="تكرار الآية" aria-pressed="' + state.repeat + '" onclick="NoorAudio.toggleRepeat()">' + ic('repeat', 17) + ' <span>تكرار</span></button>' +
+          '<button class="btn-mini" type="button" aria-label="سرعة التلاوة" onclick="NoorAudio.cycleSpeed()">' + speed + 'x</button>' +
+          '<button class="btn-mini ' + (state.drawerOpen || state.rangeActive || state.sleepSec > 0 ? 'on' : '') + '" type="button" onclick="NoorAudio.toggleDrawer()">' + ic('timer', 17) + ' <span>الحفظ والمؤقت</span></button>' +
+          '<select aria-label="تغيير القارئ" style="max-width:155px" onchange="NoorAudio.setReciter(this.value)">' +
+            Object.entries(RECITERS).map(function (kv) {
+              return '<option value="' + kv[0] + '" ' + (kv[0] === rec ? 'selected' : '') + '>' + kv[1].name + '</option>';
+            }).join('') +
+          '</select>' +
+          '<button class="btn-mini" type="button" aria-label="إغلاق المشغل" onclick="NoorAudio.stop()">' + ic('close', 18) + '</button>' +
+        '</div>' +
+      '</div>' +
+      extraHtml;
   }
 
-  // Global keyboard shortcuts (Space = play/pause, Arrows = prev/next ayah in RTL)
-  window.addEventListener('keydown', e => {
-    const tag = document.activeElement?.tagName;
+  window.addEventListener('keydown', function (e) {
+    const active = document.activeElement;
+    const tag = active ? active.tagName : '';
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (!document.getElementById('modal-root')?.classList.contains('hidden')) return;
+    const modal = document.getElementById('modal-root');
+    if (modal && !modal.classList.contains('hidden')) return;
     if (!state.active) return;
 
     if (e.code === 'Space') {
@@ -234,17 +354,20 @@
   });
 
   window.NoorAudio = {
-    RECITERS,
-    normalizeReciter,
-    buildUrl,
-    play,
-    togglePlay,
-    prevAyah,
-    nextAyah,
-    toggleRepeat,
-    cycleSpeed,
-    setReciter,
-    stop,
-    highlightCurrent
+    RECITERS: RECITERS,
+    normalizeReciter: normalizeReciter,
+    buildUrl: buildUrl,
+    play: play,
+    togglePlay: togglePlay,
+    prevAyah: prevAyah,
+    nextAyah: nextAyah,
+    toggleRepeat: toggleRepeat,
+    cycleSpeed: cycleSpeed,
+    setReciter: setReciter,
+    toggleDrawer: toggleDrawer,
+    setSleepTimer: setSleepTimer,
+    toggleRangeLoop: toggleRangeLoop,
+    stop: stop,
+    highlightCurrent: highlightCurrent
   };
 })();
