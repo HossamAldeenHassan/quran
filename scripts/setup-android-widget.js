@@ -113,6 +113,10 @@ const widgetStringsXml = `<?xml version="1.0" encoding="utf-8"?>
     <string name="widget_prayer_description">عرض مواقيت الصلاة الخمس والعدّ التنازلي للصلاة القادمة دون إنترنت</string>
     <string name="widget_prayer_label_tall">نور الإسلام – المواقيت (كبير)</string>
     <string name="widget_prayer_description_tall">مواقيت الصلاة الخمس كاملة مع العدّ التنازلي في ودجت أكبر</string>
+    <string name="widget_prayer_label_strip">نور الإسلام – المواقيت (شريط)</string>
+    <string name="widget_prayer_description_strip">شريط صغير فيه الوقت الباقي للصلاة القادمة</string>
+    <string name="widget_prayer_label_square">نور الإسلام – المواقيت (مربع)</string>
+    <string name="widget_prayer_description_square">ودجت مربع فيه المدينة والوقت الباقي والصلاة القادمة</string>
 </resources>
 `;
 
@@ -145,7 +149,7 @@ const widgetInfoStripXml = `<?xml version="1.0" encoding="utf-8"?>
     android:previewImage="@mipmap/ic_launcher"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
-    android:description="@string/widget_prayer_description" />
+    android:description="@string/widget_prayer_description_strip" />
 `;
 
 const widgetInfoSquareXml = `<?xml version="1.0" encoding="utf-8"?>
@@ -160,7 +164,7 @@ const widgetInfoSquareXml = `<?xml version="1.0" encoding="utf-8"?>
     android:previewImage="@mipmap/ic_launcher"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
-    android:description="@string/widget_prayer_description" />
+    android:description="@string/widget_prayer_description_square" />
 `;
 
 const widgetInfoTallXml = `<?xml version="1.0" encoding="utf-8"?>
@@ -732,6 +736,18 @@ const widgetStripLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:textColor="#eef3ff"
                 android:textSize="22sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_city"
+                android:layout_width="wrap_content"
+                android:layout_height="0dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/widget_date"
+                android:layout_width="wrap_content"
+                android:layout_height="0dp"
+                android:visibility="gone" />
         </LinearLayout>
 
         <LinearLayout
@@ -768,18 +784,6 @@ const widgetStripLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/widget_city"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:visibility="gone" />
-
-    <TextView
-        android:id="@+id/widget_date"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:visibility="gone" />
 </FrameLayout>
 `;
 
@@ -804,6 +808,7 @@ const widgetSquareLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:gravity="center_vertical"
         android:orientation="vertical"
         android:paddingLeft="12dp"
         android:paddingTop="10dp"
@@ -831,36 +836,37 @@ const widgetSquareLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:textColor="#b9c2e8"
             android:textSize="9sp" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/widget_cd_label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="باقي على الفجر"
-                android:textColor="#b9c2e8"
-                android:textSize="10sp" />
-
-            <TextView
-                android:id="@+id/widget_countdown"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:includeFontPadding="false"
-                android:text="--:--"
-                android:textColor="#eef3ff"
-                android:textSize="30sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
+        <TextView
+            android:id="@+id/widget_cd_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:layout_marginTop="6dp"
+            android:text="باقي على الفجر"
+            android:textColor="#b9c2e8"
+            android:textSize="10sp" />
+
+        <TextView
+            android:id="@+id/widget_countdown"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:text="--:--"
+            android:textColor="#eef3ff"
+            android:textSize="30sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/widget_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/widget_pill_fajr"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingLeft="10dp"
+            android:paddingTop="4dp"
+            android:paddingRight="10dp"
+            android:paddingBottom="4dp">
 
             <TextView
                 android:id="@+id/widget_next_name"
@@ -884,11 +890,6 @@ const widgetSquareLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
-
-    <View
-        android:id="@+id/widget_pill"
-        android:layout_width="1dp"
-        android:layout_height="1dp" />
 </FrameLayout>
 `;
 
@@ -1350,12 +1351,12 @@ for (const st of SKY_STATES) {
 writeOut(path.join(resDir, 'values', 'widget_strings.xml'), widgetStringsXml);
 writeOut(path.join(resDir, 'xml', 'prayer_widget_info.xml'), widgetInfoXml);
 writeOut(path.join(resDir, 'xml', 'prayer_widget_info_tall.xml'), widgetInfoTallXml);
+writeOut(path.join(resDir, 'xml', 'prayer_widget_info_strip.xml'), widgetInfoStripXml);
+writeOut(path.join(resDir, 'xml', 'prayer_widget_info_square.xml'), widgetInfoSquareXml);
 writeOut(path.join(resDir, 'layout', 'widget_prayer.xml'), widgetLayoutXml);
 writeOut(path.join(resDir, 'layout', 'widget_prayer_compact.xml'), widgetCompactLayoutXml);
 writeOut(path.join(resDir, 'layout', 'widget_prayer_strip.xml'), widgetStripLayoutXml);
 writeOut(path.join(resDir, 'layout', 'widget_prayer_square.xml'), widgetSquareLayoutXml);
-writeOut(path.join(resDir, 'xml', 'prayer_widget_info_strip.xml'), widgetInfoStripXml);
-writeOut(path.join(resDir, 'xml', 'prayer_widget_info_square.xml'), widgetInfoSquareXml);
 
 writeOut(path.join(javaPkgDir, 'PrayerWidgetProvider.java'), widgetProviderJava);
 const stripProviderJava = `package com.nooralislam.app;
@@ -1437,7 +1438,7 @@ if (manifestXml.indexOf('android:name=".PrayerWidgetProviderTall"') === -1) {
 const stripReceiverSnippet = `        <receiver
             android:name=".PrayerWidgetProviderStrip"
             android:exported="true"
-            android:label="@string/widget_prayer_label">
+            android:label="@string/widget_prayer_label_strip">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -1454,7 +1455,7 @@ if (manifestXml.indexOf('android:name=".PrayerWidgetProviderStrip"') === -1) {
 const squareReceiverSnippet = `        <receiver
             android:name=".PrayerWidgetProviderSquare"
             android:exported="true"
-            android:label="@string/widget_prayer_label">
+            android:label="@string/widget_prayer_label_square">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
