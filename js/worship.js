@@ -275,35 +275,31 @@
 
   function prayerRowsHtml(dateKey) {
     const rec = dayRecord(dateKey);
-    return PRAYERS.map(function (pr) {
+    const circles = PRAYERS.map(function (pr) {
       const cur = rec.p[pr[0]] || '';
-      const btns = STATES.map(function (st) {
-        const active = cur === st[0];
-        return '<button type="button" class="worship-state st-' + st[0] + (active ? ' active' : '') +
-          '" aria-pressed="' + active + '" onclick="NoorWorship.setPrayer(\'' + dateKey + '\',\'' + pr[0] + '\',\'' + st[0] + '\')">' +
-          st[1] + '</button>';
-      }).join('');
-      return '<div class="worship-prayer"><b>' + pr[1] + '</b>' +
-        (cur ? '<span class="mut worship-cur">' + STATE_LABEL[cur] + '</span>' : '') +
-        '<div class="worship-states" role="group" aria-label="حالة صلاة ' + pr[1] + '">' + btns + '</div></div>';
+      const mark = cur === 'ontime' ? '✓' : PRAYED[cur] ? '✓' : cur === 'missed' ? '×' : '';
+      return '<button type="button" class="prayer-circle st-' + (cur || 'empty') +
+        '" aria-pressed="' + !!cur + '" aria-label="' + pr[1] + (cur ? ': ' + STATE_LABEL[cur] : ': لم تُعلّم') +
+        '. اضغط للتبديل" onclick="NoorWorship.cyclePrayer(\'' + dateKey + '\',\'' + pr[0] + '\')">' +
+        '<span class="prayer-circle-ring" aria-hidden="true">' + mark + '</span>' +
+        '<b>' + pr[1] + '</b><small>' + (cur ? STATE_LABEL[cur] : 'اضغط') + '</small></button>';
     }).join('');
+    return '<div class="prayer-circles" role="group" aria-label="حالات صلوات اليوم">' + circles + '</div>' +
+      '<p class="mut calm-hint">اضغط الدائرة للتبديل: في وقتها ← متأخرة ← قضاء ← فاتتني ← إلغاء.</p>';
   }
 
   function goalsHtml(dateKey) {
     const w = store();
     const rec = dayRecord(dateKey);
-    if (!w.goals.length) {
-      return '<p class="mut">لا أهداف يومية بعد — أضف هدفًا من الأسفل أو اختر من المقترحات.</p>';
-    }
-    return w.goals.map(function (g) {
+    if (!w.goals.length) return '<p class="mut">لا أهداف بعد. أضف واحدًا بسيطًا.</p>';
+    return '<div class="goal-chips">' + w.goals.map(function (g) {
       const done = rec.g[g.id] === true;
-      return '<div class="worship-goal-row">' +
-        '<label class="worship-goal"><input type="checkbox" ' + (done ? 'checked ' : '') +
-        'onchange="NoorWorship.toggleGoal(\'' + dateKey + '\',\'' + g.id + '\',this.checked)"> ' +
-        '<span' + (done ? ' class="worship-done-label"' : '') + '>' + esc(g.label) + '</span></label>' +
-        '<button type="button" class="btn btn-outline worship-mini" aria-label="حذف هدف ' + esc(g.label) +
-        '" onclick="NoorWorship.removeGoal(\'' + g.id + '\')">حذف</button></div>';
-    }).join('');
+      return '<span class="goal-chip' + (done ? ' done' : '') + '">' +
+        '<button type="button" aria-pressed="' + done + '" onclick="NoorWorship.toggleGoal(\'' +
+        dateKey + '\',\'' + g.id + '\',' + (!done) + ')">' + (done ? '✓ ' : '') + esc(g.label) + '</button>' +
+        '<button type="button" class="goal-chip-x" aria-label="حذف هدف ' + esc(g.label) +
+        '" onclick="NoorWorship.removeGoal(\'' + g.id + '\')">×</button></span>';
+    }).join('') + '</div>';
   }
 
   function weekDotsHtml() {
@@ -328,10 +324,9 @@
   // بطاقة العذر: تسمية عامة واحدة بلا سبب ولا تفصيل، ليوم واحد
   // أو فترة أخيرة. محلية فقط وتدخل النسخة الاحتياطية كعلامة يوم.
   function excuseCardHtml(dateKey, excused) {
-    return '<div class="card worship-excuse-card"><b>عذر — إيقاف السلسلة دون كسرها</b>' +
-      '<p class="mut" style="margin:4px 0 8px">للسفر أو المرض أو أي عذر: علّم اليوم أو فترة أخيرة كـ«عذر» ' +
-      'فتتوقف سلسلتك ولا تنكسر، وتخرج أهداف تلك الأيام من النسب. لا نطلب السبب ولا أي تفصيل، ' +
-      'ولا يُحفظ إلا علامة «عذر» على جهازك.</p>' +
+    return '<details class="card worship-excuse-card calm-disclosure"><summary>عذر — إيقاف السلسلة دون كسرها</summary>' +
+      '<p class="mut calm-hint">بلا سبب ولا تفاصيل. <details class="inline-more"><summary>اعرف المزيد</summary>' +
+      'تتوقف السلسلة ولا تنكسر، وتخرج أهداف أيام العذر من النسب، ولا يُحفظ إلا علامة «عذر» على جهازك.</details></p>' +
       '<div class="actions-row">' +
         '<button class="btn ' + (excused ? 'btn-gold' : 'btn-outline') + '" type="button" aria-pressed="' + excused +
           '" onclick="NoorWorship.toggleExcuse(\'' + dateKey + '\')">' +
@@ -339,7 +334,7 @@
         '<button class="btn btn-outline" type="button" onclick="NoorWorship.markExcusePeriod(3)">عذر آخر 3 أيام</button>' +
         '<button class="btn btn-outline" type="button" onclick="NoorWorship.markExcusePeriod(7)">عذر آخر 7 أيام</button>' +
         '<button class="btn btn-outline" type="button" onclick="NoorWorship.clearExcusePeriod(7)">إلغاء عذر آخر 7 أيام</button>' +
-      '</div></div>';
+      '</div></details>';
   }
 
   // دفتر قضاء الصلوات: عدّاد فائتات لكل صلاة يُزاد عند الفوات
@@ -361,14 +356,13 @@
             'aria-label="قضيت صلاة ' + pr[1] + '" onclick="NoorWorship.adjustQada(\'' + pr[0] + '\',-1)">قضيتها −1</button>' +
         '</span></div>';
     }).join('');
-    return '<div class="card worship-qada-card"><b>دفتر قضاء الصلوات</b>' +
-      '<p class="mut" style="margin:4px 0 8px">سجّل ما فاتك من كل صلاة، وكلما قضيت واحدة أنقصها. ' +
-      'هذا دفتر عدّ خاص بك على جهازك، مستقل عن علامات أيام «يومي» حتى لا يتكرر الحساب، ' +
-      'ولا يغني عن سؤال أهل العلم في أحكام القضاء.</p>' +
+    return '<details class="card worship-qada-card calm-disclosure"><summary>دفتر قضاء الصلوات' + (total ? ' · متبقٍّ ' + N(total) : '') + '</summary>' +
+      '<p class="mut calm-hint">عدّاد خاص على جهازك. <details class="inline-more"><summary>اعرف المزيد</summary>' +
+      'مستقل عن علامات «يومي» حتى لا يتكرر الحساب، ولا يغني عن سؤال أهل العلم في أحكام القضاء.</details></p>' +
       rows +
       '<div class="row worship-qada-total"><span>المتبقي كله</span><b>' +
       (total === 0 ? 'لا فائتات مسجلة — تقبّل الله' : '<bdi dir="ltr">' + N(total) + '</bdi> صلاة') +
-      '</b></div></div>';
+      '</b></div></details>';
   }
 
   function renderWorship(arg) {
@@ -395,7 +389,7 @@
     });
 
     app.innerHTML =
-      '<h1 class="page-title">يومي — الصلوات والأهداف</h1>' +
+      '<h1 class="page-title">يومي</h1><p class="page-lead">صلواتك وأهدافك، بلمحة واحدة.</p>' +
       '<div class="card">' +
         '<div class="row"><b>' + (isToday ? 'اليوم' : 'يوم <bdi dir="ltr">' + esc(dateKey) + '</bdi>') +
         (excused ? ' <span class="badge">عذر</span>' : '') + '</b>' +
@@ -411,17 +405,14 @@
           '<button class="btn btn-outline" type="button" onclick="NoorApp.go(\'worship\',\'stats\')">إحصائيات العبادة</button>' +
         '</div>' +
         weekDotsHtml() +
-        '<p class="mut" style="margin:6px 0 0;font-size:0.82rem">اضغط أي يوم في الأسبوع لعرضه أو إصلاحه. يوم فائت واحد لا يصفّر سلسلتك.</p>' +
+        '' +
       '</div>' +
       repairHint +
-      excuseCardHtml(dateKey, excused) +
-      qadaCardHtml() +
-      '<div class="card"><b>صلوات ' + (isToday ? 'اليوم' : 'ذلك اليوم') + '</b>' +
-        '<p class="mut" style="margin:4px 0 8px">علّم كل صلاة بحالتها؛ الضغط على الحالة نفسها مرة أخرى يلغيها. هذا سجلّك الخاص على جهازك، لا يراه أحد.</p>' +
+      '<div class="card calm-card"><b>صلوات ' + (isToday ? 'اليوم' : 'ذلك اليوم') + '</b>' +
         prayerRowsHtml(dateKey) +
       '</div>' +
-      '<div class="card"><b>أهداف اليوم</b>' +
-        (excused ? '<p class="mut" style="margin:4px 0 0">أهداف هذا اليوم موقوفة بالعذر ولا تدخل النسب — علّم ما أنجزته إن شئت، دون ضغط.</p>' : '') +
+      '<div class="card calm-card"><b>أهداف اليوم</b>' +
+        (excused ? '<p class="mut" style="margin:4px 0 0">موقوفة بالعذر اليوم، دون ضغط.</p>' : '') +
         '<div style="margin-top:8px">' + goalsHtml(dateKey) + '</div>' +
         '<div class="worship-add">' +
           '<input id="worship-new-goal" type="text" maxlength="60" placeholder="هدف يومي جديد… مثال: صدقة ولو بسيطة" aria-label="هدف يومي جديد">' +
@@ -433,7 +424,9 @@
               return '<button type="button" class="btn btn-outline worship-mini" onclick="NoorWorship.addPreset(\'' + p[0] + '\')">+ ' + p[1] + '</button>';
             }).join('') + '</div>'
           : '') +
-      '</div>';
+      '</div>' +
+      excuseCardHtml(dateKey, excused) +
+      qadaCardHtml();
   }
 
   function renderStats() {
@@ -460,7 +453,7 @@
     }).join('');
 
     app.innerHTML =
-      '<h1 class="page-title">إحصائيات العبادة</h1>' +
+      '<h1 class="page-title">إحصائيات العبادة</h1><p class="page-lead">الاستمرار أهم من الكمال.</p>' +
       '<div class="card">' +
         '<div class="row"><b>آخر 7 أيام</b><span class="mut">أيام نشطة ' + N(week.activeDays) + ' من 7</span></div>' +
         '<div class="row worship-stat-row"><span>الصلوات المؤداة</span><b><bdi dir="ltr">' + N(week.prayed) + ' / 35</bdi> (' + N(week.prayerPct) + '%)</b></div>' +
@@ -527,12 +520,23 @@
             : 'علّم صلواتك وأهدافك، وسلسلتك رحيمة بيوم فائت') + '</span>' +
         '<span class="actions-row" style="margin-top:0">' +
           '<button class="btn hm-sm-btn" type="button" onclick="NoorApp.go(\'worship\')">افتح يومي</button>' +
-          '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'khalwa\')">محاسبة النفس</button>' +
         '</span>' +
       '</div></div>';
   }
 
   // ——— أفعال ———
+  function cyclePrayer(dateKey, prayerId) {
+    const cur = dayRecord(dateKey).p[prayerId] || '';
+    const order = ['', 'ontime', 'late', 'qada', 'missed'];
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    if (!next) {
+      // إعادة الضغط على الحالة الحالية في setPrayer تلغيها.
+      setPrayer(dateKey, prayerId, cur);
+    } else {
+      setPrayer(dateKey, prayerId, next);
+    }
+  }
+
   function setPrayer(dateKey, prayerId, state) {
     if (!isDateKey(dateKey) || dateKey > todayKey()) return;
     if (!PRAYERS.some(function (p) { return p[0] === prayerId; })) return;
@@ -645,6 +649,7 @@
     renderWorship: renderWorship,
     todayBoardHtml: todayBoardHtml,
     setPrayer: setPrayer,
+    cyclePrayer: cyclePrayer,
     toggleGoal: toggleGoal,
     addGoalFromInput: addGoalFromInput,
     addPreset: addPreset,

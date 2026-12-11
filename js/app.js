@@ -243,6 +243,7 @@
        kept only as a mirror for older saved state / --mz. */
     S.fs = Math.max(16, Math.min(42, Number(S.fs) || 24));
     S.mz = S.fs;
+    S.uiFs = Math.max(14, Math.min(20, Number(S.uiFs) || 16));
     if (!S.dfs) S.dfs = 20;
     if (S.dhikrView !== 'list' && S.dhikrView !== 'focus') S.dhikrView = 'focus';
     if (typeof S.haptics !== 'boolean') S.haptics = true;
@@ -322,6 +323,7 @@
     document.documentElement.style.setProperty('--fs', S.fs + 'px');
     document.documentElement.style.setProperty('--mz', S.fs + 'px');
     document.documentElement.style.setProperty('--dfs', (S.dfs || 20) + 'px');
+    document.documentElement.style.setProperty('--ui-fs', (S.uiFs || 16) + 'px');
     document.body.classList.toggle('dark', S.theme === 'dark');
     document.body.classList.toggle('sepia', S.theme === 'sepia');
     // وضعا كبار السن/الأطفال: فئات الجسم ومقياس الخط وشريط الخروج.
@@ -401,6 +403,14 @@
        with no re-render (re-rendering would break the drag). */
     const lbl = document.getElementById('fs-val');
     if (lbl) lbl.textContent = N(S.fs) + 'px';
+  }
+
+  function setUiFontSize(px) {
+    S.uiFs = Math.max(14, Math.min(20, Number(px) || 16));
+    sv();
+    applyRootCSS();
+    const lbl = document.getElementById('ui-fs-val');
+    if (lbl) lbl.textContent = N(S.uiFs) + 'px';
   }
 
   function setDhikrFontSize(px) {
@@ -735,6 +745,7 @@
     if (raw.fs !== undefined) out.fs = clampInt(raw.fs, 16, 42, 24);
     if (raw.mz !== undefined) out.mz = clampInt(raw.mz, 16, 42, 24);
     if (raw.dfs !== undefined) out.dfs = clampInt(raw.dfs, 16, 34, 20);
+    if (raw.uiFs !== undefined) out.uiFs = clampInt(raw.uiFs, 14, 20, 16);
     if (raw.dhikrView === 'focus' || raw.dhikrView === 'list') out.dhikrView = raw.dhikrView;
     if (typeof raw.haptics === 'boolean') out.haptics = raw.haptics;
     if (typeof raw.accent === 'string' && ACCENTS.indexOf(raw.accent) !== -1) out.accent = raw.accent;
@@ -1188,7 +1199,7 @@
         }).join('');
         return '<div class="card hm-plan-card">' +
           '<b style="font-size:0.95rem">' + icon('target', 17) + ' ماذا أفعل اليوم؟</b>' +
-          '<p class="mut" style="margin:4px 0 8px;font-size:0.85rem">خطة حفظ يومية: سبق جديد وسبقي ومنزل بمراجعة متباعدة، محلية دون إنترنت. اختر نقطة البداية ومقدار الجديد:</p>' +
+          '<p class="mut" style="margin:4px 0 8px;font-size:0.85rem">خطة حفظ يومية هادئة. اختر البداية والمقدار:</p>' +
           '<div class="plan-setup">' +
             '<label>سورة البداية<select id="plan-start-surah" aria-label="سورة البداية">' + surahOpts + '</select></label>' +
             '<label>من آية<input id="plan-start-ayah" type="number" min="1" max="286" value="1" aria-label="آية البداية"></label>' +
@@ -1260,6 +1271,30 @@
     window.NoorPlan.shrinkToday(on);
     toast(on ? 'يوم خفيف: المراجعة أولًا ولا جديد اليوم' : 'عدنا لليوم الكامل');
     renderHome();
+  }
+
+  function serviceTile(route, label, sub, ic) {
+    return '<button class="service-tile" type="button" data-service-name="' + escHtml(label + ' ' + sub) +
+      '" onclick="NoorApp.go(\'' + route + '\')"><span class="qic">' + ic +
+      '</span><span><b>' + label + '</b><small>' + sub + '</small></span></button>';
+  }
+  function filterServices(query) {
+    const q = String(query || '').trim();
+    let visible = 0;
+    document.querySelectorAll('[data-service-name]').forEach(function (el) {
+      const show = !q || el.getAttribute('data-service-name').indexOf(q) !== -1;
+      el.hidden = !show;
+      if (show) visible++;
+    });
+    document.querySelectorAll('[data-service-group]').forEach(function (group) {
+      const hasMatch = !!group.querySelector('[data-service-name]:not([hidden])');
+      group.hidden = !hasMatch;
+      // المجموعات المطوية تُفتح أثناء البحث حتى تصل النتيجة بضغطة،
+      // وتعود مطوية عند مسح البحث حفاظًا على هدوء الرئيسية.
+      if (group.tagName === 'DETAILS') group.open = !!q && hasMatch;
+    });
+    const empty = document.querySelector('.service-empty');
+    if (empty) empty.hidden = visible !== 0;
   }
 
   async function renderHome() {
@@ -1390,7 +1425,7 @@
               '<b style="font-size:0.95rem">' + icon('beads', 17) + ' التسميع الذكي من الحفظ</b>' +
               tasmieStreakLine +
             '</div>' +
-            '<div class="mut" style="font-size:0.8rem;margin-top:2px">سمّع والتطبيق يتابعك كلمة بكلمة ويوقفك عند الغلط</div>' +
+            '<div class="mut" style="font-size:0.8rem;margin-top:2px">يتابعك كلمة بكلمة</div>' +
           '</div>' +
           '<div class="actions-row" style="margin-top:0">' +
             '<a class="btn btn-outline hm-sm-btn" href="./tarteel-test.html">ابدأ التسميع</a>' +
@@ -1425,7 +1460,7 @@
         } else {
           khatmahCard =
             '<div class="card hm-wird row">' +
-              '<div><b style="font-size:0.94rem">' + icon('target', 17) + ' ورد اليوم والختمة</b><div class="mut" style="font-size:0.8rem">ابدأ خطة ورد يومي وتابع تقدمك دون إنترنت</div></div>' +
+              '<div><b style="font-size:0.94rem">' + icon('target', 17) + ' ورد اليوم والختمة</b><div class="mut" style="font-size:0.8rem">ورد يومي بلا إنترنت</div></div>' +
               '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'khatmah\')">ابدأ ختمة</button>' +
             '</div>';
         }
@@ -1441,7 +1476,7 @@
         '</div>' +
         '<div class="hm-adhkar-bar" role="progressbar" aria-label="تقدم أذكار الوقت" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="home-adhkar-bar"><i id="home-adhkar-fill" style="width:0%"></i></div>' +
         '<div class="row">' +
-          '<span class="mut" id="home-adhkar-sub" style="font-size:0.82rem">تابع ورد الأذكار بالعدّاد التفاعلي</span>' +
+          '<span class="mut" id="home-adhkar-sub" style="font-size:0.82rem">عدّاد تفاعلي</span>' +
           '<button class="btn hm-sm-btn" type="button" onclick="NoorApp.go(\'adhkar\',\'1\')">تابع الأذكار</button>' +
         '</div>' +
       '</div>';
@@ -1453,7 +1488,7 @@
           '<span class="mut" id="home-athar-ref" style="font-size:0.84rem">آية اليوم</span>' +
         '</div>' +
         '<div class="row">' +
-          '<span class="mut" id="home-athar-sub" style="font-size:0.82rem">قراءة ← فهم ← عمل ← تأمل، في دقائق ودون إنترنت</span>' +
+          '<span class="mut" id="home-athar-sub" style="font-size:0.82rem">دقائق من التدبر</span>' +
           '<button class="btn hm-sm-btn" type="button" onclick="NoorApp.go(\'athar\')">ابدأ الوقفة</button>' +
         '</div>' +
       '</div>';
@@ -1482,46 +1517,63 @@
           '<small id="home-dhikr-ref" class="mut"></small>' +
         '</div>'
     };
-    const orderedHomeCards = sanitizeHomeCards(S.homeCards)
-      .map(function (id) { return homeCardHtml[id] || ''; }).join('');
+    const orderedIds = sanitizeHomeCards(S.homeCards)
+      .filter(function (id) { return !!homeCardHtml[id]; });
+    const primaryHomeCards = orderedIds.slice(0, 3)
+      .map(function (id) { return homeCardHtml[id]; }).join('');
+    const extraHomeCards = orderedIds.slice(3)
+      .map(function (id) { return homeCardHtml[id]; }).join('');
 
     app.innerHTML =
       '<h1 class="sr-only">نور الإسلام – الرئيسية</h1>' +
       heroCard +
       (window.NoorSeasonsZakat ? window.NoorSeasonsZakat.homeCardHtml() : '') +
       (window.NoorSeasonsZakat ? window.NoorSeasonsZakat.hawlHomeHtml() : '') +
-      orderedHomeCards +
-      '<div class="sec-head">المصحف والذكر</div>' +
-      '<div class="qgrid">' +
-        '<button class="qtile" type="button" onclick="NoorApp.go(\'mushaf\')"><span class="qic">' + IC_MUSHAF + '</span>' +
-          '<span><b>المصحف</b><small>604 صفحة</small></span></button>' +
-        '<button class="qtile" type="button" onclick="NoorApp.go(\'tasbeeh\')"><span class="qic">' + IC_TASBEEH + '</span>' +
-          '<span><b>المسبحة</b><small>عدّاد التسبيح</small></span></button>' +
-        '<button class="qtile bead" type="button" onclick="NoorApp.go(\'adhkar\')"><span class="qic">' + IC_ADHKAR + '</span>' +
-          '<span><b>الأذكار</b><small>صباح ومساء</small></span></button>' +
-        '<button class="qtile" type="button" onclick="NoorApp.go(\'qibla\')"><span class="qic">' + IC_QIBLA + '</span>' +
-          '<span><b>القبلة</b><small>اتجاه الكعبة</small></span></button>' +
-      '</div>' +
-      '<div class="sec-head">المزيد</div>' +
-      '<div class="chips">' +
-        '<button class="chip" type="button" onclick="NoorApp.go(\'hadith\')">' + icon('scroll', 20) + '<b>الحديث</b></button>' +
-        '<button class="chip" type="button" onclick="NoorApp.go(\'seerah\')">' + icon('moon', 20) + '<b>السيرة</b></button>' +
-        '<button class="chip" type="button" onclick="NoorApp.go(\'names\')">' + icon('sparkles', 20) + '<b>الأسماء</b></button>' +
-        '<button class="chip" type="button" onclick="NoorApp.go(\'quiz\')">' + icon('award', 20) + '<b>الاختبار</b></button>' +
-        '<button class="chip" type="button" onclick="NoorApp.go(\'athar\')">' + icon('sparkles', 20) + '<b>وقفة مع آية</b></button>' +
-        '<button class="chip" type="button" onclick="NoorApp.go(\'worship\')">' + icon('target', 20) + '<b>يومي</b></button>' +
-        '<button class="chip" type="button" onclick="NoorApp.go(\'khalwa\')">' + icon('lock', 20) + '<b>محاسبة النفس</b></button>' +
-        '<button class="chip" type="button" onclick="NoorApp.go(\'zakat\')">' + icon('heart', 20) + '<b>الزكاة والصدقة</b></button>' +
+      '<div class="home-primary">' + primaryHomeCards + '</div>' +
+      (extraHomeCards
+        ? '<details class="home-more calm-disclosure"><summary>المزيد من بطاقاتك</summary>' +
+          '<div class="home-more-body">' + extraHomeCards + '</div></details>'
+        : '') +
+      '<section class="services" aria-label="خدمات التطبيق">' +
+      '<div class="sec-head">كل الخدمات</div>' +
+      '<label class="service-search"><span class="sr-only">ابحث في الخدمات</span>' +
+        '<input type="search" placeholder="ابحث عن خدمة…" oninput="NoorApp.filterServices(this.value)"></label>' +
+      '<div class="service-group" data-service-group><h2>قرآن وحفظ</h2><div class="service-grid">' +
+        serviceTile('mushaf','المصحف','604 صفحة',IC_MUSHAF) +
+        serviceTile('quran','القرآن','قراءة وتفسير',icon('bookOpen',22)) +
+        serviceTile('mutashabihat','المتشابهات','مواضع متشابهة',icon('target',22)) +
+        serviceTile('athar','وقفة مع آية','تدبر قصير',icon('sparkles',22)) +
+        '<a class="service-tile" data-service-name="التسميع الذكي حفظ اختبار" href="./tarteel-test.html"><span class="qic">' + icon('beads',22) + '</span><span><b>التسميع الذكي</b><small>حفظ ومتابعة</small></span></a>' +
+        '<a class="service-tile" data-service-name="اختبر حفظك اختبار" href="./hifz-test.html"><span class="qic">' + icon('award',22) + '</span><span><b>اختبر حفظك</b><small>استرجاع وتدريب</small></span></a>' +
+      '</div></div>' +
+      '<div class="service-group" data-service-group><h2>عبادة يومية</h2><div class="service-grid">' +
+        serviceTile('prayer','مواقيت الصلاة','أذان وتنبيه',icon('moon',22)) +
+        serviceTile('worship','يومي','صلوات وأهداف',icon('target',22)) +
+        serviceTile('zakat','الزكاة','صدقة وحول',icon('heart',22)) +
+        serviceTile('adhkar','الأذكار','صباح ومساء',IC_ADHKAR) +
+        serviceTile('tasbeeh','المسبحة','عدّاد التسبيح',IC_TASBEEH) +
+        serviceTile('qibla','القبلة','اتجاه الكعبة',IC_QIBLA) +
+        serviceTile('duas','الأدعية','أدعية مأثورة',icon('heart',22)) +
         (window.NoorSeasonsZakat && window.NoorSeasonsZakat.currentPhase()
-          ? '<button class="chip" type="button" onclick="NoorApp.go(\'season\')">' + icon('moon', 20) + '<b>وضع رمضان</b></button>' : '') +
-      '</div>' +
-      '<div class="chips">' +
-        '<button class="chip" type="button" onclick="NoorApp.go(\'quran\')">' + icon('bookOpen', 20) + '<b>القرآن الكريم</b></button>' +
-        '<button class="chip" type="button" onclick="NoorApp.go(\'mutashabihat\')">' + icon('target', 20) + '<b>المتشابهات</b></button>' +
-        '<button class="chip" type="button" onclick="NoorApp.go(\'duas\')">' + icon('heart', 20) + '<b>الأدعية</b></button>' +
-        '<button class="chip" type="button" onclick="NoorApp.go(\'quran\',\'listen\')">' + icon('play', 20) + '<b>الاستماع وقوائمي</b></button>' +
-        '<button class="chip" type="button" onclick="NoorApp.go(\'settings\')">' + icon('settings', 20) + '<b>الإعدادات</b></button>' +
-      '</div>';
+          ? serviceTile('season','وضع رمضان','ورد وقيام',icon('moon',22)) : '') +
+      '</div></div>' +
+      '<details class="service-group service-disclosure calm-disclosure" data-service-group><summary>أدوات أخرى</summary><div class="service-grid">' +
+        serviceTile('hadith','الحديث','البخاري ومسلم',icon('scroll',22)) +
+        serviceTile('seerah','السيرة','سيرة نبوية',icon('moon',22)) +
+        serviceTile('names','الأسماء','الأسماء الحسنى',icon('sparkles',22)) +
+        serviceTile('quiz','الاختبار','اختبر معلوماتك',icon('award',22)) +
+        '<button class="service-tile" type="button" data-service-name="الاستماع قوائمي تلاوة" onclick="NoorApp.go(\'quran\',\'listen\')"><span class="qic">' + icon('play',22) + '</span><span><b>الاستماع</b><small>تلاوة وقوائم</small></span></button>' +
+        serviceTile('search','بحث','قرآن وحديث',icon('search',22)) +
+      '</div></details>' +
+      '<details class="service-group service-disclosure calm-disclosure" data-service-group><summary>الإعدادات</summary><div class="service-grid">' +
+        serviceTile('settings','الإعدادات','مظهر وبيانات',icon('settings',22)) +
+      '</div></details>' +
+      // «محاسبة النفس» آخر خدمة في الصفحة بطلب المالك: موجودة
+      // وقابلة للوصول والبحث، لكن لا تتصدر الواجهة ولا توتّر.
+      '<details class="service-group service-disclosure calm-disclosure" data-service-group><summary>خاص</summary><div class="service-grid">' +
+        serviceTile('khalwa','محاسبة النفس','دفتر مشفر',icon('lock',22)) +
+      '</div></details>' +
+      '<p class="mut service-empty" hidden>لا خدمة مطابقة.</p></section>';
 
     // Defer heavy JSON fetches slightly after first paint for <500ms mobile boot
     setTimeout(function () {
@@ -1625,14 +1677,6 @@
 
     app.innerHTML =
       '<h1 class="page-title">' + icon('settings', 22) + ' الإعدادات</h1>' +
-      '<div class="card" style="border-color:var(--gold)">' +
-        '<b>' + icon('beads', 18) + ' التسميع الذكي والبحث بالصوت</b>' +
-        '<p class="mut">تتبع التلاوة بالذكاء الاصطناعي محليًا دون إنترنت (يتتبع دقة الكلمات والتشكيل ولا يقيّم أحكام التجويد).</p>' +
-        '<div class="actions-row">' +
-          '<a class="btn" href="./tarteel-test.html">' + icon('play', 18) + ' التسميع الذكي والبحث بالصوت</a>' +
-          '<a class="btn btn-outline" href="./hifz-test.html">' + icon('award', 18) + ' اختبر حفظك</a>' +
-        '</div>' +
-      '</div>' +
       '<div class="card">' +
         '<div style="margin-bottom:12px">' +
           '<div style="margin-bottom:8px">المظهر العام</div>' +
@@ -1650,21 +1694,38 @@
             }).join('') +
           '</div>' +
         '</div>' +
+        '<div style="margin-bottom:18px">' +
+          '<div class="row"><span>حجم خط التطبيق</span><span class="badge" id="ui-fs-val">' + N(S.uiFs || 16) + 'px</span></div>' +
+          '<input type="range" min="14" max="20" step="1" value="' + (S.uiFs || 16) + '" aria-label="حجم خط التطبيق" oninput="NoorApp.setUiFontSize(this.value)">' +
+          '<div class="ui-fs-preview">معاينة: هكذا تبدو نصوص التطبيق وقوائمه.</div>' +
+          '<p class="mut calm-hint">للواجهة فقط، مستقل عن خط القرآن، ويُحفظ تلقائيًا.</p>' +
+        '</div>' +
         '<div style="margin-bottom:12px">' +
           '<div class="row"><span>حجم خط القرآن</span><span class="badge" id="fs-val">' + N(S.fs) + 'px</span></div>' +
           '<input type="range" min="16" max="42" step="1" value="' + S.fs + '" aria-label="حجم خط القرآن" oninput="NoorApp.setFontSize(this.value)">' +
           '<div id="fs-preview" class="quran-text fs-preview" translate="no">﴿بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ﴾</div>' +
-          '<p class="mut" style="margin:4px 0 0">يُطبَّق فورًا على القراءة وصفحة المصحف وآية الرئيسية وصفحتي التسميع والاختبار، ويُحفظ تلقائيًا.</p>' +
+          '<p class="mut" style="margin:4px 0 0">للقرآن والمصحف والتسميع، ويُحفظ تلقائيًا.</p>' +
         '</div>' +
         '<div class="row" style="margin-bottom:12px">' +
           '<span>طريقة عرض السورة</span>' +
           '<select aria-label="طريقة عرض السورة" onchange="NoorApp.S.mode=this.value;NoorApp.sv()">' +
-            '<option value="ayah" ' + (S.mode === 'ayah' ? 'selected' : '') + '>آية بآية (مع أزرار التفسير والمفضلة)</option>' +
+            '<option value="ayah" ' + (S.mode === 'ayah' ? 'selected' : '') + '>آية بآية</option>' +
             '<option value="page" ' + (S.mode === 'page' ? 'selected' : '') + '>نص متصل</option>' +
           '</select>' +
         '</div>' +
+      '</div>' +
+      '<details class="card calm-disclosure settings-disclosure"><summary>خيارات متقدمة</summary><div class="disclosure-body">' +
+      '<div class="card" style="border-color:var(--gold)">' +
+        '<b>' + icon('beads', 18) + ' التسميع الذكي والبحث بالصوت</b>' +
+        '<p class="mut">تتبع محلي للكلمات والتشكيل، دون إنترنت.</p>' +
+        '<div class="actions-row">' +
+          '<a class="btn" href="./tarteel-test.html">' + icon('play', 18) + ' التسميع الذكي والبحث بالصوت</a>' +
+          '<a class="btn btn-outline" href="./hifz-test.html">' + icon('award', 18) + ' اختبر حفظك</a>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card">' +
         '<div class="row" style="margin-bottom:12px">' +
-          '<span>عرض البسملة في سطر مستقل قبل الآية الأولى (عرض فقط، لا يغيّر النص ولا النسخ)</span>' +
+          '<span>البسملة في سطر مستقل</span>' +
           '<button class="btn ' + (S.basmalaSep !== false ? 'btn-gold' : 'btn-outline') + '" type="button" aria-pressed="' + (S.basmalaSep !== false) + '" onclick="NoorApp.toggleBasmalaSep()">' + (S.basmalaSep !== false ? 'مفعّل' : 'موقوف') + '</button>' +
         '</div>' +
         '<div class="row" style="margin-bottom:12px">' +
@@ -1680,20 +1741,22 @@
           '<select aria-label="طريقة حساب مواقيت الصلاة" onchange="NoorPrayer.setManualMethod(this.value)">' + methodOpts + '</select>' +
         '</div>' +
         '<div class="row">' +
-          '<span>الاهتزاز اللمسي في الأذكار والمسبحة</span>' +
+          '<span>الاهتزاز اللمسي</span>' +
           '<button class="btn ' + (S.haptics !== false ? 'btn-gold' : 'btn-outline') + '" type="button" aria-pressed="' + (S.haptics !== false) + '" onclick="NoorApp.toggleHaptics()">' + (S.haptics !== false ? 'مفعّل' : 'موقوف') + '</button>' +
         '</div>' +
         '<div class="row" style="margin-top:12px">' +
-          '<span>جلب اسم المدينة من الإنترنت (يرسل إحداثيات GPS إلى Nominatim)</span>' +
+          '<span>اسم المدينة من الإنترنت</span>' +
           '<button class="btn ' + (S.geoNameConsent === true ? 'btn-gold' : 'btn-outline') + '" type="button" aria-pressed="' + (S.geoNameConsent === true) + '" onclick="NoorApp.toggleGeoNameConsent()">' + (S.geoNameConsent === true ? 'مسموح' : 'غير مسموح') + '</button>' +
         '</div>' +
-        '<p class="mut" style="margin-bottom:0">موقوف افتراضيًا. عند السماح تُرسل إحداثيات موقعك إلى nominatim.openstreetmap.org فقط عند تحديد الموقع تلقائيًا بعيدًا عن المدن المعروفة، لجلب اسم المدينة بالعربية. بدونه تعمل المواقيت محليًا بالإحداثيات نفسها.</p>' +
+        '<p class="mut" style="margin-bottom:0">موقوف افتراضيًا. <details class="inline-more"><summary>اعرف المزيد</summary>عند السماح تُرسل الإحداثيات إلى nominatim.openstreetmap.org فقط بعيدًا عن المدن المعروفة، لجلب اسم المدينة. بدونه تعمل المواقيت محليًا.</details></p>' +
       '</div>' +
+      '</div></details>' +
+      '<details class="card calm-disclosure settings-disclosure"><summary>تخصيص وتنبيهات</summary><div class="disclosure-body">' +
       (window.NoorModes ? window.NoorModes.settingsCardHtml() : '') +
       (window.NoorPrayer && window.NoorPrayer.transparencyHtml ? window.NoorPrayer.transparencyHtml() : '') +
       '<div class="card">' +
         '<b>' + icon('home', 18) + ' تخصيص بطاقات الرئيسية</b>' +
-        '<p class="mut">اختر البطاقات الظاهرة ورتّبها (بطاقة مواقيت الصلاة ثابتة في الأعلى). يُحفظ اختيارك محليًا ويدخل نسختك الاحتياطية.</p>' +
+        '<p class="mut">أول 3 بطاقات تظهر مباشرة، والباقي داخل «المزيد».</p>' +
         HOME_CARDS.slice().sort(function (a, b) {
           const list = sanitizeHomeCards(S.homeCards);
           const ia = list.indexOf(a), ib = list.indexOf(b);
@@ -1716,15 +1779,18 @@
       '</div>' +
       '<div class="card">' +
         '<b>' + icon('clock', 18) + ' أداة الشاشة الرئيسية (Widget)</b>' +
-        '<p class="mut" style="margin-bottom:0">أداة الشاشة الرئيسية (Widget): يمكنك إضافة أداة مواقيت الصلاة والعدّ التنازلي لشاشة هاتفك الرئيسية من قائمة Widgets في الأندرويد.</p>' +
+        '<p class="mut" style="margin-bottom:0">أضفها من قائمة Widgets في أندرويد.</p>' +
       '</div>' +
       (window.NoorPrayer && window.NoorPrayer.reliabilityCardHtml ? window.NoorPrayer.reliabilityCardHtml() : '') +
       (window.NoorReminders ? window.NoorReminders.renderSettingsCard() : '') +
-      (window.NoorKhalwa ? window.NoorKhalwa.settingsCardHtml() : '') +
       (window.NoorSeasonsZakat ? window.NoorSeasonsZakat.settingsCardHtml() : '') +
+      '</div></details>' +
+      '<details class="card calm-disclosure settings-disclosure"><summary>بياناتي وخصوصيتي</summary><div class="disclosure-body">' +
+      (window.NoorKhalwa ? window.NoorKhalwa.settingsCardHtml() : '') +
       '<div class="card">' +
         '<b>' + icon('download', 18) + ' تصدير واستيراد بياناتي</b>' +
-        '<p class="mut">احتفظ بنسخة احتياطية من العلامات والمفضلة وألوان الآيات ووسومها وملاحظاتها ومواضع استئناف الجلسة وقوائم الاستماع وترتيب بطاقات الرئيسية ولون التمييز وموضع الختمة وعدادات التسبيح وتأملات «وقفة مع آية» وسجل «يومي» (بما فيه دفتر قضاء الصلوات وأيام العذر) ووضع الواجهة (كبار السن/الأطفال) وسجل وضع رمضان (تراويح/قيام) وحسابات الزكاة والحول وسجل الصدقة وخطة الحفظ (سبق/سبقي/منزل) وإحصائيات التسميع، أو استعدها على جهاز آخر. تسجيلات جلسات التسميع الصوتية لا تدخل النسخة (حجمها كبير) — شارك أي تسجيل من صفحة التسميع إن أردت الاحتفاظ به خارج الجهاز. دفتر «محاسبة النفس» يدخل النسخة مشفرًا فقط كما هو على الجهاز — كلمة مروره ليست فيها، ونسيانها يعني فقدان قيوده نهائيًا حتى مع وجود النسخة. الاستيراد استبدال كامل: نسخة قديمة بلا بعض البيانات تمسح مقابلها الحالي.</p>' +
+        '<p class="mut">نسخة من بياناتك على جهازك. <details class="inline-more"><summary>اعرف المزيد</summary>' +
+        'احتفظ بنسخة احتياطية من العلامات والمفضلة وألوان الآيات ووسومها وملاحظاتها ومواضع استئناف الجلسة وقوائم الاستماع وترتيب بطاقات الرئيسية ولون التمييز وموضع الختمة وعدادات التسبيح وتأملات «وقفة مع آية» وسجل «يومي» (بما فيه دفتر قضاء الصلوات وأيام العذر) ووضع الواجهة (كبار السن/الأطفال) وسجل وضع رمضان (تراويح/قيام) وحسابات الزكاة والحول وسجل الصدقة وخطة الحفظ (سبق/سبقي/منزل) وإحصائيات التسميع، أو استعدها على جهاز آخر. تسجيلات جلسات التسميع الصوتية لا تدخل النسخة (حجمها كبير) — شارك أي تسجيل من صفحة التسميع إن أردت الاحتفاظ به خارج الجهاز. دفتر «محاسبة النفس» يدخل النسخة مشفرًا فقط كما هو على الجهاز — كلمة مروره ليست فيها، ونسيانها يعني فقدان قيوده نهائيًا حتى مع وجود النسخة. الاستيراد استبدال كامل: نسخة قديمة بلا بعض البيانات تمسح مقابلها الحالي.</p></details></p>' +
         '<div class="actions-row">' +
           '<button class="btn" type="button" onclick="NoorApp.exportUserData()">' + icon('download', 18) + ' تصدير بياناتي (JSON)</button>' +
           '<button class="btn btn-outline" type="button" onclick="document.getElementById(\'import-file\').click()">' + icon('upload', 18) + ' استيراد بياناتي (JSON)</button>' +
@@ -1733,7 +1799,7 @@
       '</div>' +
       '<div class="card">' +
         '<b>' + icon('download', 18) + ' إدارة التنزيلات والمساحة</b>' +
-        '<p class="mut" style="margin-bottom:8px">القرآن والتفسير الميسر والأذكار وأسماء الله الحسنى وحساب مواقيت الصلاة محلية (في التطبيق مدمجة، وعلى الويب تُحفظ بعد أول زيارة متصلة). التلاوات والتفاسير الإضافية وبقية كتب الحديث تُنزَّل عند أول استخدام ثم تعمل دون إنترنت. يمكنك إدارة المنزَّل وتحميل مكتبة الحديث هنا.</p>' +
+        '<p class="mut" style="margin-bottom:8px">المحتوى الأساسي محلي، والإضافي يُنزَّل عند أول استخدام.</p>' +
         '<div id="storage-panel-body" class="mut">جاري فحص المساحة والبيانات المحفوظة…</div>' +
         '<div class="actions-row" style="margin-top:10px">' +
           '<button class="btn btn-outline" type="button" onclick="NoorApp.clearAudioCache()">مسح ذاكرة الصوت</button>' +
@@ -1741,11 +1807,13 @@
         '</div>' +
       '</div>' +
       (window.NoorUpdate ? window.NoorUpdate.settingsCardHtml() : '') +
+      '</div></details>' +
+      '<details class="card calm-disclosure settings-disclosure"><summary>حول التطبيق</summary><div class="disclosure-body">' +
       '<div class="card">' +
-        '<b>' + icon('bookOpen', 18) + ' المصادر وسلامة المحتوى والتراخيص</b>' +
+        '<b>' + icon('bookOpen', 18) + ' المصادر والتراخيص</b>' +
         '<p class="mut">توثيق مصادر النص القرآني والتفاسير والأحاديث والأذكار، وما يعمل أوفلاين وما يحتاج إنترنت، وإفصاح الخصوصية.</p>' +
         '<button class="btn btn-outline" type="button" onclick="NoorApp.go(\'sources\')">عرض صفحة المصادر والتراخيص</button>' +
-      '</div>';
+      '</div></div></details>';
     refreshStoragePanel();
     if (window.NoorPrayer && window.NoorPrayer.refreshReliabilityUi) window.NoorPrayer.refreshReliabilityUi();
   }
@@ -1917,7 +1985,7 @@
   function renderSources() {
     const app = document.getElementById('app');
     app.innerHTML =
-      '<h1 class="page-title">' + icon('bookOpen', 22) + ' المصادر وسلامة المحتوى والتراخيص</h1>' +
+      '<h1 class="page-title">' + icon('bookOpen', 22) + ' المصادر والتراخيص</h1><p class="page-lead">اضغط أي بند لقراءة تفاصيله.</p>' +
       '<div class="card hero">' +
         '<div style="font-weight:700;color:#f4d97a">أمانة علمية وإفصاح صريح</div>' +
         '<p class="mut" style="margin:6px 0 0">نص القرآن مكتوب بالرسم العثماني المدني كما في مصحف المدينة (مثل: الصلوة، الزكوة، القرءان، إبرٰهيم)؛ وهذا هو رسم المصحف الصحيح وليس خطأً إملائيًا. ما لم نتحقق من ترخيصه مكتوب هنا «غير موثّق» صراحة، لا ندّعي له ترخيصًا حرًا.</p>' +
@@ -1951,6 +2019,17 @@
         '<p class="mut"><b>إحداثيات GPS لا تُرسل إلا في حالتين وبموافقتك الصريحة:</b> (1) جلب اسم مدينتك: تُرسل الإحداثيات إلى nominatim.openstreetmap.org فقط إن فعّلت ذلك في الإعدادات أو وافقت عند الطلب (موقوف افتراضيًا)، وعند تحديد الموقع بعيدًا عن المدن المعروفة فقط. (2) «أقرب مسجد»: قبل فتح الخرائط نسألك ونوضح إن كانت ستُرسل إحداثيات موقعك الحالي أو إحداثيات مدينتك المختارة إلى تطبيق الخرائط أو openstreetmap.org.</p>' +
         '<p class="mut" style="margin-bottom:0">المناسبات الهجرية محسوبة بتقويم أم القرى حسب المنطقة الزمنية لمدينتك المختارة، وقد تختلف ± يوم عن رؤية دار الإفتاء المصرية؛ للعبادات المرتبطة بالرؤية اعتمد إعلان دار الإفتاء.</p>' +
       '</div>';
+    app.querySelectorAll('.source-item').forEach(function (item) {
+      const title = item.querySelector(':scope > b');
+      const details = document.createElement('details');
+      details.className = 'source-item calm-disclosure';
+      const summary = document.createElement('summary');
+      summary.textContent = title ? title.textContent : 'تفاصيل';
+      if (title) title.remove();
+      details.appendChild(summary);
+      while (item.firstChild) details.appendChild(item.firstChild);
+      item.replaceWith(details);
+    });
   }
 
   async function clearAudioCache() {
@@ -2325,6 +2404,7 @@
     recordResume: recordResume,
     resumeOpen: resumeOpen,
     setFontSize: setFontSize,
+    setUiFontSize: setUiFontSize,
     setDhikrFontSize: setDhikrFontSize,
     vibrate: vibrate,
     toggleHaptics: toggleHaptics,
@@ -2336,6 +2416,7 @@
     planDone: planDone,
     planPostpone: planPostpone,
     planShrink: planShrink,
+    filterServices: filterServices,
     exportUserData: exportUserData,
     importUserData: importUserData,
     go: go,

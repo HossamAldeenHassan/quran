@@ -77,8 +77,9 @@
     const mode = current();
     document.body.classList.toggle('elderly', mode === 'elderly');
     document.body.classList.toggle('kids', mode === 'kids');
+    const uiFs = Math.max(14, Math.min(20, Number(window.NoorApp.S.uiFs) || 16));
     document.documentElement.style.fontSize =
-      mode === 'elderly' ? '20px' : mode === 'kids' ? '18px' : '';
+      (mode === 'elderly' ? Math.max(uiFs, 20) : mode === 'kids' ? Math.max(uiFs, 18) : uiFs) + 'px';
     const el = bannerEl();
     if (mode === 'normal') {
       el.className = 'mode-banner hidden';

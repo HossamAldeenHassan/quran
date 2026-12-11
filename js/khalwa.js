@@ -235,7 +235,7 @@
     bindAutoLockOnce();
     const app = document.getElementById('app');
     if (!cryptoReady()) {
-      app.innerHTML = '<h1 class="page-title">محاسبة النفس</h1>' +
+      app.innerHTML =  '<h1 class="page-title">محاسبة النفس</h1><p class="page-lead">مساحة خاصة مشفرة تكتب فيها محاسبتك لنفسك كل يوم، لا يراها غيرك.</p>' +
         '<div class="card"><b>التشفير غير متاح في هذا السياق</b>' +
         '<p class="mut">دفتر المحاسبة يُحفظ مشفرًا فقط، وتشفير المتصفح (WebCrypto) يعمل في السياقات الآمنة: تطبيق أندرويد أو موقع https أو localhost. ' +
         'لن نحفظ قيودك نصًا صريحًا متنكرًا في صورة حماية. افتح التطبيق من رابطه الآمن لتفعيل المحاسبة.</p></div>';
@@ -243,7 +243,7 @@
     }
     const state = readBlob();
     if (state.corrupt) {
-      app.innerHTML = '<h1 class="page-title">محاسبة النفس</h1>' +
+      app.innerHTML =  '<h1 class="page-title">محاسبة النفس</h1><p class="page-lead">مساحة خاصة مشفرة تكتب فيها محاسبتك لنفسك كل يوم، لا يراها غيرك.</p>' +
         '<div class="card"><b>بيانات المحاسبة المحفوظة تالفة أو غير مفهومة</b>' +
         '<p class="mut">لا يمكن فتحها ولا استرجاعها من هذه النسخة. إن كانت لديك نسخة احتياطية فيها محاسبتك المشفرة فاستوردها من الإعدادات، ' +
         'أو احذف البيانات التالفة وابدأ دفترًا جديدًا.</p>' +
@@ -258,30 +258,29 @@
 
   function renderSetup(app) {
     app.innerHTML =
-      '<h1 class="page-title">محاسبة النفس</h1>' +
+       '<h1 class="page-title">محاسبة النفس</h1><p class="page-lead">مساحة خاصة مشفرة تكتب فيها محاسبتك لنفسك كل يوم، لا يراها غيرك.</p>' +
       '<div class="card khalwa-hero">' +
-        '<b>خلوة قصيرة مع نفسك، لا يطّلع عليها أحد</b>' +
-        '<p class="mut">اكتب محاسبتك اليومية: ما أحسنت، ما قصّرت، وما تنوي إصلاحه. قيودك تُشفَّر على جهازك بكلمة مرور تختارها، ' +
-        'ولا تغادر الجهاز، وتدخل نسختك الاحتياطية مشفرة فقط.</p>' +
-        '<p class="mut"><b>تنبيه لا رجعة فيه:</b> إن نسيت كلمة المرور فلن تستطيع فتح قيودك أبدًا — لا يوجد استرجاع ولا إعادة تعيين، ' +
-        'لأن لا أحد غيرك يملك المفتاح. اختر عبارة طويلة تتذكرها ولا تستخدمها في مكان آخر.</p>' +
+        '<b>أنشئ كلمة مرورك</b>' +
+        '<p class="mut">قيودك مشفرة على جهازك فقط. <details class="inline-more"><summary>اعرف المزيد</summary>' +
+        'تدخل النسخة الاحتياطية مشفرة، ولا تغادر الجهاز إلا بها.</details></p>' +
+        '<p class="mut"><b>تنبيه:</b> نسيان كلمة المرور يعني فقدان القيود نهائيًا، بلا استرجاع.</p>' +
         passField('khalwa-new-pass', 'كلمة المرور (8 أحرف على الأقل، والأطول أقوى)', 'new-password') +
         passField('khalwa-new-pass2', 'أعد كتابتها للتأكيد', 'new-password') +
         '<label class="khalwa-ack"><input type="checkbox" id="khalwa-ack"> فهمت أن نسيان كلمة المرور يعني فقدان قيود المحاسبة نهائيًا</label>' +
         '<div class="actions-row"><button class="btn" id="khalwa-setup-btn" type="button" onclick="NoorKhalwa.setup()">إنشاء دفتري المشفر</button></div>' +
-        '<p class="mut" style="font-size:0.82rem;margin-bottom:0">الفتح بالبصمة غير متاح حاليًا؛ كلمة المرور هي المفتاح الوحيد.</p>' +
+        '<p class="mut" style="font-size:0.82rem;margin-bottom:0">كلمة المرور هي المفتاح الوحيد حاليًا.</p>' +
       '</div>';
   }
 
   function renderUnlock(app) {
     app.innerHTML =
-      '<h1 class="page-title">محاسبة النفس</h1>' +
+       '<h1 class="page-title">محاسبة النفس</h1><p class="page-lead">مساحة خاصة مشفرة تكتب فيها محاسبتك لنفسك كل يوم، لا يراها غيرك.</p>' +
       '<div class="card khalwa-hero">' +
         '<b>دفترك مقفل</b>' +
-        '<p class="mut">قيودك مشفرة على هذا الجهاز. أدخل كلمة المرور لفتحها؛ تُقفل تلقائيًا عند مغادرة الصفحة أو إخفائها أو بعد 5 دقائق بلا تفاعل.</p>' +
+        '<p class="mut">أدخل كلمة المرور. يُقفل تلقائيًا عند المغادرة أو بعد 5 دقائق خمول.</p>' +
         passField('khalwa-pass', 'كلمة المرور', 'current-password') +
         '<div class="actions-row"><button class="btn" id="khalwa-unlock-btn" type="button" onclick="NoorKhalwa.unlock()">فتح الدفتر</button></div>' +
-        '<p class="mut" style="font-size:0.82rem;margin-bottom:0">نسيتها؟ لا توجد طريقة لاسترجاع القيود — هذا هو ثمن أن لا يملك المفتاح أحد غيرك.</p>' +
+        '<p class="mut" style="font-size:0.82rem;margin-bottom:0">نسيتها؟ لا استرجاع للقيود.</p>' +
       '</div>';
     const input = document.getElementById('khalwa-pass');
     if (input) {
@@ -302,21 +301,27 @@
   }
 
   function editorHtml(entry) {
-    const moodOpts = MOODS.map(function (m) {
-      return '<option value="' + esc(m) + '"' + (entry.mood === m ? ' selected' : '') + '>' +
-        (m || '— حالتي (اختياري) —') + '</option>';
+    const moodChips = MOODS.slice(1).map(function (m) {
+      const active = entry.mood === m;
+      return '<button type="button" class="mood-chip' + (active ? ' active' : '') +
+        '" aria-pressed="' + active + '" data-mood="' + esc(m) +
+        '" onclick="NoorKhalwa.pickMood(this)">' + esc(m) + '</button>';
     }).join('');
-    return '<div class="card">' +
-      '<b>' + (editingId === 'new' ? 'قيد محاسبة جديد' : 'تعديل القيد') + '</b>' +
-      '<div class="khalwa-form-row">' +
+    return '<div class="card calm-card khalwa-editor">' +
+      '<b>' + (editingId === 'new' ? 'محاسبة اليوم' : 'تعديل القيد') + '</b>' +
+      '<p class="mut calm-hint">ما أحسنت؟ ما قصّرت؟ ما خطوتك غدًا؟</p>' +
+      '<textarea id="khalwa-text" class="athar-textarea khalwa-textarea" rows="5" maxlength="' + MAX_TEXT + '" ' +
+      'placeholder="اكتب بحرية…" aria-label="نص قيد المحاسبة">' + esc(entry.text) + '</textarea>' +
+      '<div class="khalwa-optional"><span class="mut">حالتي (اختياري)</span>' +
+        '<div class="mood-chips" role="group" aria-label="حالتي اليوم">' + moodChips + '</div>' +
+        '<input id="khalwa-mood" type="hidden" value="' + esc(entry.mood) + '">' +
+        '<label class="khalwa-field khalwa-tag-field"><span>وسم (اختياري)</span>' +
+        '<input id="khalwa-tag" type="text" maxlength="30" value="' + esc(entry.tag) +
+        '" placeholder="مثال: صلاة، أهل، عمل"></label>' +
+        '<details class="inline-more khalwa-date-more"><summary>تغيير التاريخ</summary>' +
         '<label class="khalwa-field"><span>التاريخ</span>' +
-        '<input id="khalwa-date" type="date" max="' + todayKey() + '" value="' + esc(entry.date) + '"></label>' +
-        '<label class="khalwa-field"><span>حالتي</span><select id="khalwa-mood">' + moodOpts + '</select></label>' +
-        '<label class="khalwa-field"><span>وسم (اختياري)</span>' +
-        '<input id="khalwa-tag" type="text" maxlength="30" value="' + esc(entry.tag) + '" placeholder="مثال: صلاة، أهل، عمل"></label>' +
+        '<input id="khalwa-date" type="date" max="' + todayKey() + '" value="' + esc(entry.date) + '"></label></details>' +
       '</div>' +
-      '<textarea id="khalwa-text" class="athar-textarea" rows="7" maxlength="' + MAX_TEXT + '" ' +
-      'placeholder="حاسبت نفسي اليوم على…" aria-label="نص قيد المحاسبة">' + esc(entry.text) + '</textarea>' +
       '<div class="actions-row">' +
         '<button class="btn" type="button" onclick="NoorKhalwa.saveEntry()">حفظ مشفرًا</button>' +
         '<button class="btn btn-outline" type="button" onclick="NoorKhalwa.cancelEdit()">إلغاء</button>' +
@@ -345,23 +350,23 @@
         '</span></div>' +
         '<input id="khalwa-search" type="search" placeholder="ابحث في قيودك أو وسومك…" aria-label="بحث في قيود المحاسبة" ' +
         'value="' + esc(searchQuery) + '" oninput="NoorKhalwa.setSearch(this.value)">' +
-        '<p class="mut" style="margin:8px 0 0;font-size:0.82rem">مفتوح الآن في ذاكرة الجهاز فقط؛ يُقفل عند مغادرة الصفحة أو إخفائها أو بعد 5 دقائق بلا تفاعل.</p></div>' +
+        '<p class="mut calm-hint">يُقفل تلقائيًا عند المغادرة أو الخمول.</p></div>' +
         (visible.length
           ? visible.map(entryCardHtml).join('')
           : '<div class="card mut">' + (q ? 'لا قيود مطابقة لبحثك.' : 'لا قيود بعد — ابدأ أول محاسبة اليوم.') + '</div>') +
-        '<div class="card"><b>إعدادات الدفتر</b>' +
-          '<p class="mut" style="margin:4px 0 8px">تغيير كلمة المرور يعيد تشفير قيودك بمفتاح جديد وملح جديد.</p>' +
+        '<details class="card calm-disclosure"><summary>إعدادات الدفتر</summary>' +
+          '<p class="mut calm-hint">تغيير كلمة المرور يعيد تشفير قيودك.</p>' +
           passField('khalwa-cur-pass', 'كلمة المرور الحالية', 'current-password') +
           passField('khalwa-chg-pass', 'كلمة المرور الجديدة (8 أحرف على الأقل)', 'new-password') +
           passField('khalwa-chg-pass2', 'أعد كتابة الجديدة', 'new-password') +
           '<div class="actions-row"><button class="btn btn-outline" type="button" onclick="NoorKhalwa.changePasscode()">تغيير كلمة المرور</button></div>' +
           '<hr class="khalwa-hr">' +
-          '<p class="mut" style="margin:0 0 8px">حذف الدفتر نهائيًا من هذا الجهاز (لا يؤثر في نسخ احتياطية سابقة لديك):</p>' +
+          '<p class="mut calm-hint">حذف نهائي من هذا الجهاز فقط.</p>' +
           passField('khalwa-del-pass', 'أدخل كلمة المرور لتأكيد الحذف', 'current-password') +
           '<div class="actions-row"><button class="btn btn-outline" type="button" onclick="NoorKhalwa.deleteJournal()">حذف دفتر المحاسبة نهائيًا</button></div>' +
-        '</div>';
+        '</details>';
     }
-    app.innerHTML = '<h1 class="page-title">محاسبة النفس</h1>' + body;
+    app.innerHTML =  '<h1 class="page-title">محاسبة النفس</h1><p class="page-lead">مساحة خاصة مشفرة تكتب فيها محاسبتك لنفسك كل يوم، لا يراها غيرك.</p>' + body;
   }
 
   function settingsCardHtml() {
@@ -372,8 +377,7 @@
       : session ? 'مفتوحة الآن (تُقفل تلقائيًا)' : 'مفعّلة ومقفلة';
     return '<div class="card">' +
       '<b>' + window.NoorApp.icon('lock', 18) + ' محاسبة النفس (دفتر مشفر)</b>' +
-      '<p class="mut">الحالة: ' + status + '. قيودك مشفرة بكلمة مرورك على الجهاز، وتدخل النسخة الاحتياطية مشفرة فقط — ' +
-      'كلمة المرور نفسها ليست في النسخة، ونسيانها يعني فقدان القيود نهائيًا.</p>' +
+      '<p class="mut">مساحة خاصة مشفرة تكتب فيها محاسبتك لنفسك كل يوم، لا يراها غيرك. الحالة: ' + status + '.</p>' +
       '<div class="actions-row"><button class="btn btn-outline" type="button" onclick="NoorApp.go(\'khalwa\')">فتح محاسبة النفس</button>' +
       '<button class="btn btn-outline" type="button" onclick="NoorApp.go(\'worship\')">يومي: الصلوات والأهداف</button></div></div>';
   }
@@ -522,6 +526,20 @@
     renderKhalwa();
   }
 
+  function pickMood(btn) {
+    const input = document.getElementById('khalwa-mood');
+    const wasActive = btn.classList.contains('active');
+    document.querySelectorAll('.mood-chip').forEach(function (chip) {
+      chip.classList.remove('active');
+      chip.setAttribute('aria-pressed', 'false');
+    });
+    if (input) input.value = wasActive ? '' : btn.getAttribute('data-mood');
+    if (!wasActive) {
+      btn.classList.add('active');
+      btn.setAttribute('aria-pressed', 'true');
+    }
+  }
+
   function setSearch(value) {
     searchQuery = String(value || '').slice(0, 100);
     renderKhalwa();
@@ -637,6 +655,7 @@
     saveEntry: saveEntry,
     deleteEntry: deleteEntry,
     setSearch: setSearch,
+    pickMood: pickMood,
     changePasscode: changePasscode,
     deleteJournal: deleteJournal,
     deleteCorrupt: deleteCorrupt,
