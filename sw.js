@@ -1,4 +1,4 @@
-const CACHE_STATIC = 'noor-static-v40';
+const CACHE_STATIC = 'noor-static-v41';
 const CACHE_DATA = 'noor-data-v5';
 // Audio cache name intentionally unchanged: bumping it would delete
 // every recitation the user has already downloaded.
@@ -18,6 +18,7 @@ const PRECACHE_URLS = [
   './js/adhkar.js',
   './js/prayer.js',
   './js/reminders.js',
+  './js/tasmie-store.js',
   './js/app.js',
   './fonts/digitalkhatt-madina.woff2',
   './fonts/scheherazade-new-arabic.woff2',

@@ -2058,3 +2058,138 @@ body.dark .name-sheet-expl{border-top-color:rgba(255,255,255,.1)}
   transform-origin: 130px 130px;
   transition: stroke-dashoffset 0.2s ease;
 }
+
+/* ===== Phase 3: Mushaf Mutashabihat Highlighting & Tasmie Summary/Stats ===== */
+.mushaf-ayah-muta {
+  background: rgba(212, 175, 55, 0.08);
+  border-bottom: 1.5px dotted rgba(184, 147, 47, 0.72);
+  border-radius: 4px;
+}
+
+body.dark .mushaf-ayah-muta {
+  background: rgba(229, 193, 88, 0.11);
+  border-bottom-color: rgba(229, 193, 88, 0.65);
+}
+
+.mushaf-muta-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  min-width: 28px;
+  padding: 1px 7px;
+  margin-inline-start: 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(184, 147, 47, 0.55);
+  background: rgba(212, 175, 55, 0.16);
+  color: var(--accent);
+  font-family: 'Cairo', system-ui, sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  vertical-align: middle;
+  line-height: 1.25;
+}
+
+.mushaf-muta-mark:hover {
+  border-color: var(--gold);
+  background: rgba(212, 175, 55, 0.28);
+}
+
+.summary-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: var(--ok-bg);
+  color: var(--ok);
+  margin-bottom: 8px;
+}
+
+.summary-badge.warn {
+  background: rgba(212, 175, 55, 0.18);
+  color: var(--accent);
+}
+
+.summary-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.summary-kpi {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 6px;
+  text-align: center;
+}
+
+.summary-kpi strong {
+  display: block;
+  font-size: 1.28rem;
+  color: var(--accent);
+  line-height: 1.25;
+}
+
+.summary-kpi span {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.streak-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.streak-pill {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 6px;
+  text-align: center;
+}
+
+.streak-pill b {
+  display: block;
+  font-size: 1.1rem;
+  color: var(--accent);
+}
+
+.streak-pill small {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.rec-err-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin-top: 8px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.rec-count-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--danger-bg);
+  color: var(--danger);
+}

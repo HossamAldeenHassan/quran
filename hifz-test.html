@@ -8,6 +8,7 @@
   <title>اختبر حفظك – نور الإسلام</title>
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
+  <script src="./js/tasmie-store.js"></script>
   <style>
     .seg { display: grid; grid-auto-flow: column; gap: 8px; margin: 10px 0; }
     .seg button { min-height: 46px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-family: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer; padding: 6px 4px; -webkit-tap-highlight-color: transparent; }
@@ -58,12 +59,15 @@
       <span>الرئيسية</span>
     </a>
     <span class="brand">اختبر حفظك</span>
+    <a class="topbar-pill" href="./tarteel-test.html" style="text-decoration:none">
+      <span>التسميع</span>
+    </a>
   </header>
 
   <main>
     <section id="setup">
       <div class="card">
-        <h2 style="margin:0 0 4px;font-size:1.2rem">اختبر حفظك</h2>
+        <h1 style="margin:0 0 4px;font-size:1.25rem">اختبر حفظك</h1>
         <p class="mut" style="margin:0 0 6px">اختار المدى وطريقة الاختبار، وهنسألك ١٠ أسئلة.</p>
 
         <div class="sec-head" style="margin-top:14px">المدى</div>
@@ -86,6 +90,7 @@
           <button id="btn-start" class="btn btn-gold" type="button">ابدأ الاختبار</button>
         </div>
       </div>
+      <div id="hifz-streak-box"></div>
     </section>
 
     <section id="quiz" hidden>
@@ -129,7 +134,12 @@
 
     function arN(v) { return String(v); }
     function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-    function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+    function buzz(p) {
+      try {
+        if (window.NoorTasmieStore && !window.NoorTasmieStore.hapticsEnabled()) return;
+        if (navigator.vibrate) navigator.vibrate(p);
+      } catch (e) {}
+    }
     function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
 
     function toArDigits(v) { return String(v).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]); }
@@ -673,16 +683,40 @@
         '</div>';
     }
 
+    function renderSetupStats() {
+      const box = el('hifz-streak-box');
+      if (!box || !window.NoorTasmieStore) return;
+      const sum = window.NoorTasmieStore.getSummary();
+      if (!sum.totalSessions && !(sum.topRecurring && sum.topRecurring.length)) {
+        box.innerHTML = '';
+        return;
+      }
+      const top = sum.topRecurring && sum.topRecurring[0];
+      box.innerHTML =
+        '<div class="card">' +
+          '<b>سجل المراجعة المستمر</b>' +
+          '<div class="streak-strip">' +
+            '<div class="streak-pill"><b>' + arN(sum.currentStreak) + '</b><small>سلسلة الأيام</small></div>' +
+            '<div class="streak-pill"><b>' + arN(sum.bestStreak) + '</b><small>أطول سلسلة</small></div>' +
+            '<div class="streak-pill"><b>' + arN(sum.totalSessions) + '</b><small>إجمالي الجلسات</small></div>' +
+          '</div>' +
+          (top
+            ? '<div class="rec-err-item">' +
+                '<div><b>أكثر موضع للمراجعة: ' + esc(top.surahName) + ' · آية ' + arN(top.ayah) + '</b>' +
+                  '<div class="mut" style="font-size:0.82rem"><span class="rec-count-badge">' + (top.count > 1 ? ('تكرر ' + arN(top.count) + ' مرات') : 'مرة واحدة') + '</span></div>' +
+                '</div>' +
+                '<a class="btn btn-outline" style="min-height:38px;padding:4px 10px" href="./tarteel-test.html?surah=' + top.surah + '&from=' + top.ayah + '&to=' + top.ayah + '">سمّع الموضع</a>' +
+              '</div>'
+            : '') +
+        '</div>';
+    }
+
     async function finish() {
       await stopVoice();
       quizEl.hidden = true; resEl.hidden = false;
       const total = S.mode === 'mcq' ? S.qs.length : S.run.length;
       const right = S.mode === 'mcq' ? S.score : S.completed;
       const pct = total ? Math.round((right / total) * 100) : 0;
-
-      let html = '<div class="card summary-card">' +
-        '<h2 style="margin:0 0 4px;font-size:1.15rem">نتيجة الاختبار</h2>' +
-        '<div class="res-big">' + arN(right) + ' / ' + arN(total) + '</div>';
 
       if (S.mode === 'voice' && words.length) {
         const totalW = words.length;
@@ -694,51 +728,154 @@
         const reds = words.filter(w => w.reds > 0);
         const forgotten = words.filter(w => w.status === 'pending' || w.status === 'red');
         const score = totalW ? Math.round(((firstTry.length + corrected.length * 0.5) / totalW) * 100) : 0;
+
+        let badgeText = 'بداية طيبة — واصل المراجعة';
+        let badgeCls = 'summary-badge warn';
+        if (score >= 85 && accepted.length) {
+          badgeText = 'ممتاز! حفظ متقن ✓';
+          badgeCls = 'summary-badge';
+        } else if (score >= 55 && accepted.length) {
+          badgeText = 'أحسنت! تقدّم طيّب';
+          badgeCls = 'summary-badge';
+        }
+
         let verdict;
-        if (!accepted.length) verdict = 'لسه مفيش تسميع مكتمل — جرّب مدى أقصر واقرأ بصوت واضح.';
-        else if (score >= 90) verdict = 'ممتاز، الحفظ ثابت. راجع ملاحظات التشكيل بس.';
-        else if (score >= 75) verdict = 'جيد جدًا، في مواضع قليلة محتاجة تثبيت.';
-        else if (score >= 50) verdict = 'الحفظ موجود لكنه بيتلخبط في مواضع — راجع الكلمات الحمراء والمكشوفة وسمّع تاني.';
-        else verdict = 'المدى ده محتاج مراجعة وحفظ من جديد قبل الاختبار.';
+        if (!accepted.length) verdict = 'لم يكتمل تسميع في هذه المرة — جرّب مدى أقصر واقرأ بصوت واضح.';
+        else if (score >= 90) verdict = 'ممتاز، الحفظ ثابت. راجع ملاحظات التشكيل فقط إن وُجدت.';
+        else if (score >= 75) verdict = 'جيد جدًا، توجد مواضع قليلة تحتاج تثبيتًا.';
+        else if (score >= 50) verdict = 'أصل الحفظ موجود؛ راجع الكلمات الحمراء والمكشوفة ثم أعد التسميع.';
+        else verdict = 'المدى يحتاج مراجعة هادئة بآيات أقصر قبل التسميع التالي.';
+
+        const surahNum = S.run[0] ? S.run[0].surah : 1;
+        const surahTitle = S.run[0] ? S.run[0].surahName : ('سورة ' + surahNum);
         let worstAyah = null, worstCount = 0;
         const byAyah = {};
-        reds.concat(revealed).forEach(w => { byAyah[w.ayah] = (byAyah[w.ayah] || 0) + 1; });
+        reds.concat(revealed).concat(yellows).forEach(w => { byAyah[w.ayah] = (byAyah[w.ayah] || 0) + 1; });
         for (const a of Object.keys(byAyah)) {
-          if (byAyah[a] > worstCount) { worstCount = byAyah[a]; worstAyah = a; }
+          if (byAyah[a] > worstCount) { worstCount = byAyah[a]; worstAyah = Number(a); }
         }
+        if (!worstAyah && forgotten.length) worstAyah = forgotten[0].ayah;
+
+        const mistakeMap = {};
+        const mistakeItems = [];
+        reds.forEach(function (w) {
+          const k = surahNum + ':' + w.ayah + ':' + w.word;
+          if (!mistakeMap[k]) {
+            mistakeMap[k] = true;
+            mistakeItems.push({ surah: surahNum, surahName: surahTitle, ayah: w.ayah, word: w.word, wordText: w.text, label: 'كلمة أخطأت فيها' });
+          }
+        });
+        revealed.forEach(function (w) {
+          const k = surahNum + ':' + w.ayah + ':' + w.word;
+          if (!mistakeMap[k]) {
+            mistakeMap[k] = true;
+            mistakeItems.push({ surah: surahNum, surahName: surahTitle, ayah: w.ayah, word: w.word, wordText: w.text, label: 'كلمة مكشوفة (منسية)' });
+          }
+        });
+        yellows.forEach(function (w) {
+          const k = surahNum + ':' + w.ayah + ':' + w.word;
+          if (!mistakeMap[k]) {
+            mistakeMap[k] = true;
+            mistakeItems.push({ surah: surahNum, surahName: surahTitle, ayah: w.ayah, word: w.word, wordText: w.text, label: w.yellowLabel || 'ملاحظة تشكيل/مد' });
+          }
+        });
+        const reviewTotal = mistakeItems.length;
+
+        if (window.NoorTasmieStore && (accepted.length + reds.length + revealed.length + yellows.length > 0)) {
+          window.NoorTasmieStore.recordSession({
+            kind: 'hifz-voice',
+            surah: surahNum,
+            surahName: surahTitle,
+            fromAyah: S.run[0].ayah,
+            toAyah: S.run[S.run.length - 1].ayah,
+            score: score,
+            correct: firstTry.length,
+            total: totalW,
+            errors: reviewTotal,
+            mistakeItems: mistakeItems
+          });
+        }
+
         const fmt = w => 'الآية ' + arN(w.ayah) + ': <b>«' + esc(w.text) + '»</b>';
-        html += '<div class="res-sub">تقييم الكلمات: ' + arN(score) + '%' +
-            ' · صح من أول مرة: ' + arN(firstTry.length) + ' / ' + arN(totalW) +
-            ' · غلط واتصحح: ' + arN(corrected.length) +
-            ' · مكشوف: ' + arN(revealed.length) + '</div>' +
-          '<p style="text-align:center;margin:0 0 10px">' + verdict +
-            (worstAyah && worstCount >= 2 ? ' أكتر موضع اتلخبطت فيه: الآية ' + arN(worstAyah) + '.' : '') + '</p>';
-        html += '<div class="actions-row">' +
-            '<button class="btn btn-gold" type="button" id="btn-again">اختبار تاني</button>' +
-            '<a class="btn btn-outline" href="./index.html#home">الرئيسية</a>' +
-          '</div></div>';
-        html += evalRows('كلمات غلطت فيها واحتاجت تصحيح', reds.map(fmt));
-        html += evalRows('ملاحظات التشكيل والمد (أصفر)', yellows.map(w => fmt(w) + ' — ' + esc(w.yellowLabel)));
-        html += evalRows('كلمات كشفتها (نسيتها)', revealed.map(fmt));
-        html += evalRows('كلمات لم تُكمل', forgotten.map(fmt));
-      } else {
-        html += '<div class="res-sub">' + arN(pct) + '%' +
-            (S.mode === 'voice' ? ' · أخطاء: ' + arN(S.errors) : '') + '</div>' +
+        let html = '<div class="card summary-card">' +
+          '<div class="' + badgeCls + '">' + badgeText + '</div>' +
+          '<h2 style="margin:0 0 6px;font-size:1.15rem">ملخص اختبار الحفظ</h2>' +
+          '<div class="summary-kpis">' +
+            '<div class="summary-kpi"><strong>' + arN(score) + '%</strong><span>نسبة الإتقان</span></div>' +
+            '<div class="summary-kpi"><strong>' + arN(firstTry.length) + ' / ' + arN(totalW) + '</strong><span>كلمات صحيحة</span></div>' +
+            '<div class="summary-kpi"><strong>' + arN(reviewTotal) + '</strong><span>مواضع للمراجعة</span></div>' +
+          '</div>' +
+          '<div class="mut" style="margin-top:8px;font-size:0.84rem">آيات مكتملة: ' + arN(right) + ' / ' + arN(total) + ' · تصحيح ذاتي: ' + arN(corrected.length) + ' · مكشوف: ' + arN(revealed.length) + '</div>' +
+          '<p style="margin:8px 0">' + verdict + '</p>' +
           '<div class="actions-row">' +
-            '<button class="btn btn-gold" type="button" id="btn-again">اختبار تاني</button>' +
+            (worstAyah ? '<a class="btn btn-gold" href="./tarteel-test.html?surah=' + surahNum + '&from=' + worstAyah + '&to=' + worstAyah + '">إعادة تسميع أصعب موضع (الآية ' + arN(worstAyah) + ')</a>' : '') +
+            '<button class="btn ' + (worstAyah ? 'btn-outline' : 'btn-gold') + '" type="button" id="btn-again">اختبار تاني</button>' +
             '<a class="btn btn-outline" href="./index.html#home">الرئيسية</a>' +
-          '</div></div>';
+          '</div>' +
+          '<div class="mut" style="margin-top:10px;font-size:0.8rem">ملاحظة: تتبّع الكلمات وملاحظات التشكيل والمد مساعدة تجريبية، ولا تقيّم أحكام التجويد ولا تغني عن التلقّي والمشافهة.</div>' +
+        '</div>';
+        html += evalRows('كلمات أخطأت فيها واحتاجت تصحيحًا', reds.map(fmt));
+        html += evalRows('ملاحظات التشكيل والمد (أصفر)', yellows.map(w => fmt(w) + ' — ' + esc(w.yellowLabel)));
+        html += evalRows('كلمات مكشوفة (منسية)', revealed.map(fmt));
+        html += evalRows('كلمات لم تُكمل', forgotten.map(fmt));
+        resEl.innerHTML = html;
+      } else {
+        const attemptedMcq = S.i > 0 || S.score > 0 || S.wrong.length > 0;
+        const firstWrong = S.wrong && S.wrong[0] ? S.wrong[0].q.a : null;
+        const firstQ = S.qs && S.qs[0] ? S.qs[0].a : null;
+        if (window.NoorTasmieStore && S.mode === 'mcq' && attemptedMcq && firstQ) {
+          const mcqMistakes = (S.wrong || []).map(function (w) {
+            return {
+              surah: w.q.a.surah,
+              surahName: w.q.a.surahName,
+              ayah: w.q.a.ayah,
+              word: w.q.idx + 1,
+              wordText: w.q.correct,
+              label: 'اختيار من متعدد'
+            };
+          });
+          window.NoorTasmieStore.recordSession({
+            kind: 'hifz-mcq',
+            surah: firstQ.surah,
+            surahName: firstQ.surahName,
+            fromAyah: firstQ.ayah,
+            toAyah: firstQ.ayah,
+            score: pct,
+            correct: right,
+            total: total,
+            errors: S.wrong.length,
+            mistakeItems: mcqMistakes
+          });
+        }
+
+        let badgeText = pct >= 85 ? 'ممتاز! حفظ متقن ✓' : (pct >= 55 ? 'أحسنت! تقدّم طيّب' : 'بداية طيبة — واصل المراجعة');
+        let badgeCls = pct >= 55 ? 'summary-badge' : 'summary-badge warn';
+        let html = '<div class="card summary-card">' +
+          '<div class="' + badgeCls + '">' + badgeText + '</div>' +
+          '<h2 style="margin:0 0 6px;font-size:1.15rem">ملخص اختبار الحفظ</h2>' +
+          '<div class="summary-kpis">' +
+            '<div class="summary-kpi"><strong>' + arN(pct) + '%</strong><span>نسبة الإتقان</span></div>' +
+            '<div class="summary-kpi"><strong>' + arN(right) + ' / ' + arN(total) + '</strong><span>إجابات صحيحة</span></div>' +
+            '<div class="summary-kpi"><strong>' + arN(S.wrong.length) + '</strong><span>مواضع للمراجعة</span></div>' +
+          '</div>' +
+          '<div class="actions-row">' +
+            (firstWrong ? '<a class="btn btn-gold" href="./tarteel-test.html?surah=' + firstWrong.surah + '&from=' + firstWrong.ayah + '&to=' + firstWrong.ayah + '">إعادة تسميع أصعب موضع (الآية ' + arN(firstWrong.ayah) + ')</a>' : '') +
+            '<button class="btn ' + (firstWrong ? 'btn-outline' : 'btn-gold') + '" type="button" id="btn-again">اختبار تاني</button>' +
+            '<a class="btn btn-outline" href="./index.html#home">الرئيسية</a>' +
+          '</div>' +
+        '</div>';
 
         if (S.mode === 'mcq' && S.wrong.length) {
-          html += '<div class="card"><h3 style="margin-top:0">راجع دول</h3>' +
+          html += '<div class="card"><h3 style="margin-top:0">راجع هذه المواضع</h3>' +
             S.wrong.map(w =>
               '<div class="rev-row"><div class="mut" style="font-size:0.8rem">' + esc(w.q.a.surahName) + ' · الآية ' + arN(w.q.a.ayah) + '</div>' +
               '<div>الصح: <b style="color:var(--primary)">' + esc(w.q.correct) + '</b> — إجابتك: <s>' + esc(w.chosen) + '</s></div></div>'
             ).join('') + '</div>';
         }
+        resEl.innerHTML = html;
       }
-      resEl.innerHTML = html;
-      el('btn-again').addEventListener('click', () => { resEl.hidden = true; setupEl.hidden = false; });
+      el('btn-again').addEventListener('click', () => { resEl.hidden = true; setupEl.hidden = false; renderSetupStats(); });
+      renderSetupStats();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -798,14 +935,13 @@
     });
 
     (async () => {
+      if (window.NoorTasmieStore) window.NoorTasmieStore.applySavedTheme();
+      renderSetupStats();
       const r = await fetch('./data/quran.json');
       quran = await r.json();
       AY = allAyahs();
       fillScopeSelect();
       ensureTilawaReady().catch(e => { console.error('TILAWA_ERR', e); });
-      const saved = JSON.parse(localStorage.getItem('noor_v2') || '{}');
-      if (saved.theme === 'dark') document.body.classList.add('dark');
-      else if (saved.theme === 'sepia') document.body.classList.add('sepia');
     })();
   </script>
 </body>

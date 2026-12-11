@@ -103,6 +103,7 @@
     if (!S.dfs) S.dfs = 20;
     if (S.dhikrView !== 'list' && S.dhikrView !== 'focus') S.dhikrView = 'focus';
     if (typeof S.haptics !== 'boolean') S.haptics = true;
+    if (typeof S.mushafMuta !== 'boolean') S.mushafMuta = false;
     if (!S.mp) S.mp = 1;
     if (!S.rec) S.rec = 'Alafasy_128kbps';
     if (!S.mode) S.mode = 'ayah';
@@ -273,7 +274,8 @@
         app: 'NoorAlIslam',
         version: 1,
         exportedAt: new Date().toISOString(),
-        data: S
+        data: S,
+        tasmie: window.NoorTasmieStore ? window.NoorTasmieStore.read() : { sessions: [], recurring: {} }
       };
       const jsonStr = JSON.stringify(payload, null, 2);
       const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
@@ -367,6 +369,7 @@
     if (raw.dfs !== undefined) out.dfs = clampInt(raw.dfs, 16, 34, 20);
     if (raw.dhikrView === 'focus' || raw.dhikrView === 'list') out.dhikrView = raw.dhikrView;
     if (typeof raw.haptics === 'boolean') out.haptics = raw.haptics;
+    if (typeof raw.mushafMuta === 'boolean') out.mushafMuta = raw.mushafMuta;
     if (raw.mp !== undefined) out.mp = clampInt(raw.mp, 1, 604, 1);
     if (raw.bm !== undefined && raw.bm !== null) out.bm = clampInt(raw.bm, 1, 604, 1);
     if (raw.m !== undefined) out.m = clampInt(raw.m, 1, 9, 5);
@@ -533,6 +536,10 @@
         Object.keys(clean).forEach(function (k) { S[k] = clean[k]; });
         ensureDefaults();
         sv();
+        const tasmieRaw = parsed && parsed.tasmie ? parsed.tasmie : (restored && restored.tasmie ? restored.tasmie : null);
+        if (tasmieRaw && window.NoorTasmieStore) {
+          window.NoorTasmieStore.write(window.NoorTasmieStore.sanitize(tasmieRaw));
+        }
         applyRootCSS();
         if (window.NoorPrayer) {
           if (window.NoorPrayer.calculateToday) window.NoorPrayer.calculateToday();
@@ -675,12 +682,33 @@
       '</div>';
 
     // 4. Compact Smart Memorization Card
+    let tasmieStreakLine = '';
+    let tasmieFocusLink = '';
+    try {
+      if (window.NoorTasmieStore) {
+        const tsSum = window.NoorTasmieStore.getSummary();
+        if (tsSum.totalSessions > 0) {
+          tasmieStreakLine = '<span class="badge">' +
+            (tsSum.currentStreak > 0 ? 'سلسلة ' + N(tsSum.currentStreak) + ' يوم · ' : '') +
+            N(tsSum.totalSessions) + ' جلسة</span>';
+        }
+        if (tsSum.topRecurring && tsSum.topRecurring.length) {
+          const topErr = tsSum.topRecurring[0];
+          tasmieFocusLink = '<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:0.82rem">' +
+            '<span class="mut">أكثر موضع للمراجعة: <b>' + escHtml(topErr.surahName) + ' · آية ' + N(topErr.ayah) + '</b> (' + N(topErr.count) + '×)</span>' +
+            '<a class="btn btn-outline hm-sm-btn" href="./tarteel-test.html?surah=' + topErr.surah + '&from=' + topErr.ayah + '&to=' + topErr.ayah + '">سمّع الموضع</a>' +
+          '</div>';
+        }
+      }
+    } catch (e) {}
+
     const tasmieCard =
       '<div class="card hm-tasmie">' +
         '<div class="row" style="gap:8px">' +
           '<div style="flex:1;min-width:170px">' +
             '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
               '<b style="font-size:0.95rem">' + icon('beads', 17) + ' التسميع الذكي من الحفظ</b>' +
+              tasmieStreakLine +
             '</div>' +
             '<div class="mut" style="font-size:0.8rem;margin-top:2px">سمّع والتطبيق يتابعك كلمة بكلمة ويوقفك عند الغلط</div>' +
           '</div>' +
@@ -690,6 +718,7 @@
             '<a class="btn btn-outline hm-sm-btn" href="./tarteel-test.html?mode=finder">' + icon('search', 14) + ' بالصوت</a>' +
           '</div>' +
         '</div>' +
+        tasmieFocusLink +
       '</div>';
 
     // 5. Compact Daily Wird Card
@@ -871,7 +900,10 @@
       '<div class="card" style="border-color:var(--gold)">' +
         '<b>' + icon('beads', 18) + ' التسميع الذكي والبحث بالصوت</b>' +
         '<p class="mut">تتبع التلاوة بالذكاء الاصطناعي محليًا دون إنترنت (يتتبع دقة الكلمات والتشكيل ولا يقيّم أحكام التجويد).</p>' +
-        '<a class="btn" href="./tarteel-test.html">' + icon('play', 18) + ' التسميع الذكي والبحث بالصوت</a>' +
+        '<div class="actions-row">' +
+          '<a class="btn" href="./tarteel-test.html">' + icon('play', 18) + ' التسميع الذكي والبحث بالصوت</a>' +
+          '<a class="btn btn-outline" href="./hifz-test.html">' + icon('award', 18) + ' اختبر حفظك</a>' +
+        '</div>' +
       '</div>' +
       '<div class="card">' +
         '<div class="row" style="margin-bottom:12px">' +

@@ -1033,7 +1033,7 @@
     if (!S.mp) S.mp = 1;
     if (targetPage) S.mp = Number(targetPage);
 
-    app.innerHTML = '<h2>المصحف الشريف</h2><div class="card mut">جاري فتح المصحف…</div>';
+    app.innerHTML = '<h1 class="page-title">المصحف الشريف</h1><div class="card mut">جاري فتح المصحف…</div>';
     try {
       const data = await loadQuran();
       if (window.NoorApp && window.NoorApp.getRouteGen && window.NoorApp.getRouteGen() !== gen) return;
@@ -1066,6 +1066,7 @@
               <button class="btn btn-outline" type="button" aria-label="تصغير خط المصحف" onclick="NoorQuran.zoomMushaf(-2)">${window.NoorApp.icon('zoomOut', 18)} تصغير</button>
               <button class="btn btn-outline" type="button" onclick="NoorQuran.bookmarkMushaf()">${window.NoorApp.icon('bookmark', 18)} حفظ العلامة</button>
               <button class="btn btn-outline" type="button" onclick="NoorApp.S.bm?NoorQuran.goMushafPage(NoorApp.S.bm):NoorApp.toast('لا توجد علامة محفوظة')">العودة للعلامة</button>
+              <button id="mushaf-muta-btn" class="btn btn-outline ${S.mushafMuta ? 'active' : ''}" type="button" aria-pressed="${Boolean(S.mushafMuta)}" onclick="NoorQuran.toggleMushafMuta()">${window.NoorApp.icon('sparkles', 18)} تمييز المتشابهات: ${S.mushafMuta ? 'مفعّل' : 'مغلق'}</button>
             </div>
           </div>
         </details>
@@ -1099,6 +1100,81 @@
     toast(`تم حفظ العلامة عند صفحة ${N(S.bm)}`);
   }
 
+  function toggleMushafMuta() {
+    const { S, sv, toast, icon } = window.NoorApp;
+    S.mushafMuta = !Boolean(S.mushafMuta);
+    sv();
+    const btn = document.getElementById('mushaf-muta-btn');
+    if (btn) {
+      btn.classList.toggle('active', S.mushafMuta);
+      btn.setAttribute('aria-pressed', String(S.mushafMuta));
+      btn.innerHTML = icon('sparkles', 18) + ' تمييز المتشابهات: ' + (S.mushafMuta ? 'مفعّل' : 'مغلق');
+    }
+    toast(S.mushafMuta ? 'تم تفعيل تمييز المتشابهات في المصحف' : 'تم إخفاء تمييز المتشابهات');
+    goMushafPage(S.mp || 1);
+  }
+
+  async function openMushafMutaSheet(surahNum, ayahNum, triggerEl) {
+    const root = document.getElementById('modal-root');
+    if (!root) return;
+    if (root.classList.contains('hidden')) {
+      lastModalTrigger = triggerEl || document.activeElement;
+    }
+    root.classList.remove('hidden');
+    root.onclick = onModalBackdropClick;
+    window.removeEventListener('keydown', onModalKeydown);
+    window.addEventListener('keydown', onModalKeydown);
+    root.innerHTML = '<div class="sheet-box" role="dialog" aria-modal="true"><div class="mut">جاري تحميل الآيات المتشابهة…</div></div>';
+
+    try {
+      const [qData, mutaRaw] = await Promise.all([
+        loadQuran(),
+        window.NoorApp.loadMutashabihat()
+      ]);
+      const mutaIdx = buildMutaIndex(mutaRaw);
+      const refs = mutaIdx.byAyah[surahNum + ':' + ayahNum] || [];
+      const sObj = qData.surahs[surahNum - 1];
+      const sName = sObj ? sObj.name : ('سورة ' + window.NoorApp.N(surahNum));
+      const { N, icon } = window.NoorApp;
+
+      const itemsHtml = refs.map(function (ref) {
+        const info = getRefVerseInfo(ref, qData, 165);
+        if (!info) return '';
+        const targetSurah = qData.surahs[info.surah - 1];
+        const targetAyah = targetSurah && targetSurah.ayahs[info.from - 1];
+        const targetPage = targetAyah ? targetAyah.page : 1;
+        return `
+          <button type="button" class="muta-item" onclick="NoorQuran.closeModal();NoorQuran.goMushafPage(${targetPage})">
+            <div class="muta-ref">
+              <b>${window.NoorSearch.escapeHtml(info.surahName)} · ${info.ayahLabel}</b>
+              <span>صـ ${N(targetPage)} ←</span>
+            </div>
+            <div class="quran-text muta-snippet" translate="no">${window.NoorSearch.escapeHtml(info.snippet)}</div>
+          </button>`;
+      }).join('');
+
+      root.innerHTML = `
+        <div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="mushaf-muta-title">
+          <div class="row" style="margin-bottom:8px">
+            <strong id="mushaf-muta-title" class="quran-text" translate="no" style="font-size:1.12rem">${icon('sparkles', 18)} متشابهات ${sName} · ${N(ayahNum)}</strong>
+            <button class="btn btn-outline" type="button" aria-label="إغلاق" onclick="NoorQuran.closeModal()">${icon('close', 18)} إغلاق</button>
+          </div>
+          <div class="mut" style="margin-bottom:8px">آيات تشبهها في الصيغة أو المعنى (اضغط للانتقال في المصحف)</div>
+          <div style="display:grid;gap:8px;max-height:52vh;overflow-y:auto">
+            ${itemsHtml || '<div class="mut">لا توجد متشابهات مسجلة لهذه الآية.</div>'}
+          </div>
+          <div class="actions-row" style="margin-top:12px">
+            <button class="btn" type="button" onclick="NoorQuran.closeModal();NoorApp.go('quran','${surahNum}-${ayahNum}')">${icon('bookOpen', 16)} فتح في القارئ</button>
+            <button class="btn btn-outline" type="button" onclick="NoorQuran.closeModal();NoorApp.go('mutashabihat','${surahNum}:${ayahNum}')">${icon('sparkles', 16)} صفحة المتشابهات</button>
+          </div>
+        </div>`;
+      focusModalFirst(root);
+    } catch (e) {
+      root.innerHTML = `<div class="sheet-box" role="dialog" aria-modal="true"><div class="mut">${window.NoorSearch.escapeHtml(e.message)}</div><button class="btn btn-outline" style="margin-top:10px" type="button" onclick="NoorQuran.closeModal()">إغلاق</button></div>`;
+      focusModalFirst(root);
+    }
+  }
+
   function stepMushaf(dir) {
     const cur = window.NoorApp.S.mp || 1;
     const step = pageStep();
@@ -1121,6 +1197,13 @@
     if (!book) return;
 
     const pagesData = await Promise.all(L.map(loadPage));
+    let mutaIdx = null;
+    if (S.mushafMuta && window.NoorApp && window.NoorApp.loadMutashabihat) {
+      try {
+        const mutaRaw = await window.NoorApp.loadMutashabihat();
+        mutaIdx = buildMutaIndex(mutaRaw);
+      } catch (e) {}
+    }
     if (window.NoorApp && window.NoorApp.getRouteGen && window.NoorApp.getRouteGen() !== gen) return;
     // Render L in direct RTL order (NO .reverse()): first item sits on RIGHT (even), second sits on LEFT (odd).
     book.innerHTML = L.map((pageNum, idx) => {
@@ -1135,8 +1218,13 @@
           }
         }
         const dispText = getDisplayAyahText(a.surahNumber, a.numberInSurah, a.text);
+        const simRefs = (S.mushafMuta && mutaIdx && mutaIdx.byAyah) ? (mutaIdx.byAyah[a.surahNumber + ':' + a.numberInSurah] || []) : [];
+        const mutaCls = simRefs.length ? ' mushaf-ayah-muta' : '';
+        const mutaBadge = simRefs.length
+          ? `<button class="mushaf-muta-mark" type="button" aria-label="عرض المتشابهات للآية ${a.numberInSurah}" onclick="event.stopPropagation();NoorQuran.openMushafMutaSheet(${a.surahNumber},${a.numberInSurah},this)">◈ ${arDig(simRefs.length)}</button>`
+          : '';
         chunks.push(
-          `<span class="mushaf-ayah" id="ayah-${a.surahNumber}-${a.numberInSurah}" data-surah="${a.surahNumber}" data-ayah="${a.numberInSurah}" translate="no" onclick="NoorAudio.play(${a.surahNumber},${a.numberInSurah})">${renderWordsHtml(dispText)} <span class="ayah-num">﴿${arDig(a.numberInSurah)}﴾</span>${a.sajda ? ' <span class="sajda-mark" title="سجدة تلاوة">۩</span>' : ''}</span> `
+          `<span class="mushaf-ayah${mutaCls}" id="ayah-${a.surahNumber}-${a.numberInSurah}" data-surah="${a.surahNumber}" data-ayah="${a.numberInSurah}" translate="no" onclick="NoorAudio.play(${a.surahNumber},${a.numberInSurah})">${renderWordsHtml(dispText)} <span class="ayah-num">﴿${arDig(a.numberInSurah)}﴾</span>${a.sajda ? ' <span class="sajda-mark" title="سجدة تلاوة">۩</span>' : ''}${mutaBadge}</span> `
         );
       }
       const hizbNum = Math.ceil((ayahs[0].hizbQuarter || 1) / 4);
@@ -1543,6 +1631,8 @@
     stepMushaf,
     zoomMushaf,
     bookmarkMushaf,
+    toggleMushafMuta,
+    openMushafMutaSheet,
     getKhatmahSummary,
     startKhatmah,
     markKhatmahDay,

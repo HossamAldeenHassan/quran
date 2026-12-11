@@ -8,6 +8,7 @@
   <title>التسميع الذكي والبحث بالصوت – نور الإسلام</title>
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
+  <script src="./js/tasmie-store.js"></script>
   <style>
     .t-ayah { display: inline; }
     .t-word { display: inline-block; padding: 2px 5px; margin: 2px; border-radius: 6px; transition: all 0.15s ease; }
@@ -60,11 +61,14 @@
       <span>الرئيسية</span>
     </a>
     <span class="brand">التسميع الذكي</span>
+    <a class="topbar-pill" href="./hifz-test.html" style="text-decoration:none">
+      <span>اختبر حفظك</span>
+    </a>
   </header>
 
   <main>
     <div class="card hero">
-      <h2 style="color:#f4d97a;margin:0 0 4px;font-size:1.15rem">التسميع الذكي والبحث الصوتي</h2>
+      <h1 style="color:#f4d97a;margin:0 0 4px;font-size:1.18rem">التسميع الذكي والبحث الصوتي</h1>
       <p class="mut" style="margin:0">سمّع أي مقطع من سور القرآن الـ114 أو ابحث عن أي آية بصوتك، ويعمل النموذج محليًا على جهازك دون إرسال صوتك لأي خادم.</p>
     </div>
 
@@ -127,6 +131,8 @@
         </div>
         <div id="review-list" class="mut">لا توجد آيات أو كلمات محفوظة للمراجعة حاليًا.</div>
       </div>
+
+      <div id="tasmie-stats-card" class="card"></div>
     </section>
 
     <section id="panel-finder" style="display:none">
@@ -148,11 +154,9 @@
 
   <script type="module">
     const REVIEW_KEY = 'noor_tasmie_review';
-    try {
-      const saved = JSON.parse(localStorage.getItem('noor_v2') || '{}');
-      if (saved.theme === 'dark') document.body.classList.add('dark');
-      else if (saved.theme === 'sepia') document.body.classList.add('sepia');
-    } catch (e) {}
+    if (window.NoorTasmieStore) {
+      window.NoorTasmieStore.applySavedTheme();
+    }
 
     const BASMALA_RX = /^ب\u0651?\u0650سْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\s*/;
     const WAQF_RX = /^[\u06D6-\u06ED\u06DE\u06E9]+$/;
@@ -166,6 +170,7 @@
     const posStatusEl = document.getElementById('pos-status');
     const logEl = document.getElementById('mistakes-log');
     const summaryEl = document.getElementById('session-summary');
+    const statsCardEl = document.getElementById('tasmie-stats-card');
     const reviewListEl = document.getElementById('review-list');
     const btnClearReview = document.getElementById('btn-clear-review');
     const alertEl = document.getElementById('tasmie-alert');
@@ -552,6 +557,20 @@
         mutaByAyah = buildMutaByAyah(mRaw);
       }
       populateSurahs();
+      const qsParams = new URLSearchParams(location.search);
+      const qSurah = Number(qsParams.get('surah')) || 0;
+      if (qSurah >= 1 && qSurah <= 114) {
+        surahSel.value = String(qSurah);
+        updateAyahRanges(true);
+        const sObj = quran.surahs[qSurah - 1];
+        const maxA = sObj ? sObj.ayahCount : 1;
+        const qFrom = Number(qsParams.get('from')) || 1;
+        const qTo = Number(qsParams.get('to')) || qFrom;
+        if (qFrom >= 1 && qFrom <= maxA) {
+          fromSel.value = String(qFrom);
+          populateToAyah(Math.max(qFrom, Math.min(maxA, qTo)));
+        }
+      }
       renderPassage();
     }
 
@@ -583,7 +602,12 @@
       alertEl.hidden = true;
       if (alertTimer) { clearTimeout(alertTimer); alertTimer = null; }
     }
-    function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+    function buzz(p) {
+      try {
+        if (window.NoorTasmieStore && !window.NoorTasmieStore.hapticsEnabled()) return;
+        if (navigator.vibrate) navigator.vibrate(p);
+      } catch (e) {}
+    }
 
     /* حالة كل كلمة: pending | ok | yellow | red، وrevealed لو اتكشفت بـ«ورّيني الكلمات» */
     let words = [];
@@ -955,9 +979,97 @@
         '</div>';
     }
 
+    function selectRangeAndScroll(surahNum, fromA, toA) {
+      if (isListening || !quran) return;
+      const s = Math.max(1, Math.min(114, Number(surahNum) || 1));
+      const sObj = quran.surahs[s - 1];
+      const maxA = sObj ? sObj.ayahCount : 1;
+      const f = Math.max(1, Math.min(maxA, Number(fromA) || 1));
+      const t = Math.max(f, Math.min(maxA, Number(toA) || f));
+      surahSel.value = String(s);
+      updateAyahRanges(true);
+      fromSel.value = String(f);
+      populateToAyah(t);
+      renderPassage();
+      posStatusEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function renderHistoryAndStats() {
+      if (!statsCardEl || !window.NoorTasmieStore) return;
+      const sum = window.NoorTasmieStore.getSummary();
+      const topRec = (sum.topRecurring || []).slice(0, 8);
+      const recSessions = (sum.recentSessions || []).slice(0, 10);
+
+      let recHtml = '';
+      if (topRec.length) {
+        recHtml = '<div style="margin-top:14px"><b>الأخطاء الأكثر تكرارًا عبر الجلسات</b>' +
+          topRec.map(function (r) {
+            return '<div class="rec-err-item">' +
+              '<div>' +
+                '<div><b>' + escapeHtml(r.surahName) + ' · آية ' + arN(r.ayah) + '</b>' + (r.wordText ? ' — «' + escapeHtml(r.wordText) + '»' : '') + '</div>' +
+                '<div class="mut" style="font-size:0.82rem">' + escapeHtml(r.label || 'يحتاج مراجعة') + ' · <span class="rec-count-badge">' + (r.count > 1 ? ('تكرر ' + arN(r.count) + ' مرات') : 'مرة واحدة') + '</span></div>' +
+              '</div>' +
+              '<div style="display:flex;gap:6px;align-items:center">' +
+                '<button class="btn btn-outline js-rec-go" type="button" data-surah="' + r.surah + '" data-ayah="' + r.ayah + '" style="min-height:38px;padding:4px 10px">سمّع الموضع</button>' +
+                '<button class="review-del js-rec-del" type="button" data-rkey="' + escapeHtml(r.key) + '" aria-label="حذف الموضع">×</button>' +
+              '</div>' +
+            '</div>';
+          }).join('') +
+        '</div>';
+      } else {
+        recHtml = '<p class="mut" style="margin:12px 0 0">ستظهر هنا أكثر الكلمات والآيات تكرارًا في المراجعة عبر جلساتك.</p>';
+      }
+
+      let sessHtml = '';
+      if (recSessions.length) {
+        sessHtml = '<details style="margin-top:12px">' +
+          '<summary style="cursor:pointer;font-weight:700">سجل الجلسات الأخيرة (' + arN(sum.totalSessions) + ')</summary>' +
+          recSessions.map(function (s) {
+            return '<div class="note-item">' +
+              '<span>' + escapeHtml(s.surahName) + ' (' + arN(s.fromAyah) + '–' + arN(s.toAyah) + ') · <b>' + arN(s.score) + '%</b></span>' +
+              '<span class="mut" style="font-size:0.8rem">' + escapeHtml(s.date) + '</span>' +
+            '</div>';
+          }).join('') +
+          '<button id="btn-clear-sessions" class="btn btn-outline" type="button" style="margin-top:8px;min-height:40px">مسح سجل الجلسات</button>' +
+        '</details>';
+      }
+
+      statsCardEl.innerHTML =
+        '<h3 style="margin:0 0 4px">سجل التسميع وسلسلة المراجعة</h3>' +
+        '<div class="streak-strip">' +
+          '<div class="streak-pill"><b>' + arN(sum.currentStreak) + '</b><small>سلسلة الأيام</small></div>' +
+          '<div class="streak-pill"><b>' + arN(sum.bestStreak) + '</b><small>أطول سلسلة</small></div>' +
+          '<div class="streak-pill"><b>' + arN(sum.totalSessions) + '</b><small>إجمالي الجلسات</small></div>' +
+        '</div>' +
+        recHtml +
+        sessHtml;
+
+      statsCardEl.querySelectorAll('.js-rec-go').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectRangeAndScroll(Number(btn.dataset.surah), Number(btn.dataset.ayah), Number(btn.dataset.ayah));
+        });
+      });
+      statsCardEl.querySelectorAll('.js-rec-del').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          window.NoorTasmieStore.removeRecurring(btn.dataset.rkey);
+          renderHistoryAndStats();
+        });
+      });
+      const clearSessBtn = document.getElementById('btn-clear-sessions');
+      if (clearSessBtn) {
+        clearSessBtn.addEventListener('click', function () {
+          window.NoorTasmieStore.clearSessions();
+          renderHistoryAndStats();
+        });
+      }
+    }
+
     /* تقييم الجلسة: نسبة من الكلمات الصح من أول مرة (التصحيح الذاتي بنص درجة،
        والمكشوف وغير المكتمل بصفر) + قوائم بالمواضع اللي محتاجة مراجعة */
     function renderEvaluation() {
+      const { surah, fromAyah, toAyah } = getRange();
+      const sObj = quran && quran.surahs ? quran.surahs[surah - 1] : null;
+      const surahTitle = sObj ? sObj.name : curSurahName;
       const total = words.length;
       const accepted = words.filter(w => w.status === 'ok' || w.status === 'yellow');
       const firstTry = accepted.filter(w => !w.revealed && w.reds === 0 && !w.corrected);
@@ -974,37 +1086,100 @@
         if (ws.length && ws.every(w => w.status === 'ok' || w.status === 'yellow')) completedAyahs++;
       }
       const score = total ? Math.round(((firstTry.length + corrected.length * 0.5) / total) * 100) : 0;
+
+      const mistakeMap = {};
+      const mistakeItems = [];
+      reds.forEach(function (w) {
+        const k = surah + ':' + w.ayah + ':' + w.word;
+        if (!mistakeMap[k]) {
+          mistakeMap[k] = true;
+          mistakeItems.push({ surah: surah, surahName: surahTitle, ayah: w.ayah, word: w.word, wordText: w.text, label: 'كلمة أخطأت فيها' });
+        }
+      });
+      revealed.forEach(function (w) {
+        const k = surah + ':' + w.ayah + ':' + w.word;
+        if (!mistakeMap[k]) {
+          mistakeMap[k] = true;
+          mistakeItems.push({ surah: surah, surahName: surahTitle, ayah: w.ayah, word: w.word, wordText: w.text, label: 'كلمة مكشوفة (منسية)' });
+        }
+      });
+      yellows.forEach(function (w) {
+        const k = surah + ':' + w.ayah + ':' + w.word;
+        if (!mistakeMap[k]) {
+          mistakeMap[k] = true;
+          mistakeItems.push({ surah: surah, surahName: surahTitle, ayah: w.ayah, word: w.word, wordText: w.text, label: w.yellowLabel || 'ملاحظة تشكيل/مد' });
+        }
+      });
+      const reviewCount = mistakeItems.length;
+
+      let badgeText = 'بداية طيبة — واصل المراجعة';
+      let badgeCls = 'summary-badge warn';
+      if (score >= 85 && accepted.length) {
+        badgeText = 'ممتاز! حفظ متقن ✓';
+        badgeCls = 'summary-badge';
+      } else if (score >= 55 && accepted.length) {
+        badgeText = 'أحسنت! تقدّم طيّب';
+        badgeCls = 'summary-badge';
+      }
+
       let verdict;
-      if (!accepted.length) verdict = 'لسه مفيش تسميع مكتمل في الجلسة دي — جرّب مقطع أقصر واقرأ بصوت واضح.';
-      else if (score >= 90) verdict = 'ممتاز، الحفظ ثابت. راجع ملاحظات التشكيل بس.';
-      else if (score >= 75) verdict = 'جيد جدًا، في مواضع قليلة محتاجة تثبيت.';
-      else if (score >= 50) verdict = 'الحفظ موجود لكنه بيتلخبط في مواضع — راجع الكلمات الحمراء والمكشوفة وسمّع المقطع تاني.';
-      else verdict = 'المقطع محتاج مراجعة وحفظ من جديد قبل التسميع — قسّمه آيات قصيرة وكرر.';
+      if (!accepted.length) verdict = 'لم يكتمل تسميع في هذه الجلسة — جرّب مقطعًا أقصر واقرأ بصوت واضح.';
+      else if (score >= 90) verdict = 'حفظ ثابت ما شاء الله! راجع فقط مواضع التشكيل المعلّمة إن وُجدت.';
+      else if (score >= 75) verdict = 'جيد جدًا، بقيت مواضع يسيرة تحتاج تثبيتًا.';
+      else if (score >= 50) verdict = 'أصل الحفظ حاضر؛ راجع المواضع الحمراء والمكشوفة ثم أعد التسميع.';
+      else verdict = 'المقطع يحتاج مراجعة هادئة بآيات أقصر وتكرار قبل التسميع التالي.';
+
       let worstAyah = null, worstCount = 0;
       const byAyah = {};
-      reds.concat(revealed).forEach(w => { byAyah[w.ayah] = (byAyah[w.ayah] || 0) + 1; });
+      reds.concat(revealed).concat(yellows).forEach(w => { byAyah[w.ayah] = (byAyah[w.ayah] || 0) + 1; });
       for (const a of Object.keys(byAyah)) {
-        if (byAyah[a] > worstCount) { worstCount = byAyah[a]; worstAyah = a; }
+        if (byAyah[a] > worstCount) { worstCount = byAyah[a]; worstAyah = Number(a); }
       }
+      if (!worstAyah && forgotten.length) worstAyah = forgotten[0].ayah;
+
+      if (window.NoorTasmieStore && (accepted.length + reds.length + revealed.length + yellows.length > 0)) {
+        window.NoorTasmieStore.recordSession({
+          kind: 'tasmie',
+          surah: surah,
+          surahName: surahTitle,
+          fromAyah: fromAyah,
+          toAyah: toAyah,
+          score: score,
+          correct: firstTry.length,
+          total: total,
+          errors: reviewCount,
+          mistakeItems: mistakeItems
+        });
+        renderHistoryAndStats();
+      }
+
       const fmt = w => 'آية ' + arN(w.ayah) + ': «' + escapeHtml(w.text) + '»';
 
       summaryEl.innerHTML =
-        '<h3 style="margin:0 0 8px">تقييم جلسة التسميع</h3>' +
-        '<div class="stat-grid">' +
-          '<div class="stat-box"><div class="mut">التقييم</div><b>' + arN(score) + '%</b></div>' +
-          '<div class="stat-box"><div class="mut">صح من أول مرة</div><b>' + arN(firstTry.length) + ' / ' + arN(total) + ' كلمة</b></div>' +
-          '<div class="stat-box"><div class="mut">آيات مكتملة</div><b>' + arN(completedAyahs) + ' / ' + arN(ayahEls.length) + '</b></div>' +
-          '<div class="stat-box"><div class="mut">غلط واتصحح</div><b>' + arN(corrected.length) + '</b></div>' +
-          '<div class="stat-box"><div class="mut">كلمات مكشوفة</div><b>' + arN(revealed.length) + '</b></div>' +
-          '<div class="stat-box"><div class="mut">ملاحظات تشكيل/مد</div><b>' + arN(yellows.length) + '</b></div>' +
+        '<div class="' + badgeCls + '">' + badgeText + '</div>' +
+        '<h3 style="margin:0 0 6px">ملخص جلسة التسميع</h3>' +
+        '<div class="summary-kpis">' +
+          '<div class="summary-kpi"><strong>' + arN(score) + '%</strong><span>نسبة الإتقان</span></div>' +
+          '<div class="summary-kpi"><strong>' + arN(firstTry.length) + ' / ' + arN(total) + '</strong><span>كلمات صحيحة</span></div>' +
+          '<div class="summary-kpi"><strong>' + arN(reviewCount) + '</strong><span>مواضع للمراجعة</span></div>' +
         '</div>' +
-        '<p style="margin:10px 0 0">' + verdict +
-          (worstAyah && worstCount >= 2 ? ' أكتر موضع اتلخبطت فيه: الآية ' + arN(worstAyah) + '.' : '') + '</p>' +
-        evalList('كلمات غلطت فيها واحتاجت تصحيح', reds.map(fmt)) +
+        '<div class="mut" style="margin-top:8px;font-size:0.84rem">آيات مكتملة: ' + arN(completedAyahs) + ' / ' + arN(ayahEls.length) + ' · تصحيح ذاتي: ' + arN(corrected.length) + ' · مكشوف: ' + arN(revealed.length) + '</div>' +
+        '<p style="margin:8px 0 0">' + verdict + '</p>' +
+        (worstAyah
+          ? '<div class="actions-row"><button id="btn-retry-worst" class="btn btn-gold" type="button">إعادة تسميع أصعب موضع (الآية ' + arN(worstAyah) + ')</button></div>'
+          : '') +
+        '<div class="mut" style="margin-top:10px;font-size:0.8rem">ملاحظة: تتبّع الكلمات وملاحظات التشكيل والمد مساعدة تجريبية، ولا تقيّم أحكام التجويد ولا تغني عن التلقّي والمشافهة.</div>' +
+        evalList('كلمات أخطأت فيها واحتاجت تصحيحًا', reds.map(fmt)) +
         evalList('ملاحظات التشكيل والمد (أصفر)', yellows.map(w => fmt(w) + ' — ' + escapeHtml(w.yellowLabel))) +
-        evalList('كلمات كشفتها (نسيتها)', revealed.map(fmt)) +
+        evalList('كلمات مكشوفة (منسية)', revealed.map(fmt)) +
         evalList('كلمات لم تُكمل', forgotten.map(fmt));
       summaryEl.style.display = 'block';
+      const worstBtn = document.getElementById('btn-retry-worst');
+      if (worstBtn && worstAyah) {
+        worstBtn.addEventListener('click', function () {
+          selectRangeAndScroll(surah, worstAyah, worstAyah);
+        });
+      }
       summaryEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
       /* حفظ مواضع المراجعة محليًا: أخطاء مؤكدة + أصفر + مكشوف + تجاوز */
@@ -1359,6 +1534,7 @@
     }).catch(() => {});
 
     renderReviewList();
+    renderHistoryAndStats();
     updateOfflineModelHint();
     if (new URLSearchParams(location.search).get('mode') === 'finder') {
       switchMode('finder');
