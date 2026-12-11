@@ -179,12 +179,8 @@ public class QuranAudioService extends Service {
             emitAction(CMD_NEXT);
             ensureForegroundOrShutdown();
         } else if (ACTION_BTN_TOGGLE.equals(act)) {
-            // Optimistically reflect the tap locally so WakeLock/grace
-            // handling is correct even if the WebView is dead; the JS
-            // side reconciles with an explicit update if playback
-            // actually fails (e.g. audio focus denied).
-            applyPlayingState(!currentPlaying);
             emitAction(CMD_TOGGLE);
+            ensureForegroundOrShutdown();
         } else if (ACTION_BTN_STOP.equals(act)) {
             emitAction(CMD_STOP);
             shutdownSelf();
@@ -285,13 +281,11 @@ public class QuranAudioService extends Service {
             mediaSession.setCallback(new MediaSession.Callback() {
                 @Override
                 public void onPlay() {
-                    applyPlayingState(true);
                     emitAction(CMD_PLAY);
                 }
 
                 @Override
                 public void onPause() {
-                    applyPlayingState(false);
                     emitAction(CMD_PAUSE);
                 }
 

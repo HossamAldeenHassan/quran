@@ -28,13 +28,13 @@
 
   const SPEEDS = [0.75, 1, 1.25, 1.5];
   const AUDIO_CACHE = 'noor-audio-v1';
-  // Preload lives in its OWN cache (1.8.0): it must never inflate
-  // the downloaded count (partial 3/7 -> 4/7 during playback) nor
-  // be mistaken for an explicit offline download.
-  const PRELOAD_CACHE = 'noor-preload-v1';
   const session = (typeof NoorPlayback !== 'undefined')
     ? NoorPlayback.createSession() : null;
   let assignedGen = 0;
+  let assignedPlayGen = 0;
+  let switchingSrc = false;
+  let legacyPreloadPurged = false;
+  let preloadedNext = null; // { url, blobUrl, duration } — RAM only, never cached to disk
   const MAX_AUDIO_CACHE_BYTES = 250 * 1024 * 1024;
   const MAX_AUDIO_CACHE_FILES = 2500;
   let playGen = 0;
@@ -202,12 +202,20 @@
     }
   }
 
+  function clearPreloadedNext() {
+    if (preloadedNext) {
+      revokeBlobUrl(preloadedNext.blobUrl);
+      preloadedNext = null;
+    }
+  }
+
   function cancelPreload() {
     if (preloadAbort) {
       try { preloadAbort.abort(); } catch (e) {}
       preloadAbort = null;
     }
     preloadUrl = '';
+    clearPreloadedNext();
   }
 
   function currentBufferedToEnd() {
@@ -361,20 +369,17 @@
     return expectedFromMap(alignMem[rec + ':' + surahNum], ayahNum);
   }
 
-  // Preload the next ayah into the audio cache while current plays,
-  // so 'ended' advances instantly instead of a fresh network wait.
-  // Rules (1.7.5): only once the CURRENT ayah is fully buffered (the
-  // preload must never compete with the ayah being heard on a slow
-  // connection), the body is fully consumed and written to
-  // noor-audio-v1 explicitly (in the APK there is no service worker
-  // to cache it for us), an AbortController cancels it on any
-  // change/stop, and a failure clears preloadUrl so a later trigger
-  // can try again instead of the old fire-and-forget fetch(url)
-  // whose body was never read and whose failure was remembered
-  // forever.
+  // Preload the next ayah ONLY in RAM while current plays, so 'ended'
+  // advances smoothly without writing anything to noor-audio-v1 or any
+  // persistent cache (offline playback is strictly explicit via downloadSurah).
   function preloadNext() {
     try {
+      if (!legacyPreloadPurged && typeof caches !== 'undefined') {
+        legacyPreloadPurged = true;
+        caches.delete('noor-preload-v1').catch(function () {});
+      }
       if (!state.active || state.repeat || state.repeatLeft > 0) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       if (!currentBufferedToEnd()) return;
       let nSurah = state.surah, nAyah = null;
       if (state.rangeActive) {
@@ -386,7 +391,9 @@
       }
       if (!nAyah) return;
       const S = window.NoorApp.S;
-      const url = buildUrl(normalizeReciter(S.rec), nSurah, nAyah);
+      const activeRec = normalizeReciter(S.rec);
+      const url = buildUrl(activeRec, nSurah, nAyah);
+      if (preloadedNext && preloadedNext.url === url) return;
       if (url === preloadUrl) return;
       cancelPreload();
       preloadUrl = url;
@@ -394,20 +401,21 @@
       preloadAbort = ctrl;
       (async function () {
         try {
-          const expDur = expectedFromAlignMem(normalizeReciter(S.rec), nSurah, nAyah);
+          const expDur = expectedFromAlignMem(activeRec, nSurah, nAyah);
           if (typeof caches !== 'undefined') {
             const dlCache = await caches.open(AUDIO_CACHE);
-            const dv = await validateCachedEntry(dlCache, url, expDur);
-            if (dv && dv.ok) return;
-            const cache = await caches.open(PRELOAD_CACHE);
-            const v = await validateCachedEntry(cache, url, expDur);
-            if (v && v.ok) return;
-            if (v && !v.ok) await cache.delete(url).catch(function () {});
-            // Atomic: fetchVerifiedAudio returns only a complete,
-            // frame-validated body; an abort/truncation writes nothing.
-            const got = await fetchVerifiedAudio(url, ctrl ? ctrl.signal : null, expDur);
-            await putVerifiedAudio(cache, url, got.buf, got.info);
+            const hit = await dlCache.match(url);
+            if (hit) return; // already explicitly downloaded
           }
+          const got = await fetchVerifiedAudio(url, ctrl ? ctrl.signal : null, expDur);
+          if (preloadUrl !== url || !state.active) return;
+          clearPreloadedNext();
+          const blob = new Blob([got.buf], { type: 'audio/mpeg' });
+          preloadedNext = {
+            url: url,
+            blobUrl: URL.createObjectURL(blob),
+            duration: got.info.duration
+          };
         } catch (e) {
           if (preloadUrl === url) preloadUrl = ''; // allow a later retry
         } finally {
@@ -595,12 +603,17 @@
     return surahMap;
   }
 
+  function isCurrentAudioEvent() {
+    return !!(state.active && elAudio && elAudio.src &&
+      elAudio.src === assignedSrc && assignedPlayGen === playGen);
+  }
+
   function ensureAudioEl() {
     if (!elAudio) elAudio = document.getElementById('quran-audio');
     if (elAudio && !bound) {
       bound = true;
       elAudio.addEventListener('canplay', function () {
-        if (!state.active || elAudio.src !== assignedSrc) return;
+        if (!isCurrentAudioEvent()) return;
         state.loading = false;
         // Retry reload: seek back to where playback broke.
         if (pendingResume && pendingResume.gen === playGen &&
@@ -617,13 +630,13 @@
         preloadNext();
       });
       elAudio.addEventListener('canplaythrough', function () {
-        if (state.active && elAudio.src === assignedSrc) preloadNext();
+        if (isCurrentAudioEvent()) preloadNext();
       });
       elAudio.addEventListener('progress', function () {
-        if (state.active && elAudio.src === assignedSrc) preloadNext();
+        if (isCurrentAudioEvent()) preloadNext();
       });
       elAudio.addEventListener('playing', function () {
-        if (!state.active || elAudio.src !== assignedSrc) return;
+        if (!isCurrentAudioEvent()) return;
         if (session) session.markPlaying(assignedGen);
         state.loading = false;
         state.playing = true;
@@ -640,19 +653,24 @@
         preloadNext();
       });
       elAudio.addEventListener('play', function () {
-        if (!state.active || elAudio.src !== assignedSrc) return;
+        if (!isCurrentAudioEvent()) return;
         state.playing = true;
         armWatchdog();
         renderBar();
         syncMediaSession();
       });
       elAudio.addEventListener('waiting', function () {
-        if (state.active && elAudio.src === assignedSrc && !elAudio.paused) armWatchdog();
+        if (isCurrentAudioEvent() && !elAudio.paused) armWatchdog();
       });
       elAudio.addEventListener('pause', function () {
-        // Src-swap / force-reload pauses during loading or advancing
-        // are artefacts, not user pauses: ignoring them stops the
-        // play/pause button toggling erratically between ayahs.
+        // Ignore natural end-of-ayah pause (fires right before 'ended'),
+        // source-switch pauses during loading/advancing, stale queued
+        // pauses after play() has already resumed (!elAudio.paused), or
+        // events from a previous source/generation.
+        if (switchingSrc || !state.active || !elAudio.paused || elAudio.ended ||
+            elAudio.src !== assignedSrc || assignedPlayGen !== playGen) {
+          return;
+        }
         if (session && !session.markPaused(assignedGen)) return;
         stopWatchdog();
         playingSince = 0;
@@ -664,10 +682,10 @@
       });
       elAudio.addEventListener('timeupdate', syncWordHighlight);
       elAudio.addEventListener('stalled', function () {
-        if (state.active && elAudio.src === assignedSrc && !elAudio.paused) armWatchdog();
+        if (isCurrentAudioEvent() && !elAudio.paused) armWatchdog();
       });
       elAudio.addEventListener('ended', function () {
-        if (!state.active || elAudio.src !== assignedSrc) return;
+        if (!isCurrentAudioEvent()) return;
         // Exactly one accepted 'ended' per load, only from playing:
         // duplicate/stale/preload-adjacent ended events can no
         // longer jump the queue (1 -> 5 -> 3 -> 1).
@@ -679,7 +697,8 @@
         if (!exp && isFinite(elAudio.duration) && elAudio.duration > 0) {
           exp = elAudio.duration;
         }
-        if (exp > 1.5 && ct < exp - 1.5 && ct < exp * 0.85) {
+        if ((exp > 1.5 && ct < exp - 1.5 && ct < exp * 0.85) ||
+            (ct < 0.35 && (!isFinite(elAudio.duration) || elAudio.duration === 0 || elAudio.duration > 0.6))) {
           currentSuspect = true;
           onAudioFail('انقطعت التلاوة قبل نهاية الآية — جاري الاستئناف…', true, ct);
           return;
@@ -688,9 +707,10 @@
           ? NoorPlayback.nextTarget(state) : { action: 'stop' };
         if (next.action === 'repeat' || next.action === 'repeat-count') {
           if (next.action === 'repeat-count') { state.repeatLeft = next.left; renderBar(); }
+          const endPlayGen = playGen;
           if (session) { assignedGen = session.begin(); session.markPlaying(assignedGen); }
           elAudio.currentTime = 0;
-          elAudio.play().catch(function () { onAudioFail(); });
+          elAudio.play().catch(function () { if (endPlayGen === playGen) onAudioFail(); });
         } else if (next.action === 'play' || next.action === 'queue') {
           state.repeatMode = 1;
           state.repeatFor = '';
@@ -699,6 +719,7 @@
         } else {
           state.queue = null;
           assignedSrc = '';
+          assignedPlayGen = 0;
           playingSince = 0;
           state.repeatMode = 1;
           state.repeatFor = '';
@@ -714,7 +735,7 @@
       elAudio.addEventListener('error', function () {
         // Only the currently assigned source may fail the session; an
         // error from a source we already replaced/stopped is stale.
-        if (!state.active || !elAudio.src || elAudio.src !== assignedSrc) return;
+        if (!isCurrentAudioEvent()) return;
         onAudioFail('تعذّر تشغيل التلاوة — تحقق من الاتصال بالإنترنت.', true,
           elAudio.currentTime || 0);
       });
@@ -759,6 +780,8 @@
       return;
     }
     stopWordSync();
+    switchingSrc = false;
+    if (session) session.markError(assignedGen);
     resumeAfterFocusLoss = false;
     pendingFocusResume = false;
     pausedForFocusLoss = false;
@@ -947,7 +970,12 @@
             } catch (e) {}
           }
         }
-        navigator.mediaSession.setActionHandler('play', function () { if (state.active) retry(); });
+        navigator.mediaSession.setActionHandler('play', function () {
+          if (!state.active) return;
+          const a = ensureAudioEl();
+          if (a && a.paused) togglePlay(true);
+          else if (!a) retry(true);
+        });
         navigator.mediaSession.setActionHandler('pause', function () {
           resumeAfterFocusLoss = false;
           pendingFocusResume = false;
@@ -987,6 +1015,8 @@
   }
 
   function onNativeStartDenied(result) {
+    switchingSrc = false;
+    if (session) session.markError(assignedGen);
     const reason = result && result.reason ? result.reason : 'unknown';
     console.error('[NoorAudio] native playback start denied:', reason, result && result.message ? result.message : '');
     if (!state.active) return;
@@ -1050,7 +1080,11 @@
     plugin.addListener('mediaAction', function (ev) {
       const act = ev && ev.action ? ev.action : '';
       if (act === 'play') {
-        if (state.active) retry();
+        if (state.active) {
+          const a = ensureAudioEl();
+          if (a && a.paused) togglePlay(true);
+          else if (!a) retry(true);
+        }
       } else if (act === 'pause') {
         resumeAfterFocusLoss = false;
         pendingFocusResume = false;
@@ -1480,7 +1514,10 @@
     );
     if (!ok) return { cleared: false, reason: 'cancelled', files: stats.fileCount, estBytes: stats.estBytes };
     try {
-      if (typeof caches !== 'undefined') await caches.delete(AUDIO_CACHE);
+      if (typeof caches !== 'undefined') {
+        await caches.delete(AUDIO_CACHE);
+        await caches.delete('noor-preload-v1').catch(function () {});
+      }
     } catch (e) {
       console.error('[NoorAudio] clearAllAudioCache failed', e);
     }
@@ -1702,17 +1739,22 @@
   // uses the remote URL. A cached entry that is not plausible audio
   // (error page / truncated stub) is evicted and treated as a miss.
   async function resolvePlayableSrc(url, forceRemote, expectedDur) {
+    const isOnline = (typeof navigator === 'undefined' || navigator.onLine !== false);
+    if (!forceRemote && isOnline && preloadedNext && preloadedNext.url === url) {
+      const hit = preloadedNext;
+      preloadedNext = null;
+      if (preloadUrl === url) preloadUrl = '';
+      return { src: hit.blobUrl, blob: true, duration: hit.duration || 0, fromMemoryPreload: true };
+    }
     if (!forceRemote && typeof caches !== 'undefined') {
       try {
-        for (const cacheName of [AUDIO_CACHE, PRELOAD_CACHE]) {
-          const cache = await caches.open(cacheName);
-          const v = await validateCachedEntry(cache, url, expectedDur || 0);
-          if (v && v.ok) {
-            const blob = new Blob([v.buf], { type: 'audio/mpeg' });
-            return { src: URL.createObjectURL(blob), blob: true, duration: v.info.duration };
-          }
-          if (v && !v.ok) await cache.delete(url).catch(function () {});
+        const cache = await caches.open(AUDIO_CACHE);
+        const v = await validateCachedEntry(cache, url, expectedDur || 0);
+        if (v && v.ok) {
+          const blob = new Blob([v.buf], { type: 'audio/mpeg' });
+          return { src: URL.createObjectURL(blob), blob: true, duration: v.info.duration };
         }
+        if (v && !v.ok) await cache.delete(url).catch(function () {});
       } catch (e) {}
     }
     return { src: url, blob: false, duration: 0 };
@@ -1742,11 +1784,23 @@
     const audio = ensureAudioEl();
     if (!audio) return;
     const myGen = ++playGen;
+    switchingSrc = true;
+    assignedPlayGen = 0;
+    assignedSrc = ''; // invalidate old source identity immediately
+    if (session) assignedGen = session.begin();
+    pendingResume = null;
+    stopWatchdog();
+    stopWordSync();
+    if (!audio.paused) {
+      try { audio.pause(); } catch (e) {}
+    }
     if (!fromQueue) state.queue = null;
     if (!opts.internal) autoRetry = 0; // user-initiated: fresh budget
-    cancelPreload();
-    assignedSrc = ''; // invalidate old source identity immediately
-    pendingResume = null;
+    if (preloadAbort) {
+      try { preloadAbort.abort(); } catch (e) {}
+      preloadAbort = null;
+    }
+    preloadUrl = '';
     state.pausedForAdhan = false;
     if (!keepRepeat) {
       state.repeatMode = 1;
@@ -1761,7 +1815,11 @@
     const data = await window.NoorQuran.loadQuran();
     if (myGen !== playGen) return;
     const s = data.surahs[Number(surahNum) - 1];
-    if (!s) return;
+    if (!s) {
+      switchingSrc = false;
+      if (session) session.markIdle();
+      return;
+    }
     const aNum = Math.max(1, Math.min(s.ayahCount, Number(ayahNum) || 1));
 
     const surahChanged = state.surah !== s.number;
@@ -1782,6 +1840,7 @@
     if (window.NoorApp.recordResume) window.NoorApp.recordResume('listen', s.number, aNum);
 
     const url = buildUrl(activeRec, s.number, aNum);
+    if (preloadedNext && preloadedNext.url !== url) clearPreloadedNext();
     // A retry of a blob source that just failed, while online, means
     // the cached copy itself is suspect (truncated/corrupt): evict
     // it and fetch fresh instead of failing on the same bytes twice.
@@ -1795,35 +1854,28 @@
       } catch (e) {}
       if (myGen !== playGen) return;
     }
-    // Expected ayah length BEFORE resolving the source, so a cached
-    // truncation can be rejected against it. Bounded wait: alignment
-    // is a local file in the APK / IDB-cached on web; if it is slow,
-    // playback proceeds and the late result still arms the
-    // premature-'ended' guard.
+    // Load word-timing alignment without stalling first-tap playback:
+    // use cached in-memory alignment synchronously if ready, and populate
+    // in the background otherwise so user gesture stays intact.
     currentSegments = null;
     expectedDurSec = 0;
     expectedFor = activeRec + ':' + s.number + ':' + aNum;
-    const alignPromise = loadAlignmentForSurah(activeRec, s.number)
-      .catch(function () { return null; });
-    const alignMapNow = await Promise.race([
-      alignPromise,
-      new Promise(function (r) { setTimeout(function () { r(null); }, 800); })
-    ]);
-    if (myGen !== playGen) return;
     const applyAlign = function (map) {
-      if (!map || state.surah !== s.number || state.ayah !== aNum) return;
+      if (!map || state.surah !== s.number || state.ayah !== aNum || myGen !== playGen) return;
       currentSegments = sanitizeSegments(map[String(aNum)]);
       if (currentSegments && currentSegments.length) {
         expectedDurSec = currentSegments[currentSegments.length - 1][3] / 1000;
       }
       if (state.playing) startWordSync();
     };
-    if (alignMapNow) applyAlign(alignMapNow);
-    else alignPromise.then(function (map) { if (myGen === playGen) applyAlign(map); });
+    const memMap = alignMem[activeRec + ':' + s.number];
+    if (memMap) applyAlign(memMap);
+    else loadAlignmentForSurah(activeRec, s.number).then(applyAlign).catch(function () {});
 
     const resolved = await resolvePlayableSrc(url, evictBlob, expectedDurSec);
     if (myGen !== playGen) { if (resolved.blob) revokeBlobUrl(resolved.src); return; }
     if (!resolved.blob && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      switchingSrc = false;
       stopWatchdog();
       stopWordSync();
       resumeAfterFocusLoss = false;
@@ -1831,6 +1883,7 @@
       state.playing = false;
       state.loading = false;
       state.errorMsg = 'التلاوة تعمل بالإنترنت، ونزّل السورة لسماعها دون إنترنت. القراءة والتفسير يعملان دون إنترنت.';
+      if (session) session.markIdle();
       stopNativeService('offline');
       renderBar();
       highlightCurrent();
@@ -1847,8 +1900,9 @@
       try { audio.load(); } catch (e) {}
     }
     if (audio.src !== resolved.src) audio.src = resolved.src;
+    else { try { audio.currentTime = 0; } catch (e) {} }
     assignedSrc = resolved.src;
-    if (session) assignedGen = session.begin();
+    assignedPlayGen = myGen;
     currentRemoteUrl = url;
     currentWasBlob = resolved.blob;
     currentParsedDur = resolved.duration || 0;
@@ -1872,22 +1926,24 @@
     if (fromQueue && !nativeServiceStopped) {
       // Continuous advance within a playing session: focus/service
       // already held; just refresh metadata, never block the next
-      // ayah on a fresh focus request (intermittent denials were
-      // stopping playback between ayahs).
+      // ayah on a fresh focus request.
       state.playing = true;
       syncMediaSession();
     } else {
       const nativeOk = await ensureNativePlaying();
       if (myGen !== playGen) return;
       if (!nativeOk) {
+        switchingSrc = false;
         stopWatchdog();
         return;
       }
     }
 
+    switchingSrc = false;
     try {
       await audio.play();
       if (myGen !== playGen) return;
+      if (session) session.markPlaying(assignedGen);
       state.loading = false;
       state.playing = true;
       if (!playingSince) playingSince = Date.now();
@@ -1939,13 +1995,22 @@
         // Plain pause/resume: resume in place so position AND the
         // remaining repeat count survive untouched.
         if (userInitiated !== false) autoRetry = 0;
+        const myGen = playGen;
         ensureNativePlaying().then(function (ok) {
-          if (!ok) return;
-          audio.play().then(function () { armWatchdog(); })
-            .catch(function () { onAudioFail(); });
+          if (!ok || myGen !== playGen || !state.active) return;
+          switchingSrc = false;
+          audio.play().then(function () {
+            if (myGen === playGen) {
+              if (session) session.markPlaying(assignedGen);
+              armWatchdog();
+            }
+          }).catch(function () {
+            if (myGen === playGen) onAudioFail();
+          });
         });
       }
     } else {
+      switchingSrc = false;
       resumeAfterFocusLoss = false;
       pendingFocusResume = false;
       pausedForFocusLoss = false;
@@ -2043,9 +2108,11 @@
     if (state.active) {
       // Changing reciter restarts the ayah in the new voice but keeps
       // the repeat session (xN remaining / infinite / range).
+      clearPreloadedNext();
       play(state.surah, state.ayah, true, !!state.queue);
     } else {
       playGen++;
+      cancelPreload();
     }
   }
 
@@ -2122,6 +2189,7 @@
 
   function stop() {
     playGen++;
+    switchingSrc = false;
     resumeAfterFocusLoss = false;
     pendingFocusResume = false;
     pausedForFocusLoss = false;
@@ -2131,6 +2199,8 @@
     cancelPreload();
     playingSince = 0;
     assignedSrc = '';
+    assignedPlayGen = 0;
+    if (session) session.markIdle();
     pendingResume = null;
     currentRemoteUrl = '';
     currentWasBlob = false;

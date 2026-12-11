@@ -1,4 +1,4 @@
-const CACHE_STATIC = 'noor-static-v70';
+const CACHE_STATIC = 'noor-static-v71';
 const CACHE_DATA = 'noor-data-v6';
 // Audio cache name intentionally unchanged: bumping it would delete
 // every recitation the user has already downloaded.
@@ -307,71 +307,22 @@ function serveRecitationAudio(event, cache) {
       return verifiedAudioResponse(buf, info);
     }).catch(function () { return null; });
   }).then(function (hit) {
-    if (hit) return hit;
-    // Miss: always fetch the full file (strip Range) so the result
-    // is cacheable; a 206 partial can never be stored. The body is
-    // fully consumed and frame-validated BEFORE cache.put (atomic):
-    // a truncated/interrupted download writes nothing.
-    var headers = new Headers(req.headers);
-    headers.delete('range');
-    return fetch(req.url, { headers: headers }).then(function (net) {
-      if (!isCacheableAudio(net)) return net; // pass through, never cache
-      if (!range) {
-        // Online-first: stream to the element immediately (first tap
-        // must not wait for the whole file), verify + cache the clone
-        // in the background. A truncated body is never stored.
-        var forCache = net.clone();
-        event.waitUntil(forCache.arrayBuffer().then(function (buf) {
-          var enc = String(net.headers.get('content-encoding') || '');
-          var cl = Number(net.headers.get('content-length'));
-          var info = (!enc && cl > 0 && buf.byteLength !== cl)
-            ? null : parseMp3Frames(new Uint8Array(buf));
-          if (!info) return null;
-          return cache.put(req.url, verifiedAudioResponse(buf, info)).then(function () {
-            audioPutsSinceTrim++;
-            if (audioPutsSinceTrim >= 20) {
-              audioPutsSinceTrim = 0;
-              return trimAudioCache();
-            }
-            return null;
-          });
-        }).catch(function () {}));
-        return net;
-      }
-      return net.arrayBuffer().then(function (buf) {
-        var enc = String(net.headers.get('content-encoding') || '');
-        var cl = Number(net.headers.get('content-length'));
-        var info = (!enc && cl > 0 && buf.byteLength !== cl)
-          ? null : parseMp3Frames(new Uint8Array(buf));
-        if (!info) {
-          // Truncated/invalid body: serve what arrived (element may
-          // still error visibly) but never store it as downloaded.
-          return audioResponse(buf, 200, 'audio/mpeg', { 'Content-Length': String(buf.byteLength) });
-        }
-        var stored = verifiedAudioResponse(buf, info);
-        event.waitUntil(cache.put(req.url, stored.clone()).catch(function () {})
-          .then(function () {
-            audioPutsSinceTrim++;
-            if (audioPutsSinceTrim >= 20) {
-              audioPutsSinceTrim = 0;
-              return trimAudioCache();
-            }
-            return null;
-          }));
-        return stored;
-      });
-    });
-  }).then(function (full) {
-    if (!full || full.status !== 200) return full;
-    var ct = full.headers.get('content-type') || 'audio/mpeg';
+    if (!hit) {
+      // Online by default: pass through straight to the network and
+      // never auto-populate CACHE_AUDIO during online playback.
+      // Explicit offline audio is written strictly by downloadSurah().
+      return fetch(req);
+    }
+    if (hit.status !== 200) return hit;
+    var ct = hit.headers.get('content-type') || 'audio/mpeg';
     if (!range) {
       // Re-wrap so Accept-Ranges is advertised even for entries
       // cached before this worker version.
-      return audioResponse(full.body, 200, ct,
-        full.headers.get('content-length')
-          ? { 'Content-Length': full.headers.get('content-length') } : null);
+      return audioResponse(hit.body, 200, ct,
+        hit.headers.get('content-length')
+          ? { 'Content-Length': hit.headers.get('content-length') } : null);
     }
-    return full.arrayBuffer().then(function (buf) {
+    return hit.arrayBuffer().then(function (buf) {
       var total = buf.byteLength;
       var r = parseRangeHeader(range, total);
       if (r === 'unsatisfiable') {
