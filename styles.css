@@ -20,6 +20,7 @@
   font-weight: 400;
   font-style: normal;
   font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
 }
 
 @font-face {
@@ -28,6 +29,7 @@
   font-weight: 700;
   font-style: normal;
   font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
 }
 
 @font-face {
@@ -700,9 +702,6 @@ body.sepia .mushaf-page {
 button, a, .tasbeeh-btn, .qtile, .chip, select {
   -webkit-tap-highlight-color: transparent;
 }
-button:focus, button:focus-visible, .tasbeeh-btn:focus {
-  outline: none;
-}
 
 /* Tasbeeh — real misbaha beads */
 .tasbeeh-wrap {
@@ -815,8 +814,12 @@ input[type="range"] {
   height: 4px;
   border-radius: 999px;
   background: #d5ded8;
-  outline: none;
   margin: 8px 0;
+}
+
+input[type="range"]:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 4px;
 }
 
 input[type="range"]::-webkit-slider-thumb {
@@ -1290,8 +1293,8 @@ input[type="range"]::-moz-range-track {
 .ph-lbl{font-size:.68rem;color:var(--ssub)}
 .ph-nm{font-size:1.3rem;font-weight:700;margin:2px 0 8px;line-height:1.2}
 .ph-home .ph-nm{font-size:1.05rem;margin:1px 0 6px}
-.ph-pill{display:inline-block;font-size:.7rem;color:var(--ssub);border:1px solid var(--ssub);border-radius:999px;padding:4px 11px;font-variant-numeric:tabular-nums}
-.ph-time{font-size:2.7rem;font-weight:700;line-height:1;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.ph-pill{display:inline-block;font-size:.7rem;color:var(--ssub);border:1px solid var(--ssub);border-radius:999px;padding:4px 11px;font-variant-numeric:tabular-nums;unicode-bidi:isolate}
+.ph-time{font-size:2.7rem;font-weight:700;line-height:1;letter-spacing:-1px;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
 .ph-home .ph-time{font-size:2.1rem}
 .ph-sil{position:absolute;bottom:0;left:0;width:100%;height:92px;z-index:1}
 .ph-home .ph-sil{height:56px}
@@ -1672,14 +1675,10 @@ body.dark .name-sheet-expl{border-top-color:rgba(255,255,255,.1)}
   background: var(--surface);
 }
 .home-ayah-text {
-  font-family: 'Amiri Quran', 'Scheherazade New', serif;
-  font-size: 1rem;
-  line-height: 1.95;
+  font-family: 'Scheherazade', 'AmiriQuran', serif;
+  font-size: 1.05rem;
+  line-height: 2.1;
   color: var(--text);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 .home-ayah-card small {
   display: block;

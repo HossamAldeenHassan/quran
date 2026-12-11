@@ -374,14 +374,14 @@
         '<div class="ph-in">' +
           '<div class="ph-top">' +
             '<div><div class="ph-city">' + (homeCity || 'مواقيت الصلاة') + '</div>' +
-              '<div class="ph-hij">' + hijriStr + '</div></div>' +
-            '<div class="ph-qib"><div class="ph-deg">القبلة ' + (homeQibla === null ? '—' : N(String(homeQibla)) + '°') + '</div></div>' +
+              '<div class="ph-hij"><bdi>' + hijriStr + '</bdi></div></div>' +
+            '<div class="ph-qib"><div class="ph-deg">القبلة ' + (homeQibla === null ? '—' : '<bdi dir="ltr">' + N(String(homeQibla)) + '°</bdi>') + '</div></div>' +
           '</div>' +
           '<div class="ph-mid">' +
             '<div><div class="ph-lbl">الصلاة القادمة</div>' +
               '<div class="ph-nm" id="home-np-name">' + (nextPrayer ? nextPrayer.name : 'مواقيت الصلاة') + '</div>' +
-              '<div class="ph-pill" id="home-np-cd">' + (nextPrayer ? 'باقي ' + N(nextPrayer.countdown) : 'عرض المواقيت') + '</div></div>' +
-            '<div class="ph-time" id="home-np-time">' + (nextPrayer ? N(nextPrayer.time) : '') + '</div>' +
+              '<div class="ph-pill" id="home-np-cd">' + (nextPrayer ? 'باقي <bdi dir="ltr">' + N(nextPrayer.countdown) + '</bdi>' : 'عرض المواقيت') + '</div></div>' +
+            '<div class="ph-time" id="home-np-time">' + (nextPrayer ? '<bdi dir="ltr">' + N(nextPrayer.time) + '</bdi>' : '') + '</div>' +
           '</div>' +
         '</div>' +
         kaabaSvg +
@@ -400,7 +400,7 @@
     const continueParts = continueTarget.split('-');
     const estPct = Math.max(0, Math.min(100, Math.round(((Number(S.mp) || 1) / 604) * 100)));
     const continueSub = S.last
-      ? 'سورة ' + N(continueParts[0]) + ' · الآية ' + N(continueParts[1] || 1) + ' · ' + N(estPct) + '% من المصحف'
+      ? 'سورة <bdi dir="ltr">' + N(continueParts[0]) + '</bdi> · الآية <bdi dir="ltr">' + N(continueParts[1] || 1) + '</bdi> · <bdi dir="ltr">' + N(estPct) + '%</bdi> من المصحف'
       : 'سُورَةُ ٱلْفَاتِحَةِ · الآية 1 · 0% من المصحف';
     const continueCard =
       '<div class="card hm-continue">' +
@@ -438,12 +438,12 @@
           khatmahCard =
             '<div class="card hm-wird">' +
               '<div class="row" style="margin-bottom:6px">' +
-                '<b style="font-size:0.94rem">' + icon('target', 17) + ' ورد اليوم (' + N(ks.pct) + '%)</b>' +
-                '<span class="mut" style="font-size:0.8rem">' + N(ks.completedPages) + ' / 604 صفحة</span>' +
+                '<b style="font-size:0.94rem">' + icon('target', 17) + ' ورد اليوم (<bdi dir="ltr">' + N(ks.pct) + '%</bdi>)</b>' +
+                '<span class="mut" style="font-size:0.8rem"><bdi dir="ltr">' + N(ks.completedPages) + ' / 604</bdi> صفحة</span>' +
               '</div>' +
               '<div class="progress-bar" style="height:8px;margin:4px 0 8px"><div class="progress-fill" style="width:' + ks.pct + '%"></div></div>' +
               '<div class="row">' +
-                '<span class="mut" style="font-size:0.8rem">' + (ks.isDone ? 'مبارك إتمام الختمة!' : 'اليوم: صـ ' + N(ks.fromPage) + ' – ' + N(ks.toPage)) + '</span>' +
+                '<span class="mut" style="font-size:0.8rem">' + (ks.isDone ? 'مبارك إتمام الختمة!' : 'اليوم: صـ <bdi dir="ltr">' + N(ks.fromPage) + ' – ' + N(ks.toPage) + '</bdi>') + '</span>' +
                 '<div class="actions-row" style="margin-top:0">' +
                   (ks.isDone ? '' : '<button class="btn hm-sm-btn" type="button" onclick="NoorApp.go(\'mushaf\',\'' + ks.fromPage + '\')">اقرأ الورد</button>') +
                   '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'khatmah\')">التفاصيل</button>' +
@@ -635,6 +635,7 @@
       '</div>' +
       '<div class="card">' +
         '<b>عن التطبيق والمصادر</b>' +
+        '<p class="mut">نص القرآن مكتوب بالرسم العثماني كما في المصحف المدني، فبعض الكلمات تختلف كتابتها عن الإملاء الحديث (مثل: الصلوة، الزكوة، القرءان، ءادم، إبرٰهيم بالألف الصغيرة) وهذا هو رسم المصحف الصحيح وليس خطأً إملائيًا.</p>' +
         '<p class="mut" style="margin-bottom:0">نص القرآن العثماني: Tanzil / AlQuran Cloud (CC BY 3.0) · التفسير: spa5k/tafsir_api (MIT) · متشابهات القرآن: مجموعة بيانات مفتوحة (CC0) · تتبع التلاوة بالذكاء الاصطناعي: Tilawa (tilawa.dev) · مواقيت التلاوة كلمة بكلمة: cpfair/quran-align (CC BY 4.0) · خط المصحف: Scheherazade New (SIL OFL) وAmiri Quran · الأحاديث: fawazahmed0/hadith-api وAhmedBaset · الأذكار وأسماء الله الحسنى: rn0x · الحساب الفلكي للمواقيت: batoulapps/adhan-js (MIT).</p>' +
       '</div>';
   }

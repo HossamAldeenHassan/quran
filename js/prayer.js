@@ -392,12 +392,12 @@
   function calculateForOffset(dayOffset) {
     if (typeof window.adhan === 'undefined') return [];
     const tz = getTz();
-    const targetInstant = new Date(Date.now() + (dayOffset || 0) * 86400000);
-    const parts = getParts(targetInstant, tz);
+    const parts = getParts(new Date(), tz);
     const loc = getCoords();
     const coords = new window.adhan.Coordinates(loc.lat, loc.lng);
     const params = getParams();
-    const dateForDay = new Date(parts.year, parts.month - 1, parts.day, 12, 0, 0);
+    // إضافة أيام تقويمية (لا 24 ساعة) حتى لا يتكرر يوم عند تغيير التوقيت الصيفي
+    const dateForDay = new Date(parts.year, parts.month - 1, parts.day + (dayOffset || 0), 12, 0, 0);
     const pt = new window.adhan.PrayerTimes(coords, dateForDay, params);
 
     const pairs = [
@@ -531,7 +531,10 @@
     const N = window.NoorApp.N;
     try {
       const cancelList = [];
+      // النطاق القديم (100-139) حتى لا تتكرر تنبيهات النسخة السابقة بعد التحديث
       for (let id = 100; id < 140; id++) cancelList.push({ id: id });
+      // النطاق الجديد: 14 يومًا × 5 صلوات × (الوقت + تنبيه مسبق) = 140 معرّفًا
+      for (let id = 1000; id < 1140; id++) cancelList.push({ id: id });
       await ln.cancel({ notifications: cancelList });
       if (!S.n || !S.n.on) return;
 
@@ -551,21 +554,25 @@
 
       const loc = getCoords();
       const items = [];
-      let nextId = 100;
       const qDeg = (typeof window.adhan !== 'undefined')
       ? Math.round(window.adhan.Qibla(new window.adhan.Coordinates(loc.lat, loc.lng)))
       : null;
     const nowMs = Date.now();
 
-      for (let dayOff = 0; dayOff <= 1; dayOff++) {
+      // جدولة 14 يومًا مقدمًا حتى لا تنقطع التنبيهات إن لم يُفتح التطبيق
+      for (let dayOff = 0; dayOff < 14; dayOff++) {
         const dayTimes = calculateForOffset(dayOff);
+        let prayerIndex = 0;
         for (let i = 0; i < dayTimes.length; i++) {
           const p = dayTimes[i];
           if (p.name === 'الشروق') continue;
+          // معرّف ثابت لكل صلاة: الأساس للوقت، والأساس+1 للتنبيه المسبق
+          const baseId = 1000 + dayOff * 10 + prayerIndex * 2;
+          prayerIndex++;
           const tMs = p.date.getTime();
           if (tMs > nowMs + 5000) {
             items.push({
-              id: nextId++,
+              id: baseId,
               title: 'حان الآن موعد ' + p.name,
               body: p.name + ' (' + N(p.time) + ') – ' + loc.name,
               channelId: 'noor-prayer',
@@ -577,7 +584,7 @@
             const preMs = tMs - Number(S.n.pre) * 60000;
             if (preMs > nowMs + 5000) {
               items.push({
-                id: nextId++,
+                id: baseId + 1,
                 title: 'بقي ' + N(S.n.pre) + ' دقيقة على ' + p.name,
                 body: p.name + ' الساعة ' + N(p.time) + ' – ' + loc.name,
                 channelId: 'noor-prayer',
@@ -690,13 +697,13 @@
     const homeNpCd = document.getElementById('home-np-cd');
     const N = window.NoorApp.N;
     const tmEl = document.getElementById('prayer-next-time');
-    if (cdEl) cdEl.textContent = info.countdownShort || N(info.countdown);
+    if (cdEl) cdEl.innerHTML = '<bdi>' + (info.countdownShort || N(info.countdown)) + '</bdi>';
     if (nmEl) nmEl.textContent = info.name;
-    if (tmEl) tmEl.textContent = N(info.time);
+    if (tmEl) tmEl.innerHTML = '<bdi dir="ltr">' + N(info.time) + '</bdi>';
     if (homeEl) homeEl.textContent = 'الصلاة القادمة: ' + info.name + ' (' + N(info.time) + ') · بعد ' + N(info.countdown);
     if (homeNpName) homeNpName.textContent = info.name;
-    if (homeNpTime) homeNpTime.textContent = N(info.time);
-    if (homeNpCd) homeNpCd.textContent = 'باقي ' + N(info.countdown);
+    if (homeNpTime) homeNpTime.innerHTML = '<bdi dir="ltr">' + N(info.time) + '</bdi>';
+    if (homeNpCd) homeNpCd.innerHTML = 'باقي <bdi dir="ltr">' + N(info.countdown) + '</bdi>';
     checkNotifications(info.nowParts);
   }
 
@@ -1116,12 +1123,12 @@
     const tableHtml = '<div class="ph-table">' +
       times.map(function (p) {
         return '<div class="ph-row' + (p.name === actName ? ' act' : '') + '">' + prayerIcon(p.name) +
-          '<b>' + p.name + '</b><span class="tm">' + N(p.time) + '</span></div>';
+          '<b>' + p.name + '</b><span class="tm"><bdi dir="ltr">' + N(p.time) + '</bdi></span></div>';
       }).join('') + '</div>';
     const nb = nightBounds();
     const nightHtml = nb
-      ? '<div class="ph-night"><div><span>منتصف الليل</span><b>' + N(getParts(nb.mid, getTz()).time12) + '</b></div>' +
-        '<div><span>الثلث الأخير</span><b>' + N(getParts(nb.third, getTz()).time12) + '</b></div></div>'
+      ? '<div class="ph-night"><div><span>منتصف الليل</span><b><bdi dir="ltr">' + N(getParts(nb.mid, getTz()).time12) + '</bdi></b></div>' +
+        '<div><span>الثلث الأخير</span><b><bdi dir="ltr">' + N(getParts(nb.third, getTz()).time12) + '</bdi></b></div></div>'
       : '';
 
     app.innerHTML =
@@ -1133,15 +1140,15 @@
         '<div class="ph-in">' +
           '<div class="ph-top">' +
             '<div><div class="ph-city">' + loc.name + '</div>' +
-              '<div class="ph-hij">' + hijriFull(new Date()) + '</div></div>' +
+              '<div class="ph-hij"><bdi>' + hijriFull(new Date()) + '</bdi></div></div>' +
             '<div class="ph-qib"><div class="ph-compass"><div class="ph-needle" style="transform:rotate(' + (qDeg === null ? 0 : qDeg) + 'deg)"></div></div>' +
-              '<div class="ph-deg">القبلة ' + (qDeg === null ? '—' : N(String(qDeg)) + '°') + '</div></div>' +
+              '<div class="ph-deg">القبلة ' + (qDeg === null ? '—' : '<bdi dir="ltr">' + N(String(qDeg)) + '°</bdi>') + '</div></div>' +
           '</div>' +
           '<div class="ph-mid">' +
             '<div><div class="ph-lbl">الصلاة القادمة</div>' +
               '<div class="ph-nm" id="prayer-next-name">' + (info ? info.name : '—') + '</div>' +
-              '<div class="ph-pill">باقي <span id="prayer-countdown">' + (info ? (info.countdownShort || N(info.countdown)) : '—') + '</span></div></div>' +
-            '<div class="ph-time" id="prayer-next-time">' + (info ? N(info.time) : '—') + '</div>' +
+              '<div class="ph-pill">باقي <span id="prayer-countdown"><bdi>' + (info ? (info.countdownShort || N(info.countdown)) : '—') + '</bdi></span></div></div>' +
+            '<div class="ph-time" id="prayer-next-time"><bdi dir="ltr">' + (info ? N(info.time) : '—') + '</bdi></div>' +
           '</div>' +
         '</div>' +
         KAABA_SVG +
@@ -1266,7 +1273,7 @@
     const infoEl = document.getElementById('qibla-info');
     const needle = document.getElementById('qibla-needle');
     const N = window.NoorApp.N;
-    if (infoEl) infoEl.innerHTML = 'اتجاه القبلة: <b>' + N(Math.round(qiblaBearing)) + '°</b> من الشمال الحقيقي ' + note;
+    if (infoEl) infoEl.innerHTML = 'اتجاه القبلة: <b><bdi dir="ltr">' + N(Math.round(qiblaBearing)) + '°</bdi></b> من الشمال الحقيقي ' + note;
     if (needle) needle.style.transform = 'rotate(' + qiblaBearing + 'deg)';
   }
 

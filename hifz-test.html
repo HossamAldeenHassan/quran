@@ -37,6 +37,9 @@
     .rev-row b { color: #b3261e; }
     .rev-row s { color: var(--muted); }
     .hint-strip[hidden] { display: none !important; }
+    .q-word.peek { filter: none; opacity: 1; background: rgba(212,175,55,0.35); outline: 1px dashed var(--gold); }
+    .q-word.due { outline: 2px dashed var(--gold); outline-offset: 1px; }
+    .q-word.revealed { outline: 1px dashed var(--gold); outline-offset: 1px; }
     .hint-strip { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; font-weight: 700; color: var(--accent); font-size: 0.88rem; }
   </style>
   <script type="importmap">
@@ -96,6 +99,7 @@
       <div id="q-alert" class="hint-strip" hidden></div>
       <div id="q-stage" class="card"></div>
       <div class="actions-row">
+        <button id="btn-peek" class="btn btn-outline" type="button">ورّيني الكلمات</button>
         <button id="btn-quit" class="btn btn-outline" type="button">إنهاء وعرض النتيجة</button>
       </div>
     </section>
@@ -119,7 +123,7 @@
     let tilawa = null, tilawaLoading = null;
     let session = null, mic = null;
 
-    const S = { scope: 'surah', mode: 'voice', qs: [], i: 0, score: 0, wrong: [], errors: 0, running: false, blocked: null, run: [], completed: 0 };
+    const S = { scope: 'surah', mode: 'voice', qs: [], i: 0, score: 0, wrong: [], errors: 0, running: false, notes: [], run: [], completed: 0 };
 
     const TOTAL_Q = 10;
 
@@ -330,51 +334,282 @@
       qBar.style.width = '0%';
     }
 
-    function vAyahEl(ayah) { return stageEl.querySelector('.v-ayah[data-ayah="' + ayah + '"]'); }
+    /* ===== تسميع صارم بمؤشر تسلسلي تملكه الصفحة (نفس مبدأ صفحة التسميع) =====
+       الصح أخضر والمؤشر يمشي، الغلط أحمر والمؤشر يقف لحد ما يتنطق صح،
+       وغلط التشكيل/المد أصفر ويتسجل والمؤشر يمشي. أي قفزة لقدام لا تُقبل. */
+    const YELLOW_CLASSES = ['short_vowel', 'missing_shadda', 'madd_natural'];
+    function isYellowCls(c) {
+      const v = String(c || '');
+      return YELLOW_CLASSES.indexOf(v) >= 0 || v.indexOf('consonant_') === 0;
+    }
+    const RED_CLASSES = ['wrong_word', 'omitted_word', 'skipped_passage'];
+    const LOOKAHEAD = 2;
+    const SPAN_LOOKAHEAD = 4;
 
-    function vCurrentGate() {
-      const list = [...stageEl.querySelectorAll('.v-ayah')];
-      for (const a of list) {
-        if (a.querySelector('.q-word:not(.ok)')) return { ayah: Number(a.dataset.ayah), el: a };
+    let words = [];
+    let ptr = 0;
+    let furthestHeard = -1;
+    let jumpNotedFor = -1;
+    let autoFinishing = false;
+
+    function buildWordList() {
+      words = Array.from(stageEl.querySelectorAll('.q-word')).map(el => {
+        const p = (el.dataset.sa || '').split(':');
+        return {
+          ayah: Number(p[1]), word: Number(p[2]), el, text: el.textContent.trim(),
+          prompt: Number(p[2]) === 1,
+          status: 'pending', revealed: false, reds: 0, corrected: false, yellowLabel: ''
+        };
+      });
+      ptr = 0;
+      furthestHeard = -1;
+      jumpNotedFor = -1;
+      autoFinishing = false;
+    }
+
+    function wordIndex(ayah, word) {
+      for (let i = 0; i < words.length; i++) {
+        if (words[i].ayah === ayah && words[i].word === word) return i;
       }
-      return null;
+      return -1;
     }
 
-    function vAyahDone(ayah) {
-      const a = vAyahEl(ayah);
-      return a ? !a.querySelector('.q-word:not(.ok)') : false;
+    function paintWord(w) {
+      const el = w.el;
+      el.classList.remove('ok', 'err', 'err-h', 'peek', 'due', 'revealed');
+      if (w.status === 'ok') { el.classList.remove('masked'); el.classList.add('ok'); }
+      else if (w.status === 'yellow') { el.classList.remove('masked'); el.classList.add('err-h'); }
+      else if (w.status === 'red') { el.classList.remove('masked'); el.classList.add('err'); }
+      else if (w.revealed) { el.classList.remove('masked'); el.classList.add('peek'); }
+      else if (!w.prompt) el.classList.add('masked');
+      else el.classList.remove('masked');
+      if (w.revealed && w.status !== 'pending') el.classList.add('revealed');
     }
 
-    function vFlagBefore(ayah, word) {
-      const a = vAyahEl(ayah); const out = []; let first = word;
-      if (!a) return out;
-      for (const w of a.querySelectorAll('.q-word')) {
-        const idx = Number((w.dataset.sa || '').split(':')[2]);
-        if (idx >= word) break;
-        if (!w.classList.contains('ok')) {
-          if (first === word) first = idx;
-          w.classList.remove('masked'); w.classList.add('err'); out.push(w.textContent.trim());
+    function markDueWord() {
+      stageEl.querySelectorAll('.q-word.due').forEach(x => x.classList.remove('due'));
+      const w = words[ptr];
+      if (w) w.el.classList.add('due');
+    }
+
+    function redLabel(cls) {
+      return {
+        wrong_word: 'الكلمة غلط',
+        omitted_word: 'كلمة ناقصة',
+        skipped_passage: 'تجاوز مقطع',
+        added_word: 'كلمة زايدة'
+      }[cls] || 'لفظ غلط';
+    }
+
+    function yellowLabel(cls) {
+      return {
+        short_vowel: 'حركة/تشكيل غلط',
+        missing_shadda: 'شدّة ناقصة',
+        madd_natural: 'مدّ ناقص'
+      }[cls] || 'مخرج حرف يحتاج ضبط';
+    }
+
+    function addNote(kind, w, label) {
+      if (!w) return;
+      const key = kind + ':' + w.ayah + ':' + w.word;
+      const found = S.notes.find(n => n.key === key);
+      if (found) found.label = label;
+      else S.notes.push({ key, kind, ayah: w.ayah, word: w.word, wordText: w.text, label });
+    }
+
+    function showQAlert(text) {
+      qAlert.hidden = false;
+      qAlert.textContent = text;
+    }
+
+    function promptRepeat(w, cls) {
+      showQAlert(cls === 'omitted_word'
+        ? 'نسيت كلمة في الآية ' + arN(w.ayah) + ' — قولها عشان تكمّل، أو دوس «ورّيني الكلمات»'
+        : redLabel(cls) + ' في الآية ' + arN(w.ayah) + ' — أعِد الكلمة المعلّمة صح');
+    }
+
+    function promptReturn() {
+      const cur = words[ptr];
+      if (!cur) return;
+      showQAlert('انتقلت لقدام قبل ما تخلّص — ارجع للآية ' + arN(cur.ayah) + ' واقرأ من الكلمة المعلّمة');
+    }
+
+    function refreshProgress() {
+      const done = S.run.filter(a => {
+        const ws = words.filter(w => w.ayah === a.ayah);
+        return ws.length && ws.every(w => w.status === 'ok' || w.status === 'yellow');
+      }).length;
+      if (done > S.completed) {
+        S.completed = done;
+        buzz(25);
+        if (ptr < words.length) showQAlert('✓ خلّصت آية — كمّل');
+      }
+      qScore.textContent = arN(S.completed) + ' خلّصتها';
+      qBar.style.width = (S.run.length ? Math.round((S.completed / S.run.length) * 100) : 0) + '%';
+    }
+
+    function acceptThrough(endIdx, spanCoversPtr) {
+      let i = ptr;
+      while (i <= endIdx && i < words.length) {
+        const w = words[i];
+        /* الكلمة الحمراء عند المؤشر تُقبل لو مدى المطابقة مغطيها (أعادها صح وكمل)
+           أو الموضع وقف عندها هي؛ غير كده المؤشر يقف ولا تُحسب اللي بعدها */
+        if (w.status === 'red' && endIdx > i && !(i === ptr && spanCoversPtr)) break;
+        if (w.status === 'pending' || w.status === 'red') {
+          if (w.status === 'red') w.corrected = true;
+          w.status = w.yellowLabel ? 'yellow' : 'ok';
+          paintWord(w);
         }
+        i++;
       }
-      out.firstWord = first;
-      return out;
+      if (i > ptr) ptr = i;
+      while (ptr < words.length && (words[ptr].status === 'ok' || words[ptr].status === 'yellow')) ptr++;
+      furthestHeard = Math.max(furthestHeard, ptr - 1);
+      markDueWord();
+      refreshProgress();
     }
 
-    function vFlagRest(ayah) {
-      const a = vAyahEl(ayah); if (!a) return 0;
-      let n = 0;
-      a.querySelectorAll('.q-word').forEach(w => { if (!w.classList.contains('ok')) { w.classList.remove('masked'); w.classList.add('err'); n++; } });
-      return n;
+    function maybeAutoFinish() {
+      if (S.running && words.length && ptr >= words.length && !autoFinishing) {
+        autoFinishing = true;
+        setTimeout(() => { finish(); }, 500);
+      }
     }
 
-    function isYellow(c) {
-      return /^(short_vowel|madd|missing_shadda|harf_|ghunna|qalqala)/.test(String(c || ''));
+    function holdJump() {
+      const cur = words[ptr];
+      if (!cur) return;
+      promptReturn();
+      buzz([90, 70, 90]);
+      if (jumpNotedFor !== ptr) {
+        jumpNotedFor = ptr;
+        S.errors++;
+        addNote('skip', cur, 'تجاوز قبل الإتمام');
+      }
+    }
+
+    function onPosition(ev, surah) {
+      if (ev.state !== 'locked') return;
+      const cand = ev.observed && ev.observed[0];
+      if (!cand || !cand.word || cand.word.surah !== surah) return;
+      const endIdx = wordIndex(cand.word.ayah, cand.word.word);
+      if (endIdx < 0) {
+        const lastAyah = words.length ? words[words.length - 1].ayah : 0;
+        if (cand.word.ayah > lastAyah && ptr < words.length) holdJump();
+        return;
+      }
+      if (endIdx < ptr) return;
+      const startRef = cand.span && cand.span.start;
+      const startIdx = (startRef && startRef.surah === surah) ? wordIndex(startRef.ayah, startRef.word) : -1;
+      const coversPtr = startIdx >= 0 && startIdx <= ptr;
+      const jump = endIdx - ptr;
+      if (jump > (coversPtr ? SPAN_LOOKAHEAD : LOOKAHEAD)) {
+        const cur = words[ptr];
+        if (cur && cur.status === 'red' && endIdx <= furthestHeard + LOOKAHEAD) {
+          furthestHeard = Math.max(furthestHeard, endIdx);
+          return;
+        }
+        holdJump();
+        return;
+      }
+      const before = ptr;
+      acceptThrough(endIdx, coversPtr);
+      if (ptr === before && words[ptr] && words[ptr].status === 'red' && endIdx > ptr) {
+        furthestHeard = Math.max(furthestHeard, endIdx);
+        promptRepeat(words[ptr], 'wrong_word');
+        return;
+      }
+      maybeAutoFinish();
+    }
+
+    function onChecker(ev, surah) {
+      const loc = ev.location || {};
+      if (loc.surah && loc.surah !== surah) return;
+      const cls = ev.errorClass || '';
+      const idx = loc.word ? wordIndex(loc.ayah, loc.word) : -1;
+
+      if (isYellowCls(cls)) {
+        if (ev.state !== 'confirmed' || idx < 0 || idx > ptr + SPAN_LOOKAHEAD) return;
+        const w = words[idx];
+        if (!w.yellowLabel) {
+          w.yellowLabel = yellowLabel(cls);
+          if (w.status === 'ok') w.status = 'yellow';
+          paintWord(w);
+          markDueWord();
+          addNote('yellow', w, w.yellowLabel);
+        }
+        return;
+      }
+
+      if (cls === 'added_word') {
+        if (ev.state === 'confirmed' && idx >= 0 && idx <= ptr + SPAN_LOOKAHEAD) {
+          addNote('added', words[idx], 'كلمة زايدة');
+        }
+        return;
+      }
+
+      if (RED_CLASSES.indexOf(cls) < 0) return;
+
+      if (ev.state === 'resolved') {
+        if (idx < 0) return;
+        const w = words[idx];
+        if (w.status === 'red') {
+          w.corrected = true;
+          w.status = w.yellowLabel ? 'yellow' : 'ok';
+          paintWord(w);
+          addNote('corrected', w, 'غلط وصحّحها');
+          if (idx === ptr) {
+            ptr++;
+            acceptThrough(furthestHeard);
+          }
+          showQAlert('✓ رجعت صح — كمّل');
+          markDueWord();
+          maybeAutoFinish();
+        }
+        return;
+      }
+
+      if (ev.state === 'uncertain') {
+        if (idx >= 0 && idx <= ptr + SPAN_LOOKAHEAD) addNote('uncertain', words[idx], 'موضع غير مؤكد — راجعه');
+        return;
+      }
+
+      if (idx < 0) {
+        if (cls === 'skipped_passage' && ev.state === 'confirmed' && words[ptr]) {
+          S.errors++;
+          addNote('skip', words[ptr], 'تجاوز مقطع');
+          promptReturn();
+          buzz([90, 70, 90]);
+        }
+        return;
+      }
+      if (idx > ptr + SPAN_LOOKAHEAD) return;
+      const w = words[idx];
+      if (ev.state === 'confirmed') {
+        w.reds++;
+        S.errors++;
+        addNote('red', w, redLabel(cls));
+      }
+      if (w.status !== 'red') {
+        w.status = 'red';
+        paintWord(w);
+      }
+      if (idx < ptr) {
+        furthestHeard = Math.max(furthestHeard, ptr - 1);
+        ptr = idx;
+      }
+      markDueWord();
+      w.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      promptRepeat(w, cls);
+      buzz(ev.state === 'confirmed' ? [90, 70, 90] : [60]);
     }
 
     async function startVoice() {
       S.run = buildVoiceRun();
       if (!S.run.length) { alert('مفيش آيات في المدى ده'); return; }
       renderVoiceRun();
+      buildWordList();
+      markDueWord();
       qAlert.hidden = false;
       if (!tilawa) {
         qAlert.textContent = 'لسه بيجهز النموذج… استنى ثانية ودوس «ابدأ الاختبار» تاني';
@@ -383,72 +618,15 @@
       }
       const from = S.run[0].ayah, to = S.run[S.run.length - 1].ayah, surah = S.run[0].surah;
       S.running = true;
-      S.blocked = null;
       qAlert.hidden = false;
       qAlert.textContent = 'اتكلم بصوت واضح… ابدأ من أول الآية';
-      session = tilawa.startMemorization({ surah, fromAyah: from, toAyah: to });
+      session = tilawa.startMemorization(
+        { surah, fromAyah: from, toAyah: to },
+        { pronunciation: true, countSelfCorrections: true, confirm: { after: 'next-word' } }
+      );
       session.subscribe(ev => {
-        if (ev.type === 'position') {
-          if (ev.state !== 'locked') return;
-          const w = ev.observed && ev.observed[0] && ev.observed[0].word;
-          if (!w || w.surah !== surah) return;
-          if (S.blocked && (w.ayah > S.blocked.ayah || (w.ayah === S.blocked.ayah && w.word > S.blocked.word))) return;
-          const gate = vCurrentGate();
-          if (!gate) return;
-          if (w.ayah > gate.ayah) {
-            if (vFlagRest(gate.ayah)) {
-              S.errors++;
-              buzz([90, 70, 90, 70, 140]);
-              qAlert.hidden = false;
-              qAlert.textContent = 'تجاوزت الآية ' + arN(gate.ayah) + ' — ارجع اقرأها من أولها';
-              S.blocked = { ayah: gate.ayah, word: 0 };
-            }
-            return;
-          }
-          const skipped = vFlagBefore(w.ayah, w.word);
-          if (skipped.length) {
-            S.errors++;
-            buzz([90, 70, 90]);
-            qAlert.hidden = false;
-            qAlert.textContent = 'فوّت ' + arN(skipped.length) + ' كلمة: ' + skipped.join(' · ');
-            S.blocked = { ayah: w.ayah, word: skipped.firstWord };
-            return;
-          }
-          const wel = stageEl.querySelector('[data-sa="' + w.surah + ':' + w.ayah + ':' + w.word + '"]');
-          if (wel) { wel.classList.remove('masked', 'err', 'err-h'); wel.classList.add('ok'); }
-          if (S.blocked && w.ayah === S.blocked.ayah && w.word >= S.blocked.word) S.blocked = null;
-          if (vAyahDone(w.ayah)) {
-            S.completed = S.run.filter(a => vAyahDone(a.ayah)).length;
-            qScore.textContent = arN(S.completed) + ' خلّصتها';
-            qBar.style.width = Math.round((S.completed / S.run.length) * 100) + '%';
-            qAlert.hidden = false;
-            qAlert.textContent = '✓ خلّصت الآية ' + arN(w.ayah) + ' — كمّل';
-            buzz(25);
-          }
-          if (!vCurrentGate()) finish();
-        } else if (ev.type === 'checker') {
-          const loc = ev.location || {};
-          if (ev.state === 'resolved') {
-            const r = loc.word ? stageEl.querySelector('[data-sa="' + (loc.surah || surah) + ':' + (loc.ayah || 0) + ':' + loc.word + '"]') : null;
-            if (r) r.classList.remove('err', 'err-h');
-            S.blocked = null;
-            qAlert.hidden = true;
-            return;
-          }
-          if (!loc.word) return;
-          const e2 = stageEl.querySelector('[data-sa="' + (loc.surah || surah) + ':' + (loc.ayah || 0) + ':' + loc.word + '"]');
-          const yellow = isYellow(ev.errorClass);
-          if (e2) {
-            e2.classList.remove('masked', 'ok');
-            e2.classList.add(yellow ? 'err-h' : 'err');
-            e2.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }
-          S.errors++;
-          S.blocked = { ayah: loc.ayah || 0, word: loc.word };
-          buzz(yellow ? [45] : [90, 70, 90]);
-          qAlert.hidden = false;
-          qAlert.textContent = (e2 ? '«' + e2.textContent.trim() + '» — ' : '') + (yellow ? 'التشكيل غلط' : 'الكلمة غلط') + '، أعِدها صح';
-        }
+        if (ev.type === 'position') onPosition(ev, surah);
+        else if (ev.type === 'checker') onChecker(ev, surah);
       });
       try { mic = await tilawa.listen(session); } catch (e) {
         qAlert.textContent = 'تعذّر فتح الميكروفون';
@@ -464,7 +642,8 @@
     /* ============ التحكم ============ */
     async function startQuiz() {
       setupEl.hidden = true; resEl.hidden = true; quizEl.hidden = false;
-      S.i = 0; S.score = 0; S.wrong = []; S.errors = 0; S.completed = 0; S.blocked = null;
+      S.i = 0; S.score = 0; S.wrong = []; S.errors = 0; S.completed = 0; S.notes = [];
+      el('btn-peek').style.display = S.mode === 'voice' ? '' : 'none';
       if (S.mode === 'mcq') {
         S.qs = buildMcq();
         if (!S.qs.length) { finish(); return; }
@@ -472,6 +651,15 @@
       } else {
         await startVoice();
       }
+    }
+
+    function evalRows(title, items) {
+      if (!items.length) return '';
+      const shown = items.slice(0, 20);
+      return '<div class="card"><h3 style="margin-top:0">' + title + ' (' + arN(items.length) + ')</h3>' +
+        shown.map(t => '<div class="rev-row">' + t + '</div>').join('') +
+        (items.length > shown.length ? '<div class="mut" style="margin-top:6px">وغيرها ' + arN(items.length - shown.length) + '…</div>' : '') +
+        '</div>';
     }
 
     async function finish() {
@@ -483,20 +671,60 @@
 
       let html = '<div class="card summary-card">' +
         '<h2 style="margin:0 0 4px;font-size:1.15rem">نتيجة الاختبار</h2>' +
-        '<div class="res-big">' + arN(right) + ' / ' + arN(total) + '</div>' +
-        '<div class="res-sub">' + arN(pct) + '%' +
-          (S.mode === 'voice' ? ' · أخطاء: ' + arN(S.errors) : '') + '</div>' +
-        '<div class="actions-row">' +
-          '<button class="btn btn-gold" type="button" id="btn-again">اختبار تاني</button>' +
-          '<a class="btn btn-outline" href="./index.html#home">الرئيسية</a>' +
-        '</div></div>';
+        '<div class="res-big">' + arN(right) + ' / ' + arN(total) + '</div>';
 
-      if (S.mode === 'mcq' && S.wrong.length) {
-        html += '<div class="card"><h3 style="margin-top:0">راجع دول</h3>' +
-          S.wrong.map(w =>
-            '<div class="rev-row"><div class="mut" style="font-size:0.8rem">' + esc(w.q.a.surahName) + ' · الآية ' + arN(w.q.a.ayah) + '</div>' +
-            '<div>الصح: <b style="color:var(--primary)">' + esc(w.q.correct) + '</b> — إجابتك: <s>' + esc(w.chosen) + '</s></div></div>'
-          ).join('') + '</div>';
+      if (S.mode === 'voice' && words.length) {
+        const totalW = words.length;
+        const accepted = words.filter(w => w.status === 'ok' || w.status === 'yellow');
+        const firstTry = accepted.filter(w => !w.revealed && w.reds === 0 && !w.corrected);
+        const corrected = accepted.filter(w => w.corrected);
+        const revealed = words.filter(w => w.revealed);
+        const yellows = words.filter(w => w.yellowLabel);
+        const reds = words.filter(w => w.reds > 0);
+        const forgotten = words.filter(w => w.status === 'pending' || w.status === 'red');
+        const score = totalW ? Math.round(((firstTry.length + corrected.length * 0.5) / totalW) * 100) : 0;
+        let verdict;
+        if (!accepted.length) verdict = 'لسه مفيش تسميع مكتمل — جرّب مدى أقصر واقرأ بصوت واضح.';
+        else if (score >= 90) verdict = 'ممتاز، الحفظ ثابت. راجع ملاحظات التشكيل بس.';
+        else if (score >= 75) verdict = 'جيد جدًا، في مواضع قليلة محتاجة تثبيت.';
+        else if (score >= 50) verdict = 'الحفظ موجود لكنه بيتلخبط في مواضع — راجع الكلمات الحمراء والمكشوفة وسمّع تاني.';
+        else verdict = 'المدى ده محتاج مراجعة وحفظ من جديد قبل الاختبار.';
+        let worstAyah = null, worstCount = 0;
+        const byAyah = {};
+        reds.concat(revealed).forEach(w => { byAyah[w.ayah] = (byAyah[w.ayah] || 0) + 1; });
+        for (const a of Object.keys(byAyah)) {
+          if (byAyah[a] > worstCount) { worstCount = byAyah[a]; worstAyah = a; }
+        }
+        const fmt = w => 'الآية ' + arN(w.ayah) + ': <b>«' + esc(w.text) + '»</b>';
+        html += '<div class="res-sub">تقييم الكلمات: ' + arN(score) + '%' +
+            ' · صح من أول مرة: ' + arN(firstTry.length) + ' / ' + arN(totalW) +
+            ' · غلط واتصحح: ' + arN(corrected.length) +
+            ' · مكشوف: ' + arN(revealed.length) + '</div>' +
+          '<p style="text-align:center;margin:0 0 10px">' + verdict +
+            (worstAyah && worstCount >= 2 ? ' أكتر موضع اتلخبطت فيه: الآية ' + arN(worstAyah) + '.' : '') + '</p>';
+        html += '<div class="actions-row">' +
+            '<button class="btn btn-gold" type="button" id="btn-again">اختبار تاني</button>' +
+            '<a class="btn btn-outline" href="./index.html#home">الرئيسية</a>' +
+          '</div></div>';
+        html += evalRows('كلمات غلطت فيها واحتاجت تصحيح', reds.map(fmt));
+        html += evalRows('ملاحظات التشكيل والمد (أصفر)', yellows.map(w => fmt(w) + ' — ' + esc(w.yellowLabel)));
+        html += evalRows('كلمات كشفتها (نسيتها)', revealed.map(fmt));
+        html += evalRows('كلمات لم تُكمل', forgotten.map(fmt));
+      } else {
+        html += '<div class="res-sub">' + arN(pct) + '%' +
+            (S.mode === 'voice' ? ' · أخطاء: ' + arN(S.errors) : '') + '</div>' +
+          '<div class="actions-row">' +
+            '<button class="btn btn-gold" type="button" id="btn-again">اختبار تاني</button>' +
+            '<a class="btn btn-outline" href="./index.html#home">الرئيسية</a>' +
+          '</div></div>';
+
+        if (S.mode === 'mcq' && S.wrong.length) {
+          html += '<div class="card"><h3 style="margin-top:0">راجع دول</h3>' +
+            S.wrong.map(w =>
+              '<div class="rev-row"><div class="mut" style="font-size:0.8rem">' + esc(w.q.a.surahName) + ' · الآية ' + arN(w.q.a.ayah) + '</div>' +
+              '<div>الصح: <b style="color:var(--primary)">' + esc(w.q.correct) + '</b> — إجابتك: <s>' + esc(w.chosen) + '</s></div></div>'
+            ).join('') + '</div>';
+        }
       }
       resEl.innerHTML = html;
       el('btn-again').addEventListener('click', () => { resEl.hidden = true; setupEl.hidden = false; });
@@ -505,6 +733,58 @@
 
     btnStart.addEventListener('click', startQuiz);
     btnQuit.addEventListener('click', () => finish());
+
+    /* كشف ٣ كلمات مرة واحدة وتسجيلها كمنسية في التقييم */
+    el('btn-peek').addEventListener('click', () => {
+      if (S.mode !== 'voice' || !words.length) return;
+      const revealedNow = [];
+      for (let i = ptr; i < words.length && revealedNow.length < 3; i++) {
+        const w = words[i];
+        if (w.status === 'ok' || w.status === 'yellow') continue;
+        if (!w.revealed) { w.revealed = true; revealedNow.push(w); }
+        paintWord(w);
+      }
+      if (!revealedNow.length) {
+        showQAlert(ptr >= words.length ? 'خلّصت المقطع كله، مفيش كلمات مستنية.' : 'الكلمات الجاية مكشوفة أصلًا — اقرأها وكمّل.');
+        return;
+      }
+      addNote('reveal', revealedNow[0], 'تم كشف: ' + revealedNow.map(w => w.text).join(' '));
+      showQAlert('تم كشف: ' + revealedNow.map(w => w.text).join(' ') + ' — اقرأها وكمّل');
+      markDueWord();
+      revealedNow[0].el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      buzz(25);
+    });
+
+    /* ===== زر الرجوع: زي باقي صفحات التطبيق =====
+       أول رجوع أثناء الاختبار يعرض النتيجة، والرجوع اللي بعده يرجع للتطبيق. */
+    function handleBackIntent() {
+      if (S.running || (!quizEl.hidden && resEl.hidden)) { finish(); return true; }
+      return false;
+    }
+    try { history.pushState({ noorBackGuard: 1 }, '', location.href); } catch (e) {}
+    window.addEventListener('popstate', () => {
+      if (handleBackIntent()) {
+        try { history.pushState({ noorBackGuard: 1 }, '', location.href); } catch (e) {}
+        return;
+      }
+      if (history.length > 2) history.back();
+      else location.replace('./index.html#home');
+    });
+    (function bindHardwareBack() {
+      try {
+        const cap = window.Capacitor;
+        if (cap && cap.Plugins && cap.Plugins.App && cap.Plugins.App.addListener) {
+          cap.Plugins.App.addListener('backButton', function (info) {
+            if (handleBackIntent()) return;
+            if (info && info.canGoBack) history.back();
+            else location.href = './index.html#home';
+          });
+        }
+      } catch (e) {}
+    })();
+    window.addEventListener('pagehide', () => {
+      try { if (mic) mic.stop(); } catch (e) {}
+    });
 
     (async () => {
       const r = await fetch('./data/quran.json');

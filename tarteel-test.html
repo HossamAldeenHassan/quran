@@ -24,9 +24,9 @@
     .pos-status { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-weight: 700; color: var(--accent); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .pos-status.retracking { border-color: var(--gold); color: #9a6700; }
     body.dark .pos-status.retracking { color: #f6dc84; }
-    .note-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; margin-top: 6px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
+    .note-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; margin-top: 6px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); font-family: 'Scheherazade', 'AmiriQuran', 'Cairo', serif; }
     .note-dismiss, .review-del { min-width: 36px; min-height: 36px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; font-size: 1.05rem; font-weight: 700; flex-shrink: 0; }
-    .review-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px; margin-top: 8px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); }
+    .review-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px; margin-top: 8px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-family: 'Scheherazade', 'AmiriQuran', 'Cairo', serif; }
     .summary-card { border-right: 4px solid var(--gold); }
     .mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .mode-tabs .btn.active { background: var(--primary); color: #ffffff; border-color: var(--primary); }
@@ -42,6 +42,7 @@
     body.dark .t-word.err-h { color: #f6dc84; }
     .t-word.due { outline: 2px dashed var(--gold); outline-offset: 1px; }
     .t-word.peek { background: rgba(212,175,55,0.42) !important; }
+    .t-word.revealed { outline: 1px dashed var(--gold); outline-offset: 1px; }
   </style>
   <script type="importmap">
   {
@@ -96,7 +97,7 @@
           <button id="btn-reset-view" class="btn btn-outline" type="button">إعادة العرض</button>
         </div>
         <div class="actions-row">
-          <button id="btn-peek" class="btn btn-outline" type="button">ورّيني الكلمة <span id="peek-count" class="badge" style="display:none"></span></button>
+          <button id="btn-peek" class="btn btn-outline" type="button">ورّيني الكلمات <span id="peek-count" class="badge" style="display:none"></span></button>
           <button id="btn-retry-ayah" class="btn btn-outline" type="button" disabled>أعد تسميع الآية</button>
         </div>
       </div>
@@ -206,9 +207,7 @@
     let lastConfirmedSurah = null;
     let lastConfirmedAyah = null;
     let sessionNotes = [];
-    let peekTimer = null;
     let peekCount = 0;
-    let blockedAt = null;
 
     let finderSession = null;
     let finderMic = null;
@@ -416,10 +415,6 @@
         btn.textContent = '×';
         btn.addEventListener('click', () => {
           note.dismissed = true;
-          if (note.word) {
-            const el = stageEl.querySelector('[data-sa="' + note.surah + ':' + note.ayah + ':' + note.word + '"]');
-            if (el) el.classList.remove('err');
-          }
           renderNotesLog();
         });
         row.appendChild(txt);
@@ -521,10 +516,11 @@
 
       sessionNotes = [];
       summaryEl.style.display = 'none';
-      blockedAt = null;
       peekCount = 0;
       updatePeekBadge();
       hideAlert();
+      curSurahName = sObj.name;
+      buildWordList();
       markDueWord();
       setPosStatus('مقطع التسميع: ' + sObj.name + '، من آية ' + arN(fromAyah) + ' إلى آية ' + arN(toAyah), false);
       renderNotesLog();
@@ -544,13 +540,19 @@
       renderPassage();
     }
 
-    /* ===== أدوات التسميع الصارم ===== */
-    const YELLOW_CLASSES = ['short_vowel', 'missing_shadda', 'madd_natural', 'harf_madd', 'madd_arid', 'madd_lin', 'ghunna', 'qalqala'];
+    /* ===== أدوات التسميع الصارم: مؤشر تسلسلي تملكه الصفحة =====
+       المبدأ (زي تطبيق ترتيل): الكلمة الصح خضراء والمؤشر يمشي، الكلمة الغلط
+       حمراء والمؤشر يقف عندها لحد ما تتنطق صح، وغلط التشكيل/المد أصفر
+       والمؤشر يمشي ويتسجل في المراجعة. أحداث المحرك لا تحرك المؤشر إلا
+       بالترتيب: أي قفزة لقدام (آية ٥ وانت في ٣) لا تُقبل ولا تُحسب كلماتها. */
+    const YELLOW_CLASSES = ['short_vowel', 'missing_shadda', 'madd_natural'];
     function isYellowCls(c) {
       const v = String(c || '');
-      if (YELLOW_CLASSES.indexOf(v) >= 0) return true;
-      return /^(short_vowel|madd|missing_shadda|harf_|ghunna|qalqala|tafkheem|tarqeeq)/.test(v);
+      return YELLOW_CLASSES.indexOf(v) >= 0 || v.indexOf('consonant_') === 0;
     }
+    const RED_CLASSES = ['wrong_word', 'omitted_word', 'skipped_passage'];
+    const LOOKAHEAD = 2;       // أقصى قفزة موضع تُقبل من غير ما المدى يغطي المؤشر
+    const SPAN_LOOKAHEAD = 4;  // أقصى تقدم يُقبل لو مدى المطابقة مغطي كلمة المؤشر
 
     let alertTimer = null;
     function showAlert(text, kind) {
@@ -568,68 +570,56 @@
     }
     function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
 
-    function ayahElOf(ayah) { return stageEl.querySelector('.t-ayah[data-ayah="' + ayah + '"]'); }
+    /* حالة كل كلمة: pending | ok | yellow | red، وrevealed لو اتكشفت بـ«ورّيني الكلمات» */
+    let words = [];
+    let ptr = 0;              // مؤشر الكلمة المنتظرة (أول كلمة لسه ما اتقبلتش)
+    let furthestHeard = -1;   // أبعد موضع سمعه المحرك واتحجز بسبب غلط مفتوح عند المؤشر
+    let jumpNotedFor = -1;    // آخر موضع مؤشر سجلنا عنه ملاحظة تجاوز
+    let curSurahName = '';
+    let autoFinishing = false;
+    let stopping = false;
 
-    function currentAyahGate() {
-      const list = Array.from(stageEl.querySelectorAll('.t-ayah'));
-      for (const a of list) {
-        if (a.querySelector('.t-word:not(.ok)')) return { ayah: Number(a.dataset.ayah), el: a };
-      }
-      return null;
+    function buildWordList() {
+      words = Array.from(stageEl.querySelectorAll('.t-word')).map(el => {
+        const p = (el.dataset.sa || '').split(':');
+        return {
+          ayah: Number(p[1]), word: Number(p[2]), el, text: el.textContent.trim(),
+          status: 'pending', revealed: false, reds: 0, corrected: false, yellowLabel: ''
+        };
+      });
+      ptr = 0;
+      furthestHeard = -1;
+      jumpNotedFor = -1;
     }
 
-    function dueWordEl() {
-      const list = Array.from(stageEl.querySelectorAll('.t-ayah'));
-      for (const a of list) {
-        const w = a.querySelector('.t-word:not(.ok)');
-        if (w) return w;
+    function wordIndex(ayah, word) {
+      for (let i = 0; i < words.length; i++) {
+        if (words[i].ayah === ayah && words[i].word === word) return i;
       }
-      return null;
+      return -1;
+    }
+
+    function firstIndexOfAyah(ayah) {
+      for (let i = 0; i < words.length; i++) if (words[i].ayah === ayah) return i;
+      return -1;
+    }
+
+    function paintWord(w) {
+      const el = w.el;
+      el.classList.remove('ok', 'err', 'err-h', 'peek', 'due', 'revealed');
+      if (w.status === 'ok') { el.classList.remove('masked'); el.classList.add('ok'); }
+      else if (w.status === 'yellow') { el.classList.remove('masked'); el.classList.add('err-h'); }
+      else if (w.status === 'red') { el.classList.remove('masked'); el.classList.add('err'); }
+      else if (w.revealed) { el.classList.remove('masked'); el.classList.add('peek'); }
+      else if (chkHide.checked) el.classList.add('masked');
+      else el.classList.remove('masked');
+      if (w.revealed && w.status !== 'pending') el.classList.add('revealed');
     }
 
     function markDueWord() {
       stageEl.querySelectorAll('.t-word.due').forEach(x => x.classList.remove('due'));
-      const d = dueWordEl();
-      if (d) d.classList.add('due');
-    }
-
-    function ayahDone(ayah) {
-      const a = ayahElOf(ayah);
-      if (!a) return false;
-      return !a.querySelector('.t-word:not(.ok)');
-    }
-
-    function flagSkippedBefore(ayah, word) {
-      const a = ayahElOf(ayah);
-      const out = [];
-      let firstWord = word;
-      if (!a) { out.firstWord = word; return out; }
-      for (const wEl of a.querySelectorAll('.t-word')) {
-        const idx = Number((wEl.dataset.sa || '').split(':')[2]);
-        if (idx >= word) break;
-        if (!wEl.classList.contains('ok')) {
-          if (firstWord === word) firstWord = idx;
-          wEl.classList.remove('masked', 'peek');
-          wEl.classList.add('err');
-          out.push(wEl.textContent.trim());
-        }
-      }
-      out.firstWord = firstWord;
-      return out;
-    }
-
-    function flagRemaining(ayah) {
-      const a = ayahElOf(ayah);
-      if (!a) return 0;
-      let n = 0;
-      a.querySelectorAll('.t-word').forEach(wEl => {
-        if (!wEl.classList.contains('ok')) {
-          wEl.classList.remove('masked', 'peek');
-          wEl.classList.add('err');
-          n++;
-        }
-      });
-      return n;
+      const w = words[ptr];
+      if (w) w.el.classList.add('due');
     }
 
     function updatePeekBadge() {
@@ -642,190 +632,381 @@
       }
     }
 
+    function redLabel(cls) {
+      return {
+        wrong_word: 'الكلمة غلط',
+        omitted_word: 'كلمة ناقصة',
+        skipped_passage: 'تجاوز مقطع',
+        added_word: 'كلمة زايدة'
+      }[cls] || 'لفظ غلط';
+    }
+
+    function yellowLabel(cls) {
+      return {
+        short_vowel: 'حركة/تشكيل غلط',
+        missing_shadda: 'شدّة ناقصة',
+        madd_natural: 'مدّ ناقص'
+      }[cls] || 'مخرج حرف يحتاج ضبط';
+    }
+
+    function addNote(kind, w, label) {
+      if (!w) return;
+      const key = kind + ':' + w.ayah + ':' + w.word;
+      const found = sessionNotes.find(n => n.key === key && !n.dismissed);
+      if (found) {
+        found.label = label;
+      } else {
+        sessionNotes.push({
+          key, kind,
+          surah: getRange().surah, surahName: curSurahName,
+          ayah: w.ayah, word: w.word, wordText: w.text,
+          label, cls: kind, dismissed: false
+        });
+      }
+      renderNotesLog();
+    }
+
+    function promptRepeat(w, cls) {
+      const masked = chkHide.checked;
+      let txt;
+      if (cls === 'omitted_word') {
+        txt = 'نسيت كلمة في الآية ' + arN(w.ayah) + ' — قولها عشان تكمّل، أو دوس «ورّيني الكلمات».';
+      } else if (!masked && w.text) {
+        txt = '«' + w.text + '» — ' + redLabel(cls) + '. أعِدها صح عشان تكمّل.';
+      } else {
+        txt = redLabel(cls) + ' في الآية ' + arN(w.ayah) + '. أعِد الكلمة المعلّمة صح عشان تكمّل.';
+      }
+      showAlert(txt, 'bad');
+      setPosStatus('واقف عند الآية ' + arN(w.ayah) + ' — أعِد الكلمة المعلّمة', true);
+    }
+
+    function promptReturn() {
+      const cur = words[ptr];
+      if (!cur) return;
+      showAlert('انتقلت لقدام قبل ما تخلّص. ارجع للآية ' + arN(cur.ayah) + ' واقرأ من الكلمة المعلّمة.', 'bad');
+      setPosStatus('واقف عند الآية ' + arN(cur.ayah) + ' — ارجع للكلمة المعلّمة', true);
+    }
+
+    /* قبول الكلمات من المؤشر حتى endIdx بالترتيب، والوقوف قبل أي كلمة حمراء مفتوحة.
+       الكلمة الحمراء عند المؤشر نفسه تُقبل فقط لو الموضع وقف عندها هي (أعادها صح)،
+       أما لو الموضع عدّاها فالمؤشر يقف ولا تُحسب الكلمات اللي بعدها. */
+    function acceptThrough(endIdx, spanCoversPtr) {
+      let i = ptr;
+      while (i <= endIdx && i < words.length) {
+        const w = words[i];
+        /* الكلمة الحمراء عند المؤشر تُقبل لو مدى المطابقة مغطيها (أعادها صح وكمل)
+           أو الموضع وقف عندها هي؛ غير كده المؤشر يقف ولا تُحسب اللي بعدها */
+        if (w.status === 'red' && endIdx > i && !(i === ptr && spanCoversPtr)) break;
+        if (w.status === 'pending' || w.status === 'red') {
+          if (w.status === 'red') w.corrected = true;
+          w.status = w.yellowLabel ? 'yellow' : 'ok';
+          paintWord(w);
+        }
+        i++;
+      }
+      if (i > ptr) ptr = i;
+      while (ptr < words.length && (words[ptr].status === 'ok' || words[ptr].status === 'yellow')) ptr++;
+      furthestHeard = Math.max(furthestHeard, ptr - 1);
+      markDueWord();
+    }
+
+    function maybeAutoFinish() {
+      if (isListening && words.length && ptr >= words.length && !autoFinishing) {
+        autoFinishing = true;
+        setPosStatus('✓ خلّصت المقطع كله', false);
+        setTimeout(() => { stopListening(true); }, 500);
+      }
+    }
+
+    function progressStatus(sObj) {
+      if (ptr >= words.length) {
+        setPosStatus('✓ خلّصت المقطع كله', false);
+        return;
+      }
+      const cur = words[ptr];
+      if (cur.status === 'red') return; // رسالة الإعادة هي اللي ظاهرة
+      const doneAyah = cur.word === 1 && ptr > 0;
+      setPosStatus(doneAyah
+        ? '✓ ' + sObj.name + ' · خلّصت الآية ' + arN(cur.ayah - 1) + ' — كمّل'
+        : '✓ ' + sObj.name + ' · الآية ' + arN(cur.ayah), false);
+    }
+
+    function onPosition(ev, surah, sObj) {
+      if (ev.state === 'ambiguous' || ev.state === 'lost' || ev.state === 'acquiring') {
+        const cur = words[ptr];
+        if (!cur || cur.status !== 'red') {
+          setPosStatus('جاري إعادة التتبع… اقرأ من الكلمة المعلّمة', true);
+        }
+        return;
+      }
+      if (ev.state !== 'locked') return;
+      const cand = ev.observed && ev.observed[0];
+      if (!cand || !cand.word || cand.word.surah !== surah) return;
+      lockedOnce = true;
+      lastEventTs = performance.now();
+      lastConfirmedSurah = surah;
+      lastConfirmedAyah = cand.word.ayah;
+
+      const endIdx = wordIndex(cand.word.ayah, cand.word.word);
+      if (endIdx < 0) {
+        /* موضع خارج المقطع المعروض: لو بعد نهايته والمؤشر لسه مخلّصش فده تجاوز */
+        const lastAyah = words.length ? words[words.length - 1].ayah : 0;
+        if (cand.word.ayah > lastAyah && ptr < words.length) holdJump();
+        return;
+      }
+      if (endIdx < ptr) return; // إعادة كلمة قديمة أو إعادة إمساك ورا المؤشر: المؤشر ما يرجعش
+
+      const startRef = cand.span && cand.span.start;
+      const startIdx = (startRef && startRef.surah === surah) ? wordIndex(startRef.ayah, startRef.word) : -1;
+      const coversPtr = startIdx >= 0 && startIdx <= ptr;
+      const jump = endIdx - ptr;
+      if (jump > (coversPtr ? SPAN_LOOKAHEAD : LOOKAHEAD)) {
+        const cur = words[ptr];
+        /* لو واقفين على غلط والمستخدم بيكمّل من حيث كان، ده مش تجاوز جديد:
+           نسجل أبعد موضع وصله عشان لما يصلح الغلط المؤشر يلحقه من غير إعادة */
+        if (cur && cur.status === 'red' && endIdx <= furthestHeard + LOOKAHEAD) {
+          furthestHeard = Math.max(furthestHeard, endIdx);
+          return;
+        }
+        holdJump();
+        return;
+      }
+
+      const before = ptr;
+      acceptThrough(endIdx, coversPtr);
+      if (ptr === before && words[ptr] && words[ptr].status === 'red' && endIdx > ptr) {
+        /* عدّى الكلمة الغلط من غير ما يصلحها: نقف ونطلب الإعادة، ونسجل وصله لفين */
+        furthestHeard = Math.max(furthestHeard, endIdx);
+        promptRepeat(words[ptr], 'wrong_word');
+        return;
+      }
+      if (!words[ptr] || words[ptr].status !== 'red') hideAlert();
+      progressStatus(sObj);
+      maybeAutoFinish();
+    }
+
+    function holdJump() {
+      const cur = words[ptr];
+      if (!cur) return;
+      promptReturn();
+      buzz([90, 70, 90]);
+      if (jumpNotedFor !== ptr) {
+        jumpNotedFor = ptr;
+        addNote('skip', cur, 'تجاوز قبل الإتمام');
+      }
+    }
+
+    function onChecker(ev, surah, sObj) {
+      const loc = ev.location || {};
+      if (loc.surah && loc.surah !== surah) return;
+      const cls = ev.errorClass || '';
+      const idx = loc.word ? wordIndex(loc.ayah, loc.word) : -1;
+
+      /* أصفر: غلط تشكيل/مد/مخرج — يتسجل ويتلوّن، والمؤشر يمشي عادي */
+      if (isYellowCls(cls)) {
+        if (ev.state !== 'confirmed' || idx < 0 || idx > ptr + SPAN_LOOKAHEAD) return;
+        const w = words[idx];
+        if (!w.yellowLabel) {
+          w.yellowLabel = yellowLabel(cls);
+          if (w.status === 'ok') w.status = 'yellow';
+          paintWord(w);
+          markDueWord();
+          addNote('yellow', w, w.yellowLabel);
+        }
+        return;
+      }
+
+      /* كلمة زايدة: ملاحظة بس، ما توقّفش المؤشر (وإعادة الكلمة الصح بعد غلط ممكن تتسمع زايدة) */
+      if (cls === 'added_word') {
+        if (ev.state === 'confirmed' && idx >= 0 && idx <= ptr + SPAN_LOOKAHEAD) {
+          addNote('added', words[idx], 'كلمة زايدة');
+        }
+        return;
+      }
+
+      if (RED_CLASSES.indexOf(cls) < 0) return;
+
+      /* اتصلحت: الكلمة ترجع خضراء والمؤشر يلحق أبعد موضع كان وصله */
+      if (ev.state === 'resolved') {
+        if (idx < 0) return;
+        const w = words[idx];
+        if (w.status === 'red') {
+          w.corrected = true;
+          w.status = w.yellowLabel ? 'yellow' : 'ok';
+          paintWord(w);
+          addNote('corrected', w, 'غلط وصحّحها');
+          if (idx === ptr) {
+            ptr++;
+            acceptThrough(furthestHeard);
+          }
+          hideAlert();
+          setPosStatus('✓ رجعت صح — كمّل', false);
+          markDueWord();
+          maybeAutoFinish();
+        }
+        return;
+      }
+
+      /* غير مؤكد: ملاحظة للمراجعة بس، من غير إيقاف ولا اتهام */
+      if (ev.state === 'uncertain') {
+        if (idx >= 0 && idx <= ptr + SPAN_LOOKAHEAD) addNote('uncertain', words[idx], 'موضع غير مؤكد — راجعه');
+        return;
+      }
+
+      /* suspected أو confirmed: أحمر والمؤشر يقف عند الكلمة لحد ما تتنطق صح.
+         المشتبه فيه يوقف فورًا (عشان الإعادة مرة واحدة تكفي) لكنه لا يُسجل
+         كخطأ نهائي إلا لو اتأكد؛ ولو اتصلح بييجي resolved ويمشي. */
+      if (idx < 0) {
+        if (cls === 'skipped_passage' && ev.state === 'confirmed' && words[ptr]) {
+          addNote('skip', words[ptr], 'تجاوز مقطع');
+          promptReturn();
+          buzz([90, 70, 90]);
+        }
+        return;
+      }
+      if (idx > ptr + SPAN_LOOKAHEAD) return; // حكم على موضع المحرك قفز له: مش من تسلسلنا الحالي
+      const w = words[idx];
+      if (ev.state === 'confirmed') {
+        w.reds++;
+        addNote('red', w, redLabel(cls));
+      }
+      if (w.status !== 'red') {
+        w.status = 'red';
+        paintWord(w);
+      }
+      if (idx < ptr) {
+        /* الحكم وصل متأخر بعد ما الكلمة اتقبلت: المؤشر يرجع لها حتى تتصلح */
+        furthestHeard = Math.max(furthestHeard, ptr - 1);
+        ptr = idx;
+      }
+      markDueWord();
+      w.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      promptRepeat(w, cls);
+      buzz(ev.state === 'confirmed' ? [90, 70, 90] : [60]);
+    }
+
     async function startTilawaRun(surah, startAyah, endAyah) {
       const sObj = quran.surahs[surah - 1];
+      curSurahName = sObj.name;
       lockedOnce = false;
       lastConfirmedSurah = null;
       lastConfirmedAyah = null;
       lastEventTs = performance.now();
+      autoFinishing = false;
       setSessionLocked(true);
       summaryEl.style.display = 'none';
-      blockedAt = null;
       hideAlert();
+      if (!words.length) buildWordList();
+      const startIdx = firstIndexOfAyah(startAyah);
+      if (startIdx >= 0 && ptr < startIdx) ptr = startIdx;
+      furthestHeard = Math.max(furthestHeard, ptr - 1);
       markDueWord();
 
-      activeSession = tilawa.startMemorization({ surah, fromAyah: startAyah, toAyah: endAyah });
+      activeSession = tilawa.startMemorization(
+        { surah, fromAyah: startAyah, toAyah: endAyah },
+        { pronunciation: true, countSelfCorrections: true, confirm: { after: 'next-word' } }
+      );
       activeSession.subscribe(ev => {
-        const now = performance.now();
-        if (ev.type === 'capabilities') {
-          /* backend info removed from UI */
-        } else if (ev.type === 'position') {
-          if (ev.state === 'ambiguous' || ev.state === 'lost') {
-            if (lastConfirmedAyah) {
-              setPosStatus(sObj.name + ' · الآية ' + arN(lastConfirmedAyah) + ' — جاري إعادة التتبع…', true);
-            } else {
-              setPosStatus('جاري إعادة التتبع…', true);
-            }
-            return;
-          }
-          if (ev.state !== 'locked') return;
-          lockedOnce = true;
-          lastEventTs = now;
-          const w = ev.observed && ev.observed[0] && ev.observed[0].word;
-          if (!w || !w.surah || w.surah !== surah || w.ayah < startAyah) return;
-
-          /* مقفول على غلط لحد ما يتصلح أو يدوس «ورّيني الكلمة» */
-          if (blockedAt && (w.ayah > blockedAt.ayah || (w.ayah === blockedAt.ayah && w.word > blockedAt.word))) {
-            return;
-          }
-
-          const gate = currentAyahGate();
-          if (!gate) {
-            setPosStatus('✓ خلّصت المقطع كله — اضغط «إيقاف وإنهاء»', false);
-            return;
-          }
-
-          /* تجاوز آية كاملة */
-          if (w.ayah > gate.ayah) {
-            const skipped = flagRemaining(gate.ayah);
-            if (skipped) {
-              showAlert('تجاوزت الآية ' + arN(gate.ayah) + ' قبل ما تخلّصها. ارجع اقرأها من الأول.', 'bad');
-              buzz([90, 70, 90, 70, 140]);
-              setPosStatus('واقف عند الآية ' + arN(gate.ayah) + ' — مينفعش تعدّيها', true);
-              blockedAt = { ayah: gate.ayah, word: 0 };
-            }
-            return;
-          }
-
-          /* تجاوز كلمات في نفس الآية */
-          const skippedWords = flagSkippedBefore(w.ayah, w.word);
-          if (skippedWords.length) {
-            showAlert('فوّت ' + arN(skippedWords.length) + ' كلمة: ' + skippedWords.join(' · '), 'bad');
-            buzz([90, 70, 90]);
-            setPosStatus('واقف عند الآية ' + arN(w.ayah) + ' — كلمة ناقصة', true);
-            blockedAt = { ayah: w.ayah, word: skippedWords.firstWord };
-            return;
-          }
-
-          lastConfirmedSurah = w.surah;
-          lastConfirmedAyah = w.ayah;
-          const el = stageEl.querySelector('[data-sa="' + w.surah + ':' + w.ayah + ':' + w.word + '"]');
-          if (el) {
-            el.classList.remove('masked', 'peek', 'err', 'err-h', 'due');
-            el.classList.add('ok');
-          }
-          if (blockedAt && w.ayah === blockedAt.ayah && w.word >= blockedAt.word) blockedAt = null;
-          markDueWord();
-          const doneAyah = ayahDone(w.ayah);
-          setPosStatus(doneAyah
-            ? '✓ ' + sObj.name + ' · خلّصت الآية ' + arN(w.ayah)
-            : '✓ ' + sObj.name + ' · الآية ' + arN(w.ayah), false);
-        } else if (ev.type === 'checker') {
-          const loc = ev.location || {};
-          const cls = ev.errorClass || '';
-          const errSurah = loc.surah || surah;
-          const errAyah = loc.ayah || lastConfirmedAyah || startAyah;
-          const errWord = loc.word || 0;
-          const el = errWord ? stageEl.querySelector('[data-sa="' + errSurah + ':' + errAyah + ':' + errWord + '"]') : null;
-          const wordText = el ? el.textContent.trim() : '';
-
-          if (ev.state === 'resolved') {
-            if (el) el.classList.remove('err', 'err-h');
-            blockedAt = null;
-            hideAlert();
-            setPosStatus('✓ رجعت صح — كمّل', false);
-            return;
-          }
-          if (!lockedOnce) return;
-
-          const yellow = isYellowCls(cls);
-          if (el) {
-            el.classList.remove('masked', 'ok', 'peek', 'due');
-            el.classList.add(yellow ? 'err-h' : 'err');
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }
-          blockedAt = { ayah: errAyah, word: errWord };
-
-          const labels = {
-            wrong_word: 'الكلمة غلط',
-            omitted_word: 'كلمة ناقصة',
-            added_word: 'كلمة زايدة',
-            skipped_passage: 'تجاوز مقطع',
-            short_vowel: 'حركة/تشكيل غلط',
-            missing_shadda: 'شدّة ناقصة',
-            madd_natural: 'مدّ غلط'
-          };
-          const label = labels[cls] || (yellow ? 'تشكيل غلط' : 'لفظ غلط');
-          showAlert((wordText ? '«' + wordText + '» — ' : '') + label + '. أعِد الكلمة صح عشان تكمّل.', yellow ? 'warn' : 'bad');
-          buzz(yellow ? [45] : [90, 70, 90]);
-
-          sessionNotes.push({
-            id: Date.now() + ':' + sessionNotes.length,
-            surah: errSurah,
-            surahName: sObj.name,
-            ayah: errAyah,
-            word: errWord,
-            wordText: wordText,
-            label: label,
-            cls: cls,
-            dismissed: false
-          });
-          renderNotesLog();
-        }
+        if (ev.type === 'position') onPosition(ev, surah, sObj);
+        else if (ev.type === 'checker') onChecker(ev, surah, sObj);
       });
       activeMic = await tilawa.listen(activeSession);
     }
 
     async function stopListening(showSummary) {
+      if (stopping) return;
+      stopping = true;
       try { if (activeMic) await activeMic.stop(); } catch (e) {}
       activeMic = null;
       activeSession = null;
+      autoFinishing = false;
       setSessionLocked(false);
+      stopping = false;
 
       if (showSummary && quran) {
+        renderEvaluation();
         const { surah, fromAyah, toAyah } = getRange();
         const sObj = quran.surahs[surah - 1];
-        const ayahEls = Array.from(stageEl.querySelectorAll('.t-ayah'));
-        let completedAyahs = 0;
-        for (const aEl of ayahEls) {
-          const words = aEl.querySelectorAll('.t-word');
-          const oks = aEl.querySelectorAll('.t-word.ok');
-          if (words.length > 0 && oks.length === words.length) completedAyahs++;
-        }
-        const okCount = stageEl.querySelectorAll('.t-word.ok').length;
-        const activeNotes = sessionNotes.filter(n => !n.dismissed);
-        const totalEvaluated = okCount + activeNotes.length;
-        const pct = totalEvaluated > 0 ? Math.round((okCount / totalEvaluated) * 100) : 0;
-
-        summaryEl.innerHTML =
-          '<h3 style="margin:0 0 8px">ملخص جلسة التسميع</h3>' +
-          '<div class="stat-grid">' +
-            '<div class="stat-box"><div class="mut">آيات مكتملة</div><b>' + arN(completedAyahs) + ' / ' + arN(ayahEls.length) + '</b></div>' +
-            '<div class="stat-box"><div class="mut">دقة التلاوة</div><b>' + (totalEvaluated ? arN(pct) + '%' : '—') + '</b></div>' +
-            '<div class="stat-box"><div class="mut">ملاحظات فعّالة</div><b>' + arN(activeNotes.length) + '</b></div>' +
-            '<div class="stat-box"><div class="mut">مرات «ورّيني الكلمة»</div><b>' + arN(peekCount) + '</b></div>' +
-          '</div>';
-        summaryEl.style.display = 'block';
-
-        if (activeNotes.length) {
-          const list = readReviewList();
-          const map = new Map(list.map(x => [x.key, x]));
-          for (const n of activeNotes) {
-            const key = n.surah + ':' + n.ayah + ':' + (n.word || 0);
-            map.set(key, {
-              key,
-              surah: n.surah,
-              surahName: n.surahName,
-              ayah: n.ayah,
-              word: n.word,
-              wordText: n.wordText,
-              label: n.label
-            });
-          }
-          writeReviewList(Array.from(map.values()));
-          renderReviewList();
-        }
         setPosStatus('انتهت الجلسة: ' + sObj.name + '، من آية ' + arN(fromAyah) + ' إلى آية ' + arN(toAyah), false);
+      }
+    }
+
+    function evalList(title, items) {
+      if (!items.length) return '';
+      const shown = items.slice(0, 20);
+      return '<div style="margin-top:12px"><b>' + title + ' (' + arN(items.length) + ')</b>' +
+        shown.map(t => '<div class="note-item"><span>' + t + '</span></div>').join('') +
+        (items.length > shown.length ? '<div class="mut" style="margin-top:6px">وغيرها ' + arN(items.length - shown.length) + '…</div>' : '') +
+        '</div>';
+    }
+
+    /* تقييم الجلسة: نسبة من الكلمات الصح من أول مرة (التصحيح الذاتي بنص درجة،
+       والمكشوف وغير المكتمل بصفر) + قوائم بالمواضع اللي محتاجة مراجعة */
+    function renderEvaluation() {
+      const total = words.length;
+      const accepted = words.filter(w => w.status === 'ok' || w.status === 'yellow');
+      const firstTry = accepted.filter(w => !w.revealed && w.reds === 0 && !w.corrected);
+      const corrected = accepted.filter(w => w.corrected);
+      const revealed = words.filter(w => w.revealed);
+      const yellows = words.filter(w => w.yellowLabel);
+      const reds = words.filter(w => w.reds > 0);
+      const forgotten = words.filter(w => w.status === 'pending' || w.status === 'red');
+      const ayahEls = Array.from(stageEl.querySelectorAll('.t-ayah'));
+      let completedAyahs = 0;
+      for (const aEl of ayahEls) {
+        const ayah = Number(aEl.dataset.ayah);
+        const ws = words.filter(w => w.ayah === ayah);
+        if (ws.length && ws.every(w => w.status === 'ok' || w.status === 'yellow')) completedAyahs++;
+      }
+      const score = total ? Math.round(((firstTry.length + corrected.length * 0.5) / total) * 100) : 0;
+      let verdict;
+      if (!accepted.length) verdict = 'لسه مفيش تسميع مكتمل في الجلسة دي — جرّب مقطع أقصر واقرأ بصوت واضح.';
+      else if (score >= 90) verdict = 'ممتاز، الحفظ ثابت. راجع ملاحظات التشكيل بس.';
+      else if (score >= 75) verdict = 'جيد جدًا، في مواضع قليلة محتاجة تثبيت.';
+      else if (score >= 50) verdict = 'الحفظ موجود لكنه بيتلخبط في مواضع — راجع الكلمات الحمراء والمكشوفة وسمّع المقطع تاني.';
+      else verdict = 'المقطع محتاج مراجعة وحفظ من جديد قبل التسميع — قسّمه آيات قصيرة وكرر.';
+      let worstAyah = null, worstCount = 0;
+      const byAyah = {};
+      reds.concat(revealed).forEach(w => { byAyah[w.ayah] = (byAyah[w.ayah] || 0) + 1; });
+      for (const a of Object.keys(byAyah)) {
+        if (byAyah[a] > worstCount) { worstCount = byAyah[a]; worstAyah = a; }
+      }
+      const fmt = w => 'آية ' + arN(w.ayah) + ': «' + escapeHtml(w.text) + '»';
+
+      summaryEl.innerHTML =
+        '<h3 style="margin:0 0 8px">تقييم جلسة التسميع</h3>' +
+        '<div class="stat-grid">' +
+          '<div class="stat-box"><div class="mut">التقييم</div><b>' + arN(score) + '%</b></div>' +
+          '<div class="stat-box"><div class="mut">صح من أول مرة</div><b>' + arN(firstTry.length) + ' / ' + arN(total) + ' كلمة</b></div>' +
+          '<div class="stat-box"><div class="mut">آيات مكتملة</div><b>' + arN(completedAyahs) + ' / ' + arN(ayahEls.length) + '</b></div>' +
+          '<div class="stat-box"><div class="mut">غلط واتصحح</div><b>' + arN(corrected.length) + '</b></div>' +
+          '<div class="stat-box"><div class="mut">كلمات مكشوفة</div><b>' + arN(revealed.length) + '</b></div>' +
+          '<div class="stat-box"><div class="mut">ملاحظات تشكيل/مد</div><b>' + arN(yellows.length) + '</b></div>' +
+        '</div>' +
+        '<p style="margin:10px 0 0">' + verdict +
+          (worstAyah && worstCount >= 2 ? ' أكتر موضع اتلخبطت فيه: الآية ' + arN(worstAyah) + '.' : '') + '</p>' +
+        evalList('كلمات غلطت فيها واحتاجت تصحيح', reds.map(fmt)) +
+        evalList('ملاحظات التشكيل والمد (أصفر)', yellows.map(w => fmt(w) + ' — ' + escapeHtml(w.yellowLabel))) +
+        evalList('كلمات كشفتها (نسيتها)', revealed.map(fmt)) +
+        evalList('كلمات لم تُكمل', forgotten.map(fmt));
+      summaryEl.style.display = 'block';
+      summaryEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+      /* حفظ مواضع المراجعة محليًا: أخطاء مؤكدة + أصفر + مكشوف + تجاوز */
+      const reviewNotes = sessionNotes.filter(n =>
+        !n.dismissed && ['red', 'yellow', 'reveal', 'skip', 'uncertain'].indexOf(n.kind) >= 0);
+      if (reviewNotes.length) {
+        const list = readReviewList();
+        const map = new Map(list.map(x => [x.key, x]));
+        for (const n of reviewNotes) {
+          const key = n.surah + ':' + n.ayah + ':' + (n.word || 0);
+          map.set(key, {
+            key, surah: n.surah, surahName: n.surahName,
+            ayah: n.ayah, word: n.word, wordText: n.wordText, label: n.label
+          });
+        }
+        writeReviewList(Array.from(map.values()));
+        renderReviewList();
       }
     }
 
@@ -847,39 +1028,60 @@
 
     btnStop.addEventListener('click', () => stopListening(true));
 
+    /* كشف ٣ كلمات مرة واحدة (كلمة واحدة صغيرة زي «إذا» ما بتفيدش)،
+       وتتسجل في الملاحظات والتقييم ككلمات منسية لا كصحيحة */
     btnPeek.addEventListener('click', () => {
-      const nextWord = dueWordEl();
-      if (!nextWord) { showAlert('خلّصت المقطع كله، مفيش كلمة مستنية.', 'warn'); return; }
-      peekCount++;
+      if (!words.length) buildWordList();
+      const revealedNow = [];
+      for (let i = ptr; i < words.length && revealedNow.length < 3; i++) {
+        const w = words[i];
+        if (w.status === 'ok' || w.status === 'yellow') continue;
+        if (!w.revealed) { w.revealed = true; revealedNow.push(w); }
+        paintWord(w);
+      }
+      if (!revealedNow.length) {
+        showAlert(ptr >= words.length
+          ? 'خلّصت المقطع كله، مفيش كلمات مستنية.'
+          : 'الكلمات الجاية مكشوفة أصلًا — اقرأها وكمّل.', 'warn');
+        return;
+      }
+      peekCount = words.filter(w => w.revealed).length;
       updatePeekBadge();
-      stageEl.querySelectorAll('.t-word.peek').forEach(el => el.classList.remove('peek'));
-      nextWord.classList.remove('masked', 'due');
-      nextWord.classList.add('peek');
-      nextWord.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      if (peekTimer) clearTimeout(peekTimer);
-      peekTimer = setTimeout(() => { nextWord.classList.remove('peek'); markDueWord(); }, 4000);
-      blockedAt = null;
+      addNote('reveal', revealedNow[0], 'تم كشف: ' + revealedNow.map(w => w.text).join(' '));
       hideAlert();
-      setPosStatus('الكلمة اللي عليك: «' + nextWord.textContent.trim() + '» — اقرأها وكمّل', false);
+      setPosStatus('كشفت ' + arN(revealedNow.length) + ' كلمات — اقرأها وكمّل', false);
+      markDueWord();
+      revealedNow[0].el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       buzz(25);
     });
 
     btnRetryAyah.addEventListener('click', async () => {
       if (!tilawa || !isListening || !quran) return;
       const { surah, fromAyah, toAyah } = getRange();
-      const targetAyah = Math.max(fromAyah, Math.min(toAyah, lastConfirmedAyah || fromAyah));
-      const ayahWrap = stageEl.querySelector('.t-ayah[data-ayah="' + targetAyah + '"]');
-      if (ayahWrap) {
-        const masked = chkHide.checked;
-        ayahWrap.querySelectorAll('.t-word').forEach(wEl => {
-          wEl.classList.remove('ok', 'err', 'peek');
-          if (masked) wEl.classList.add('masked');
-          else wEl.classList.remove('masked');
-        });
-      }
-      blockedAt = null;
-      hideAlert();
+      const targetAyah = words[ptr]
+        ? words[ptr].ayah
+        : Math.max(fromAyah, Math.min(toAyah, lastConfirmedAyah || fromAyah));
       await stopListening(false);
+      words.forEach(w => {
+        if (w.ayah >= targetAyah) {
+          w.status = 'pending';
+          w.revealed = false;
+          w.reds = 0;
+          w.corrected = false;
+          w.yellowLabel = '';
+          paintWord(w);
+        }
+      });
+      const idx = firstIndexOfAyah(targetAyah);
+      ptr = idx >= 0 ? idx : 0;
+      furthestHeard = ptr - 1;
+      jumpNotedFor = -1;
+      peekCount = words.filter(w => w.revealed).length;
+      updatePeekBadge();
+      sessionNotes = sessionNotes.filter(n => n.ayah < targetAyah);
+      renderNotesLog();
+      hideAlert();
+      markDueWord();
       try {
         await startTilawaRun(surah, targetAyah, toAyah);
       } catch (e) {
@@ -1098,6 +1300,41 @@
         ? 'جاهز للعمل دون إنترنت (محفوظ محليًا في المتصفح).'
         : 'يُحفظ النموذج تلقائيًا في المتصفح عند التشغيل الأول للعمل لاحقًا دون إنترنت.';
     }
+
+    /* ===== زر الرجوع: زي باقي صفحات التطبيق =====
+       أول رجوع أثناء التسميع ينهي الجلسة ويعرض التقييم، والرجوع اللي بعده يرجع للتطبيق.
+       حارس التاريخ يخلي رجوع المتصفح/الأندرويد يتصرف بنفس الطريقة حتى لو الصفحة
+       اتفتحت مباشرة من غير صفحة قبلها (السبب إن الرجوع ماكانش بيشتغل هنا). */
+    function handleBackIntent() {
+      if (isListening) { stopListening(true); return true; }
+      if (finderRunning) { stopFinder(true); return true; }
+      return false;
+    }
+    try { history.pushState({ noorBackGuard: 1 }, '', location.href); } catch (e) {}
+    window.addEventListener('popstate', () => {
+      if (handleBackIntent()) {
+        try { history.pushState({ noorBackGuard: 1 }, '', location.href); } catch (e) {}
+        return;
+      }
+      if (history.length > 2) history.back();
+      else location.replace('./index.html#home');
+    });
+    (function bindHardwareBack() {
+      try {
+        const cap = window.Capacitor;
+        if (cap && cap.Plugins && cap.Plugins.App && cap.Plugins.App.addListener) {
+          cap.Plugins.App.addListener('backButton', function (info) {
+            if (handleBackIntent()) return;
+            if (info && info.canGoBack) history.back();
+            else location.href = './index.html#home';
+          });
+        }
+      } catch (e) {}
+    })();
+    window.addEventListener('pagehide', () => {
+      try { if (activeMic) activeMic.stop(); } catch (e) {}
+      try { if (finderMic) finderMic.stop(); } catch (e) {}
+    });
 
     btnListen.disabled = true;
     btnListen.textContent = 'جاري تجهيز النموذج…';

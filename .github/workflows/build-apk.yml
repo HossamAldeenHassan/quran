@@ -57,7 +57,9 @@ jobs:
               'android.permission.SCHEDULE_EXACT_ALARM',
               'android.permission.WAKE_LOCK',
               'android.permission.RECORD_AUDIO',
-              'android.permission.MODIFY_AUDIO_SETTINGS'
+              'android.permission.MODIFY_AUDIO_SETTINGS',
+              'android.permission.ACCESS_FINE_LOCATION',
+              'android.permission.ACCESS_COARSE_LOCATION'
             ];
             for (const perm of perms) {
               if (!xml.includes(perm)) {
@@ -68,20 +70,108 @@ jobs:
           "
           npx cap sync android
           node scripts/setup-android-widget.js android
-      - name: Build Android Debug APK
+      - name: Configure signing and version
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          # Release signing is used only when all four secrets are set.
+          # With no secrets we fall back to a debug build (with a warning) so
+          # CI keeps working until the keystore secrets are added. A partial
+          # set is a misconfiguration, so fail loudly instead of silently
+          # shipping a debug-signed APK.
+          missing=""
+          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then missing="$missing $v"; fi
+          done
+          if [ -z "$KEYSTORE_BASE64" ] && [ -z "$KEYSTORE_PASSWORD" ] && [ -z "$KEY_ALIAS" ] && [ -z "$KEY_PASSWORD" ]; then
+            echo "::warning title=Debug-signed APK::Release signing secrets are not set, building a DEBUG-signed APK. Each debug build has a different signature, so users cannot update in place and lose app data on reinstall. Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD under Settings > Secrets and variables > Actions."
+            BUILD_VARIANT=debug
+          elif [ -n "$missing" ]; then
+            echo "::error title=Incomplete signing secrets::Some release signing secrets are missing:$missing. Set all four secrets, or none to build a debug APK."
+            exit 1
+          else
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > android/app/release.keystore
+            if [ ! -s android/app/release.keystore ]; then
+              echo "::error title=Invalid keystore::KEYSTORE_BASE64 did not decode to a non-empty file. Re-encode the keystore and update the secret."
+              exit 1
+            fi
+            BUILD_VARIANT=release
+          fi
+          export BUILD_VARIANT
+          echo "BUILD_VARIANT=$BUILD_VARIANT" >> "$GITHUB_ENV"
+          if [ "$BUILD_VARIANT" = "release" ]; then
+            echo "GRADLE_TASK=assembleRelease" >> "$GITHUB_ENV"
+            echo "APK_PATH=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_ENV"
+          else
+            echo "GRADLE_TASK=assembleDebug" >> "$GITHUB_ENV"
+            echo "APK_PATH=android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
+          fi
+          # android/ is regenerated every run, so patch build.gradle here:
+          # versionCode/versionName from the run number (every build is an
+          # upgrade), plus the release signing config when signing. Passwords
+          # are read from the environment by Gradle, never written to a file.
+          node <<'NODE'
+          const fs = require('fs');
+          const p = 'android/app/build.gradle';
+          let gradle = fs.readFileSync(p, 'utf8');
+          const runNumber = process.env.RUN_NUMBER;
+          if (!/versionCode\s+\d+/.test(gradle)) {
+            console.error('versionCode not found in ' + p);
+            process.exit(1);
+          }
+          gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode ' + runNumber);
+          gradle = gradle.replace(/versionName\s+["'][^"']*["']/, 'versionName "1.0.' + runNumber + '"');
+          if (process.env.BUILD_VARIANT === 'release' && !gradle.includes('signingConfigs')) {
+            const signing = [
+              '    signingConfigs {',
+              '        release {',
+              '            storeFile file("release.keystore")',
+              '            storePassword System.getenv("KEYSTORE_PASSWORD")',
+              '            keyAlias System.getenv("KEY_ALIAS")',
+              '            keyPassword System.getenv("KEY_PASSWORD")',
+              '        }',
+              '    }',
+              ''
+            ].join('\n');
+            if (!/^android\s*\{/m.test(gradle)) {
+              console.error('android block not found in ' + p);
+              process.exit(1);
+            }
+            gradle = gradle.replace(/^android\s*\{/m, 'android {\n' + signing);
+            const releaseBlock = /(buildTypes\s*\{\s*release\s*\{)/;
+            if (!releaseBlock.test(gradle)) {
+              console.error('buildTypes.release block not found in ' + p);
+              process.exit(1);
+            }
+            gradle = gradle.replace(releaseBlock, '$1\n            signingConfig signingConfigs.release');
+          }
+          fs.writeFileSync(p, gradle, 'utf8');
+          console.log('Patched ' + p + ' (versionCode ' + runNumber + ', variant ' + process.env.BUILD_VARIANT + ')');
+          NODE
+
+      - name: Build Android APK
         working-directory: ./android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          echo "Building $BUILD_VARIANT APK (versionCode $GITHUB_RUN_NUMBER)"
+          ./gradlew "$GRADLE_TASK"
 
       - name: Stage APK artifact
         run: |
           mkdir -p dist-apk
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist-apk/noor-al-islam-android.apk
+          cp "$APK_PATH" dist-apk/noor-al-islam-android.apk
 
       - name: Upload downloadable APK
         uses: actions/upload-artifact@v4
         with:
-          name: noor-al-islam-android-apk
+          name: noor-al-islam-android-apk-${{ env.BUILD_VARIANT }}
           path: dist-apk/noor-al-islam-android.apk
           retention-days: 30

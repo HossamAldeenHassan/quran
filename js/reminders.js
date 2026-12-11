@@ -160,7 +160,7 @@
     const stepMs = getStepMs(cfg.interval);
     let cursor = baseMs + stepMs;
     let guard = 0;
-    while (slots.length < count && guard < 500) {
+    while (slots.length < count && guard < 1000) {
       guard++;
       const dt = new Date(cursor);
       if (!isQuietHour(dt, cfg)) {
@@ -227,7 +227,10 @@
     if (!ln) return;
     try {
       const cancelList = [];
+      // النطاق القديم (200-255) حتى لا تتكرر تذكيرات النسخة السابقة بعد التحديث
       for (let id = 200; id < 256; id++) cancelList.push({ id: id });
+      // النطاق الجديد: بحد أقصى 336 موعدًا (كل ساعة × 14 يومًا)
+      for (let id = 2000; id < 2336; id++) cancelList.push({ id: id });
       await ln.cancel({ notifications: cancelList });
       if (!cfg.enabled) return;
 
@@ -243,14 +246,19 @@
         } catch (e) {}
       }
 
-      const slots = getNextSlots(42, Date.now());
+      // عدد مواعيد يغطي نحو 14 يومًا بحسب الفاصل المختار
+      const slotCount = cfg.interval === '1h' ? 336
+        : cfg.interval === '4h' ? 84
+        : cfg.interval === '3daily' ? 42
+        : 168;
+      const slots = getNextSlots(slotCount, Date.now());
       const msgs = getSelectedMessages(cfg);
       const notifications = [];
       const offsetSeed = Math.floor(Date.now() / 60000) % msgs.length;
       for (let i = 0; i < slots.length; i++) {
         const msg = msgs[(i + offsetSeed) % msgs.length];
         notifications.push({
-          id: 200 + i,
+          id: 2000 + i,
           title: msg.title,
           body: msg.body,
           channelId: 'noor-reminders',

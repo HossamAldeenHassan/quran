@@ -141,6 +141,7 @@ const widgetInfoStripXml = `<?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="250dp"
     android:minHeight="40dp"
+    android:minResizeHeight="48dp"
     android:targetCellWidth="4"
     android:targetCellHeight="1"
     android:updatePeriodMillis="1800000"
@@ -156,6 +157,8 @@ const widgetInfoSquareXml = `<?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="110dp"
     android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="110dp"
     android:targetCellWidth="2"
     android:targetCellHeight="2"
     android:updatePeriodMillis="1800000"
@@ -195,13 +198,13 @@ const widgetLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
     <FrameLayout
         android:id="@+id/widget_hero"
         android:layout_width="match_parent"
-        android:layout_height="126dp"
+        android:layout_height="112dp"
         android:background="@drawable/widget_sky_fajr">
 
         <ImageView
             android:id="@+id/widget_sil"
             android:layout_width="match_parent"
-            android:layout_height="38dp"
+            android:layout_height="30dp"
             android:layout_gravity="bottom"
             android:contentDescription=""
             android:importantForAccessibility="no"
@@ -215,7 +218,7 @@ const widgetLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:paddingLeft="12dp"
             android:paddingTop="9dp"
             android:paddingRight="12dp"
-            android:paddingBottom="22dp">
+            android:paddingBottom="16dp">
 
         <LinearLayout
             android:layout_width="0dp"
@@ -239,10 +242,9 @@ const widgetLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:id="@+id/widget_countdown"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:includeFontPadding="false"
-                android:text="--:--"
+                android:text="1:25"
                 android:textColor="#eef3ff"
-                android:textSize="27sp"
+                android:textSize="26sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -263,9 +265,9 @@ const widgetLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text=""
+                android:text="11 جمادى الآخرة · الخميس 11 ديسمبر"
                 android:textColor="#b9c2e8"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -297,8 +299,7 @@ const widgetLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:id="@+id/widget_next_time"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:includeFontPadding="false"
-                android:text="--:--"
+                android:text="05:08 ص"
                 android:textColor="#FFFFFF"
                 android:textSize="20sp"
                 android:textStyle="bold" />
@@ -359,10 +360,12 @@ const widgetLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
 
             <TextView
                 android:id="@+id/widget_t_fajr"
-                android:layout_width="58dp"
+                android:layout_width="64dp"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:text="--:--"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="05:08 ص"
                 android:textColor="#3D5B4C"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -398,10 +401,12 @@ const widgetLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
 
             <TextView
                 android:id="@+id/widget_t_shuruq"
-                android:layout_width="58dp"
+                android:layout_width="64dp"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:text="--:--"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="06:40 ص"
                 android:textColor="#3D5B4C"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -437,10 +442,12 @@ const widgetLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
 
             <TextView
                 android:id="@+id/widget_t_dhuhr"
-                android:layout_width="58dp"
+                android:layout_width="64dp"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:text="--:--"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="11:49 ص"
                 android:textColor="#3D5B4C"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -476,10 +483,12 @@ const widgetLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
 
             <TextView
                 android:id="@+id/widget_t_asr"
-                android:layout_width="58dp"
+                android:layout_width="64dp"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:text="--:--"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="02:37 م"
                 android:textColor="#3D5B4C"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -515,10 +524,12 @@ const widgetLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
 
             <TextView
                 android:id="@+id/widget_t_maghrib"
-                android:layout_width="58dp"
+                android:layout_width="64dp"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:text="--:--"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="04:55 م"
                 android:textColor="#3D5B4C"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -554,10 +565,12 @@ const widgetLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
 
             <TextView
                 android:id="@+id/widget_t_isha"
-                android:layout_width="58dp"
+                android:layout_width="64dp"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:text="--:--"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="06:18 م"
                 android:textColor="#3D5B4C"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -585,7 +598,7 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
         <ImageView
             android:id="@+id/widget_sil"
             android:layout_width="match_parent"
-            android:layout_height="30dp"
+            android:layout_height="26dp"
             android:layout_gravity="bottom"
             android:contentDescription=""
             android:importantForAccessibility="no"
@@ -598,9 +611,9 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:gravity="center_vertical"
             android:orientation="vertical"
             android:paddingLeft="14dp"
-            android:paddingTop="10dp"
+            android:paddingTop="8dp"
             android:paddingRight="14dp"
-            android:paddingBottom="24dp">
+            android:paddingBottom="18dp">
 
             <TextView
                 android:id="@+id/widget_cd_label"
@@ -614,17 +627,16 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:id="@+id/widget_countdown"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:includeFontPadding="false"
-                android:text="--:--"
+                android:text="1:25"
                 android:textColor="#eef3ff"
-                android:textSize="30sp"
+                android:textSize="27sp"
                 android:textStyle="bold" />
 
             <LinearLayout
                 android:id="@+id/widget_pill"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:background="@drawable/widget_pill_fajr"
                 android:gravity="center"
                 android:orientation="horizontal"
@@ -640,7 +652,7 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                     android:maxLines="1"
                     android:text="الفجر"
                     android:textColor="#E8C86A"
-                    android:textSize="12sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -648,10 +660,9 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="5dp"
-                    android:includeFontPadding="false"
-                    android:text="--:--"
+                    android:text="05:08 ص"
                     android:textColor="#FFFFFF"
-                    android:textSize="12sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -659,7 +670,7 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:id="@+id/widget_city"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="6dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="القاهرة"
@@ -674,9 +685,9 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text=""
+                android:text="11 جمادى الآخرة · الخميس 11 ديسمبر"
                 android:textColor="#b9c2e8"
-                android:textSize="9sp" />
+                android:textSize="10sp" />
         </LinearLayout>
     </FrameLayout>
     <LinearLayout
@@ -704,7 +715,7 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:maxLines="1"
                 android:text="الفجر"
                 android:textColor="#22392F"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/widget_t_fajr"
@@ -712,9 +723,11 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="end"
-                android:text="--:--"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="05:08 ص"
                 android:textColor="#3D5B4C"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
         <LinearLayout
@@ -734,7 +747,7 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:maxLines="1"
                 android:text="الشروق"
                 android:textColor="#22392F"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/widget_t_shuruq"
@@ -742,9 +755,11 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="end"
-                android:text="--:--"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="06:40 ص"
                 android:textColor="#3D5B4C"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
         <LinearLayout
@@ -764,7 +779,7 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:maxLines="1"
                 android:text="الظهر"
                 android:textColor="#22392F"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/widget_t_dhuhr"
@@ -772,9 +787,11 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="end"
-                android:text="--:--"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="11:49 ص"
                 android:textColor="#3D5B4C"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
         <LinearLayout
@@ -794,7 +811,7 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:maxLines="1"
                 android:text="العصر"
                 android:textColor="#22392F"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/widget_t_asr"
@@ -802,9 +819,11 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="end"
-                android:text="--:--"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="02:37 م"
                 android:textColor="#3D5B4C"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
         <LinearLayout
@@ -824,7 +843,7 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:maxLines="1"
                 android:text="المغرب"
                 android:textColor="#22392F"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/widget_t_maghrib"
@@ -832,9 +851,11 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="end"
-                android:text="--:--"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="04:55 م"
                 android:textColor="#3D5B4C"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
         <LinearLayout
@@ -854,7 +875,7 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:maxLines="1"
                 android:text="العشاء"
                 android:textColor="#22392F"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/widget_t_isha"
@@ -862,9 +883,11 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="end"
-                android:text="--:--"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="06:18 م"
                 android:textColor="#3D5B4C"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
@@ -884,7 +907,7 @@ const widgetStripLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
     <ImageView
         android:id="@+id/widget_sil"
         android:layout_width="match_parent"
-        android:layout_height="18dp"
+        android:layout_height="12dp"
         android:layout_gravity="bottom"
         android:contentDescription=""
         android:importantForAccessibility="no"
@@ -896,10 +919,10 @@ const widgetStripLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
         android:layout_height="match_parent"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingLeft="12dp"
-        android:paddingTop="4dp"
-        android:paddingRight="12dp"
-        android:paddingBottom="6dp">
+        android:paddingLeft="14dp"
+        android:paddingTop="2dp"
+        android:paddingRight="14dp"
+        android:paddingBottom="4dp">
 
         <TextView
             android:id="@+id/widget_cd_label"
@@ -908,18 +931,17 @@ const widgetStripLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:maxLines="1"
             android:text="باقي على الفجر"
             android:textColor="#b9c2e8"
-            android:textSize="9sp" />
+            android:textSize="11sp" />
 
         <TextView
             android:id="@+id/widget_countdown"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
-            android:includeFontPadding="false"
             android:maxLines="1"
-            android:text="--:--"
+            android:text="1:25"
             android:textColor="#eef3ff"
-            android:textSize="19sp"
+            android:textSize="24sp"
             android:textStyle="bold" />
 
         <TextView
@@ -931,21 +953,8 @@ const widgetStripLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:maxLines="1"
             android:text="القاهرة"
             android:textColor="#eef3ff"
-            android:textSize="10sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/widget_date"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="6dp"
-            android:ellipsize="end"
-            android:gravity="start"
-            android:maxLines="1"
-            android:text=""
-            android:textColor="#b9c2e8"
-            android:textSize="8sp" />
 
         <TextView
             android:id="@+id/widget_next_name"
@@ -955,7 +964,7 @@ const widgetStripLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:maxLines="1"
             android:text="الفجر"
             android:textColor="#E8C86A"
-            android:textSize="10sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <TextView
@@ -963,11 +972,10 @@ const widgetStripLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="5dp"
-            android:includeFontPadding="false"
             android:maxLines="1"
-            android:text="--:--"
+            android:text="05:08 ص"
             android:textColor="#FFFFFF"
-            android:textSize="13sp"
+            android:textSize="16sp"
             android:textStyle="bold" />
     </LinearLayout>
 </FrameLayout>
@@ -984,7 +992,7 @@ const widgetSquareLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
     <ImageView
         android:id="@+id/widget_sil"
         android:layout_width="match_parent"
-        android:layout_height="38dp"
+        android:layout_height="30dp"
         android:layout_gravity="bottom"
         android:contentDescription=""
         android:importantForAccessibility="no"
@@ -997,9 +1005,9 @@ const widgetSquareLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
         android:gravity="center_vertical"
         android:orientation="vertical"
         android:paddingLeft="12dp"
-        android:paddingTop="10dp"
+        android:paddingTop="8dp"
         android:paddingRight="12dp"
-        android:paddingBottom="30dp">
+        android:paddingBottom="22dp">
 
         <TextView
             android:id="@+id/widget_city"
@@ -1009,7 +1017,7 @@ const widgetSquareLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:maxLines="1"
             android:text="القاهرة"
             android:textColor="#eef3ff"
-            android:textSize="12sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <TextView
@@ -1018,27 +1026,26 @@ const widgetSquareLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text=""
+            android:text="11 جمادى الآخرة · الخميس 11 ديسمبر"
             android:textColor="#b9c2e8"
-            android:textSize="9sp" />
+            android:textSize="10sp" />
 
         <TextView
             android:id="@+id/widget_cd_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="4dp"
             android:text="باقي على الفجر"
             android:textColor="#b9c2e8"
-            android:textSize="10sp" />
+            android:textSize="11sp" />
 
         <TextView
             android:id="@+id/widget_countdown"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:includeFontPadding="false"
-            android:text="--:--"
+            android:text="1:25"
             android:textColor="#eef3ff"
-            android:textSize="30sp"
+            android:textSize="28sp"
             android:textStyle="bold" />
 
         <LinearLayout
@@ -1061,7 +1068,7 @@ const widgetSquareLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:maxLines="1"
                 android:text="الفجر"
                 android:textColor="#E8C86A"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -1069,10 +1076,9 @@ const widgetSquareLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="5dp"
-                android:includeFontPadding="false"
-                android:text="--:--"
+                android:text="05:08 ص"
                 android:textColor="#FFFFFF"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
@@ -1405,20 +1411,20 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
             int h = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) : 0;
             boolean narrow = w > 0 && w < 200;
             if (base == R.layout.widget_prayer) {
-                if (h > 0 && h < 190) return narrow ? R.layout.widget_prayer_square : R.layout.widget_prayer_compact;
+                if (h > 0 && h < 200) return narrow ? R.layout.widget_prayer_square : R.layout.widget_prayer_compact;
                 return base;
             }
             if (base == R.layout.widget_prayer_square) {
-                if (w >= 200 && h >= 90) return R.layout.widget_prayer_compact;
+                if (w >= 200 && h >= 110) return R.layout.widget_prayer_compact;
                 return base;
             }
             if (base == R.layout.widget_prayer_strip) {
-                if (h >= 90) return narrow ? R.layout.widget_prayer_square : R.layout.widget_prayer_compact;
+                if (h >= 110) return narrow ? R.layout.widget_prayer_square : R.layout.widget_prayer_compact;
                 return base;
             }
             if (base == R.layout.widget_prayer_compact) {
                 if (narrow && h >= 90) return R.layout.widget_prayer_square;
-                if (h > 0 && h < 90) return R.layout.widget_prayer_strip;
+                if (h > 0 && h < 110) return R.layout.widget_prayer_strip;
             }
             return base;
         } catch (Exception ignored) {
