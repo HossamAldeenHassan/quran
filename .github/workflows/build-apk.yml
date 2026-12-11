@@ -56,6 +56,8 @@ jobs:
               'android.permission.POST_NOTIFICATIONS',
               'android.permission.SCHEDULE_EXACT_ALARM',
               'android.permission.WAKE_LOCK',
+              'android.permission.FOREGROUND_SERVICE',
+              'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
               'android.permission.RECORD_AUDIO',
               'android.permission.MODIFY_AUDIO_SETTINGS',
               'android.permission.ACCESS_FINE_LOCATION',
@@ -70,6 +72,7 @@ jobs:
           "
           npx cap sync android
           node scripts/setup-android-widget.js android
+          node scripts/setup-android-audio.js android
       - name: Configure signing and version
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}

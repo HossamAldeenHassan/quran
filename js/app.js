@@ -957,32 +957,185 @@
         '</div>' +
       '</div>' +
       '<div class="card">' +
-        '<b>إدارة التخزين دون إنترنت</b>' +
-        '<p class="mut">يُحفظ نص القرآن والتفسير الميسر والأذكار وأسماء الله الحسنى ومواقيت الصلاة محليًا بالكامل. التلاوات الصوتية والتفاسير الإضافية وكتب الحديث تُحفظ تدريجيًا عند استخدامها.</p>' +
-        '<div class="actions-row">' +
-          '<button class="btn btn-outline" type="button" onclick="NoorApp.clearAudioCache()">مسح ذاكرة الصوت المؤقتة</button>' +
+        '<b>' + icon('download', 18) + ' إدارة التنزيلات والمساحة</b>' +
+        '<p class="mut" style="margin-bottom:8px">يُحفظ القرآن والتفسير الميسر والأذكار وأسماء الله الحسنى ومواقيت الصلاة محليًا بالكامل. يمكنك إدارة السور المنزّلة وتحميل مكتبة الحديث أوفلاين عند الحاجة.</p>' +
+        '<div id="storage-panel-body" class="mut">جاري فحص المساحة والبيانات المحفوظة…</div>' +
+        '<div class="actions-row" style="margin-top:10px">' +
+          '<button class="btn btn-outline" type="button" onclick="NoorApp.clearAudioCache()">مسح ذاكرة الصوت</button>' +
           '<button class="btn btn-outline" type="button" onclick="NoorApp.clearTafsirCache()">مسح التفاسير المحفوظة</button>' +
         '</div>' +
       '</div>' +
       '<div class="card">' +
-        '<b>عن التطبيق والمصادر</b>' +
-        '<p class="mut">نص القرآن مكتوب بالرسم العثماني كما في المصحف المدني، فبعض الكلمات تختلف كتابتها عن الإملاء الحديث (مثل: الصلوة، الزكوة، القرءان، ءادم، إبرٰهيم بالألف الصغيرة) وهذا هو رسم المصحف الصحيح وليس خطأً إملائيًا.</p>' +
-        '<p class="mut" style="margin-bottom:0">نص القرآن العثماني: Tanzil / AlQuran Cloud (CC BY 3.0) · التفسير: spa5k/tafsir_api (MIT) · متشابهات القرآن: مجموعة بيانات مفتوحة (CC0) · تتبع التلاوة بالذكاء الاصطناعي: Tilawa (tilawa.dev) · مواقيت التلاوة كلمة بكلمة: cpfair/quran-align (CC BY 4.0) · خط المصحف: Scheherazade New (SIL OFL) وAmiri Quran · الأحاديث: fawazahmed0/hadith-api وAhmedBaset · الأذكار وأسماء الله الحسنى: rn0x · الحساب الفلكي للمواقيت: batoulapps/adhan-js (MIT).</p>' +
+        '<b>' + icon('bookOpen', 18) + ' المصادر وسلامة المحتوى والتراخيص</b>' +
+        '<p class="mut">توثيق مصادر النص القرآني والتفاسير والأحاديث والأذكار، وما يعمل أوفلاين وما يحتاج إنترنت، وإفصاح الخصوصية.</p>' +
+        '<button class="btn btn-outline" type="button" onclick="NoorApp.go(\'sources\')">عرض صفحة المصادر والتراخيص</button>' +
+      '</div>';
+    refreshStoragePanel();
+  }
+
+  async function refreshStoragePanel() {
+    const holder = document.getElementById('storage-panel-body');
+    if (!holder) return;
+    const myGen = routeGen;
+    let audioStats = { fileCount: 0, estBytes: 0, surahs: [], maxBytes: 250 * 1024 * 1024 };
+    let hadithStats = { bukhariCached: 0, bukhariTotal: 97, muslimCached: 0, muslimTotal: 56, cachedCount: 0, totalBooks: 153, idbCount: 0, downloading: false };
+    let estText = '';
+    try {
+      if (navigator.storage && navigator.storage.estimate) {
+        const est = await navigator.storage.estimate();
+        if (est && typeof est.usage === 'number') {
+          const usedMb = (est.usage / (1024 * 1024)).toFixed(1);
+          const quotaMb = est.quota ? Math.round(est.quota / (1024 * 1024)) : 0;
+          estText = 'المساحة المستخدمة للمتصفح/التطبيق: <b><bdi dir="ltr">' + N(usedMb) + ' MB</bdi></b>' + (quotaMb ? ' من أصل ~<bdi dir="ltr">' + N(quotaMb) + ' MB</bdi>' : '');
+        }
+      }
+    } catch (e) {}
+
+    try {
+      if (window.NoorAudio && window.NoorAudio.getAudioCacheStats) {
+        audioStats = await window.NoorAudio.getAudioCacheStats();
+      }
+    } catch (e) {}
+    try {
+      if (window.NoorHadith && window.NoorHadith.getOfflineStats) {
+        hadithStats = await window.NoorHadith.getOfflineStats();
+      }
+    } catch (e) {}
+    if (myGen !== routeGen) return;
+
+    const audioMb = (audioStats.estBytes / (1024 * 1024)).toFixed(1);
+    const maxMb = Math.round((audioStats.maxBytes || (250 * 1024 * 1024)) / (1024 * 1024));
+    const audioPct = Math.min(100, Math.round((audioStats.estBytes / (audioStats.maxBytes || (250 * 1024 * 1024))) * 100));
+
+    let surahRows = '';
+    if (audioStats.surahs && audioStats.surahs.length) {
+      surahRows = '<div style="margin-top:8px">' + audioStats.surahs.slice(0, 8).map(function (it) {
+        const mb = (it.estBytes / (1024 * 1024)).toFixed(1);
+        return '<div class="storage-row">' +
+          '<span style="color:var(--text)">سورة ' + N(it.surah) + ' · ' + N(it.files) + ' آية (~' + N(mb) + ' MB)</span>' +
+          '<button class="btn btn-outline" style="min-height:36px;padding:4px 10px" type="button" onclick="NoorApp.deleteSurahFromSettings(\'' + escHtml(it.reciter) + '\',' + it.surah + ')">حذف</button>' +
+        '</div>';
+      }).join('') + (audioStats.surahs.length > 8 ? '<div class="mut" style="margin-top:6px">وغيرها ' + N(audioStats.surahs.length - 8) + ' سورة (راجع تبويب «السور المنزّلة» في القرآن).</div>' : '') + '</div>';
+    }
+
+    const hPct = hadithStats.totalBooks ? Math.round((hadithStats.cachedCount / hadithStats.totalBooks) * 100) : 0;
+    holder.innerHTML =
+      (estText ? '<div style="margin-bottom:8px;color:var(--text)">' + estText + '</div>' : '') +
+      '<div class="storage-row" style="display:block">' +
+        '<div class="row"><b>التلاوات الصوتية المحمّلة</b><span><bdi dir="ltr">' + N(audioStats.fileCount) + '</bdi> آية · ~<bdi dir="ltr">' + N(audioMb) + ' / ' + N(maxMb) + ' MB</bdi></span></div>' +
+        '<div class="storage-bar"><i style="width:' + audioPct + '%"></i></div>' +
+        surahRows +
+      '</div>' +
+      '<div class="storage-row" style="display:block;margin-top:8px">' +
+        '<div class="row"><b>مكتبة الحديث أوفلاين (عند الطلب)</b><span>' + N(hadithStats.cachedCount) + ' / ' + N(hadithStats.totalBooks) + ' كتابًا (' + N(hPct) + '%)</span></div>' +
+        '<div class="mut" style="margin-top:4px;font-size:0.82rem">البخاري: ' + N(hadithStats.bukhariCached) + '/' + N(hadithStats.bukhariTotal) + ' · مسلم: ' + N(hadithStats.muslimCached) + '/' + N(hadithStats.muslimTotal) + '</div>' +
+        '<div id="hadith-dl-status" class="mut" style="margin-top:4px;font-size:0.82rem"></div>' +
+        '<div class="actions-row" style="margin-top:8px">' +
+          '<button class="btn btn-outline" type="button" onclick="NoorApp.startHadithOfflineDl(\'ara-bukhari\')">تحميل صحيح البخاري</button>' +
+          '<button class="btn btn-outline" type="button" onclick="NoorApp.startHadithOfflineDl(\'ara-muslim\')">تحميل صحيح مسلم</button>' +
+          (hadithStats.idbCount > 0 ? '<button class="btn btn-outline" type="button" onclick="NoorApp.clearHadithOfflineCache()">مسح الكتب المحمّلة</button>' : '') +
+        '</div>' +
+      '</div>';
+  }
+
+  async function deleteSurahFromSettings(reciter, surahNum) {
+    if (window.NoorAudio && window.NoorAudio.deleteSurahDownload) {
+      await window.NoorAudio.deleteSurahDownload(reciter, surahNum);
+      toast('تم حذف التلاوة من الذاكرة');
+      refreshStoragePanel();
+    }
+  }
+
+  async function startHadithOfflineDl(ed) {
+    if (!window.NoorHadith || !window.NoorHadith.downloadEditionOffline) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      toast('تحميل كتب الحديث يتطلب اتصالًا بالإنترنت في المرة الأولى.');
+      return;
+    }
+    const statusEl = document.getElementById('hadith-dl-status');
+    const title = ed === 'ara-muslim' ? 'صحيح مسلم' : 'صحيح البخاري';
+    try {
+      const res = await window.NoorHadith.downloadEditionOffline(ed, function (prog) {
+        const el = document.getElementById('hadith-dl-status');
+        if (el) {
+          el.innerHTML = 'جاري تحميل ' + title + ': ' + N(prog.done) + ' / ' + N(prog.total) + ' كتابًا… ' +
+            '<button class="btn btn-outline" style="min-height:30px;padding:2px 8px;margin-inline-start:6px" type="button" onclick="NoorApp.cancelHadithOfflineDl()">إيقاف</button>';
+        }
+      });
+      if (res && res.reason === 'busy') {
+        toast('يوجد تحميل قيد التنفيذ بالفعل');
+        return;
+      }
+      if (res && res.aborted) {
+        toast('تم إيقاف تحميل كتب الحديث');
+      } else {
+        toast('تم حفظ ' + title + ' للقراءة دون إنترنت ✓');
+      }
+      refreshStoragePanel();
+    } catch (e) {
+      if (statusEl) statusEl.textContent = 'تعذّر إكمال التحميل — تحقق من اتصال الإنترنت.';
+      toast('تعذّر إكمال تحميل كتب الحديث');
+    }
+  }
+
+  function cancelHadithOfflineDl() {
+    if (window.NoorHadith && window.NoorHadith.cancelDownload) {
+      window.NoorHadith.cancelDownload();
+    }
+  }
+
+  async function clearHadithOfflineCache() {
+    if (window.NoorHadith && window.NoorHadith.clearHadithCache) {
+      await window.NoorHadith.clearHadithCache();
+      toast('تم مسح كتب الحديث المحمّلة إضافيًا');
+      refreshStoragePanel();
+    }
+  }
+
+  function renderSources() {
+    const app = document.getElementById('app');
+    app.innerHTML =
+      '<h1 class="page-title">' + icon('bookOpen', 22) + ' المصادر وسلامة المحتوى والتراخيص</h1>' +
+      '<div class="card hero">' +
+        '<div style="font-weight:700;color:#f4d97a">أمانة علمية ومحتوى موثّق بالكامل</div>' +
+        '<p class="mut" style="margin:6px 0 0">نص القرآن مكتوب بالرسم العثماني المدني كما في مصحف المدينة (مثل: الصلوة، الزكوة، القرءان، إبرٰهيم)؛ وهذا هو رسم المصحف الصحيح وليس خطأً إملائيًا.</p>' +
+      '</div>' +
+      '<div class="card">' +
+        '<div class="source-item"><b>القرآن الكريم والخطوط والتفاسير والمتشابهات</b><div class="mut">النص العثماني: Tanzil / AlQuran Cloud (CC BY 3.0) · خط المصحف: DigitalKhatt وScheherazade New وAmiri Quran (SIL OFL) · التفاسير السبعة (الميسّر افتراضيًا أوفلاين + 6 تفاسير عند الطلب): spa5k/tafsir_api (MIT) · متشابهات القرآن الكريم: مجموعة بيانات ثنائية الاتجاه (CC0).</div></div>' +
+        '<div class="source-item"><b>الحديث النبوي والأذكار والأسماء</b><div class="mut">صحيحا البخاري ومسلم: fawazahmed0/hadith-api وAhmedBaset (وتظهر عبارة «الدرجة غير مذكورة في المصدر» عند غياب نص التصريح) · أذكار حصن المسلم وشرح أسماء الله الحسنى للشيخ سعيد القحطاني: rn0x.</div></div>' +
+        '<div class="source-item"><b>التلاوات ومواقيت الصلاة والتسميع</b><div class="mut">تلاوات الآيات: EveryAyah · محاذاة الكلمات أثناء الاستماع: cpfair/quran-align (CC BY 4.0) · التسميع الذكي والبحث الصوتي: Tilawa (tilawa.dev) محليًا على جهازك (ملاحظات الكلمات والتشكيل مساعدة تجريبية ولا تقيّم أحكام التجويد) · المواقيت والقبلة: batoulapps/adhan-js (MIT).</div></div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<b>ما يعمل دون إنترنت وما يحتاج إلى إنترنت</b>' +
+        '<p class="mut"><b>يعمل أوفلاين بالكامل:</b> قراءة القرآن والمصحف، البحث، التفسير الميسّر، المتشابهات، الأذكار، المسبحة، الأسماء الحسنى، السيرة، مواقيت الصلاة والقبلة والودجت، وأبواب الحديث المدمجة + التسميع الصوتي (داخل الـ APK أو بعد حفظ النموذج).</p>' +
+        '<p class="mut" style="margin-bottom:0"><b>يحتاج اتصالًا عند الاستخدام الأول فقط:</b> سماع السور لأول مرة أو تنزيلها، التفاسير الستة الإضافية، وبقية أبواب البخاري ومسلم قبل تنزيلها.</p>' +
+      '</div>' +
+      '<div class="card">' +
+        '<b>الخصوصية وإفصاح الموقع (GPS)</b>' +
+        '<p class="mut" style="margin-bottom:0">جميع حسابات المواقيت والتسميع الصوتي تتم محليًا على جهازك دون خوادم أو حسابات أو إعلانات أو تتبع. عند اختيار التحديد التلقائي بالموقع (GPS) وأنت متصل بالإنترنت، قد يُطلب اسم مدينتك من خدمة OpenStreetMap Nominatim لمرة واحدة لعرض الاسم العربي فقط، وتظل الإحداثيات محفوظة محليًا.</p>' +
       '</div>';
   }
 
   async function clearAudioCache() {
     try {
-      if ('caches' in window) {
+      if (window.NoorAudio && window.NoorAudio.clearAllAudioCache) {
+        await window.NoorAudio.clearAllAudioCache();
+      } else if ('caches' in window) {
         await caches.delete('noor-audio-v1');
-        toast('تم مسح ذاكرة التلاوات الصوتية المؤقتة');
+        S.dlAudio = {};
+        sv();
       }
+      toast('تم مسح ذاكرة التلاوات الصوتية المؤقتة');
+      refreshStoragePanel();
     } catch (e) {}
   }
 
   async function clearTafsirCache() {
     try {
-      if ('caches' in window) await caches.delete('noor-dynamic-v1');
+      if ('caches' in window) {
+        await caches.delete('noor-dynamic-v1');
+        await caches.delete('noor-dynamic-v2');
+      }
     } catch (e) {}
     try {
       if (typeof indexedDB !== 'undefined') {
@@ -1039,6 +1192,7 @@
         seerah: function () { return window.NoorAdhkar.renderSeerah(); },
         names: function () { return window.NoorAdhkar.renderNames(); },
         quiz: function () { return window.NoorAdhkar.renderQuiz(); },
+        sources: function () { return renderSources(); },
         settings: function () { return renderSettings(); }
       };
 
@@ -1204,6 +1358,12 @@
     go: go,
     back: back,
     renderSettings: renderSettings,
+    renderSources: renderSources,
+    refreshStoragePanel: refreshStoragePanel,
+    deleteSurahFromSettings: deleteSurahFromSettings,
+    startHadithOfflineDl: startHadithOfflineDl,
+    cancelHadithOfflineDl: cancelHadithOfflineDl,
+    clearHadithOfflineCache: clearHadithOfflineCache,
     clearAudioCache: clearAudioCache,
     clearTafsirCache: clearTafsirCache,
     resetApp: resetApp,

@@ -10,6 +10,8 @@
   let currentList = [];
   const cachedKeys = new Set();
   let loadGen = 0;
+  let dlAborted = false;
+  let dlActive = false;
 
   function openDb() {
     return new Promise(function (resolve, reject) {
@@ -376,6 +378,99 @@
     return hits;
   }
 
+  async function getOfflineStats() {
+    const results = await Promise.all([loadMeta(), loadOfflineBundle(), idbAllEntries()]);
+    const meta = results[0] || {};
+    const off = results[1] || {};
+    const idbEntries = results[2] || [];
+    const have = new Set();
+    const offSections = off.sections || {};
+    Object.keys(offSections).forEach(function (k) { have.add(k); });
+    idbEntries.forEach(function (e) { have.add(e.key); });
+
+    const bBooks = meta['ara-bukhari'] && meta['ara-bukhari'].books ? meta['ara-bukhari'].books : [];
+    const mBooks = meta['ara-muslim'] && meta['ara-muslim'].books ? meta['ara-muslim'].books : [];
+    let bDone = 0;
+    let mDone = 0;
+    bBooks.forEach(function (b) { if (have.has('ara-bukhari:' + b.id)) bDone++; });
+    mBooks.forEach(function (b) { if (have.has('ara-muslim:' + b.id)) mDone++; });
+
+    return {
+      bukhariCached: bDone,
+      bukhariTotal: bBooks.length,
+      muslimCached: mDone,
+      muslimTotal: mBooks.length,
+      cachedCount: bDone + mDone,
+      totalBooks: bBooks.length + mBooks.length,
+      idbCount: idbEntries.length,
+      downloading: dlActive
+    };
+  }
+
+  async function downloadEditionOffline(ed, onProgress) {
+    if (dlActive) return { ok: false, reason: 'busy' };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return { ok: false, reason: 'offline' };
+    }
+    dlActive = true;
+    dlAborted = false;
+    try {
+      const results = await Promise.all([loadMeta(), loadOfflineBundle(), idbAllEntries()]);
+      const meta = results[0] || {};
+      const off = results[1] || {};
+      const idbEntries = results[2] || [];
+      const have = new Set();
+      Object.keys(off.sections || {}).forEach(function (k) { have.add(k); });
+      idbEntries.forEach(function (e) { have.add(e.key); });
+
+      const edMeta = meta[ed];
+      const books = edMeta && edMeta.books ? edMeta.books : [];
+      const missing = books.filter(function (b) { return !have.has(ed + ':' + b.id); });
+      const total = missing.length;
+      let done = 0;
+      if (typeof onProgress === 'function') {
+        onProgress({ ed: ed, done: done, total: total, currentBook: null });
+      }
+
+      const batchSize = 3;
+      for (let i = 0; i < missing.length; i += batchSize) {
+        if (dlAborted) break;
+        const batch = missing.slice(i, i + batchSize);
+        await Promise.all(batch.map(async function (b) {
+          if (dlAborted) return;
+          await loadSection(ed, b.id);
+          done++;
+        }));
+        if (typeof onProgress === 'function') {
+          onProgress({ ed: ed, done: done, total: total, currentBook: batch[batch.length - 1] });
+        }
+      }
+      dlActive = false;
+      return { ok: !dlAborted, aborted: dlAborted, done: done, total: total };
+    } catch (e) {
+      dlActive = false;
+      throw e;
+    }
+  }
+
+  function cancelDownload() {
+    dlAborted = true;
+  }
+
+  async function clearHadithCache() {
+    dlAborted = true;
+    cachedKeys.clear();
+    try {
+      const db = await openDb();
+      await new Promise(function (resolve) {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).clear();
+        tx.oncomplete = tx.onerror = tx.onabort = function () { resolve(); };
+      });
+    } catch (e) {}
+    return true;
+  }
+
   window.NoorHadith = {
     loadMeta: loadMeta,
     loadOfflineBundle: loadOfflineBundle,
@@ -387,6 +482,10 @@
     toggleFav: toggleFav,
     copyByKey: copyByKey,
     renderFavorites: renderFavorites,
-    searchCachedHadiths: searchCachedHadiths
+    searchCachedHadiths: searchCachedHadiths,
+    getOfflineStats: getOfflineStats,
+    downloadEditionOffline: downloadEditionOffline,
+    cancelDownload: cancelDownload,
+    clearHadithCache: clearHadithCache
   };
 })();

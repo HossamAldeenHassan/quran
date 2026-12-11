@@ -1152,6 +1152,115 @@
     } catch (e) { return ''; }
   }
 
+  function normAsciiDigits(str) {
+    return String(str || '').replace(/[٠-٩]/g, function (c) {
+      return String('٠١٢٣٤٥٦٧٨٩'.indexOf(c));
+    });
+  }
+
+  const HIJRI_MONTHS_AR = [
+    '', 'محرم', 'صفر', 'ربيع الأول', 'ربيع الآخر',
+    'جمادى الأولى', 'جمادى الآخرة', 'رجب', 'شعبان',
+    'رمضان', 'شوال', 'ذو القعدة', 'ذو الحجة'
+  ];
+
+  function getHijriNumericParts(d) {
+    const dt = d || new Date();
+    const calendars = ['en-u-ca-islamic-umalqura', 'en-u-ca-islamic'];
+    for (let i = 0; i < calendars.length; i++) {
+      try {
+        const fmt = new Intl.DateTimeFormat(calendars[i], { day: 'numeric', month: 'numeric', year: 'numeric' });
+        const parts = fmt.formatToParts(dt);
+        let day = 0, month = 0, year = 0;
+        for (let j = 0; j < parts.length; j++) {
+          if (parts[j].type === 'day') day = Number(normAsciiDigits(parts[j].value));
+          else if (parts[j].type === 'month') month = Number(normAsciiDigits(parts[j].value));
+          else if (parts[j].type === 'year') year = Number(normAsciiDigits(parts[j].value));
+        }
+        if (month >= 1 && month <= 12 && day >= 1 && day <= 30) {
+          return { day: day, month: month, year: year || 1448, monthName: HIJRI_MONTHS_AR[month] || '' };
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  function getHijriOccasionInfo(d) {
+    const p = getHijriNumericParts(d);
+    if (!p) return null;
+    const N = window.NoorApp && window.NoorApp.N ? window.NoorApp.N : String;
+    let whiteDaysText = '';
+    if (p.month === 12 && p.day === 13) {
+      whiteDaysText = '١٣ ذو الحجة: آخر أيام التشريق (يُنهى عن صيامه)';
+    } else if (p.day >= 13 && p.day <= 15) {
+      whiteDaysText = 'اليوم من الأيام البيض (' + N(p.day) + ' ' + p.monthName + ') — سُنّة الصيام';
+    } else if (p.day < 13) {
+      const diff = 13 - p.day;
+      whiteDaysText = diff === 1
+        ? 'غدًا تبدأ الأيام البيض (١٣–١٥ ' + p.monthName + ')'
+        : 'بقي ' + N(diff) + ' أيام على الأيام البيض (١٣–١٥ ' + p.monthName + ')';
+    } else {
+      const nextMonth = p.month === 12 ? HIJRI_MONTHS_AR[1] : HIJRI_MONTHS_AR[p.month + 1];
+      whiteDaysText = 'الأيام البيض القادمة: ١٣–١٥ ' + nextMonth;
+    }
+
+    let occasionTitle = '';
+    let occasionNote = '';
+    if (p.month === 1 && (p.day === 9 || p.day === 10)) {
+      occasionTitle = p.day === 10 ? 'يوم عاشوراء' : 'يوم تاسوعاء (غدًا عاشوراء)';
+      occasionNote = 'يُستحب صيامه؛ وصيام عاشوراء يكفّر السنة الماضية.';
+    } else if (p.month === 8) {
+      occasionTitle = 'شهر شعبان المبارك';
+      occasionNote = 'كان النبي ﷺ يكثر الصيام في شعبان استعدادًا لرمضان.';
+    } else if (p.month === 9 && p.day <= 20) {
+      occasionTitle = 'شهر رمضان المبارك';
+      occasionNote = 'اغتنم أيامه بالصيام وتلاوة القرآن والذكر.';
+    } else if (p.month === 9 && p.day >= 21) {
+      occasionTitle = 'العشر الأواخر من رمضان';
+      occasionNote = 'تُتحرّى فيها ليلة القدر بالقيام والدعاء.';
+    } else if (p.month === 10 && p.day === 1) {
+      occasionTitle = 'عيد الفطر المبارك';
+      occasionNote = 'تقبّل الله طاعاتكم — يحرم صيام يوم العيد.';
+    } else if (p.month === 10 && p.day >= 2 && p.day <= 10) {
+      occasionTitle = 'ستّ من شوال';
+      occasionNote = 'من صام رمضان ثم أتبعه ستًّا من شوال كان كصيام الدهر.';
+    } else if (p.month === 12 && p.day <= 8) {
+      occasionTitle = 'العشر الأوائل من ذي الحجة';
+      occasionNote = 'أحب الأيام إلى الله العمل الصالح فيها — أكثِر من التكبير والذكر.';
+    } else if (p.month === 12 && p.day === 9) {
+      occasionTitle = 'يوم عرفة';
+      occasionNote = 'صيامه لغير الحاج يكفّر السنة الماضية والباقية — أكثِر من الدعاء.';
+    } else if (p.month === 12 && p.day === 10) {
+      occasionTitle = 'عيد الأضحى المبارك';
+      occasionNote = 'يوم النحر — أيام عيد وذكر وتكبير، يحرم صيامه.';
+    } else if (p.month === 12 && p.day >= 11 && p.day <= 13) {
+      occasionTitle = 'أيام التشريق';
+      occasionNote = 'أيام أكل وشرب وذكر الله، ويُنهى عن صيامها.';
+    }
+
+    return {
+      day: p.day,
+      month: p.month,
+      year: p.year,
+      monthName: p.monthName,
+      whiteDaysText: whiteDaysText,
+      occasionTitle: occasionTitle,
+      occasionNote: occasionNote
+    };
+  }
+
+  function openNearestMosque() {
+    const loc = getCoords();
+    const q = encodeURIComponent('مسجد');
+    const isMobile = (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) ||
+      (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || ''));
+    if (isMobile) {
+      window.location.href = 'geo:' + loc.lat.toFixed(4) + ',' + loc.lng.toFixed(4) + '?q=' + q;
+    } else {
+      window.open('https://www.openstreetmap.org/search?query=' + q + '#map=15/' + loc.lat.toFixed(4) + '/' + loc.lng.toFixed(4), '_blank', 'noopener');
+    }
+  }
+
   function renderPrayer() {
     const app = document.getElementById('app');
     const S = window.NoorApp.S;
@@ -1175,8 +1284,20 @@
       }).join('') + '</div>';
     const nb = nightBounds();
     const nightHtml = nb
-      ? '<div class="ph-night"><div><span>منتصف الليل</span><b><bdi dir="ltr">' + N(getParts(nb.mid, getTz()).time12) + '</bdi></b></div>' +
-        '<div><span>الثلث الأخير</span><b><bdi dir="ltr">' + N(getParts(nb.third, getTz()).time12) + '</bdi></b></div></div>'
+      ? '<div class="card"><div style="font-weight:700;margin-bottom:6px">' + window.NoorApp.icon('moon', 18) + ' قيام الليل (حساب محلي)</div>' +
+        '<div class="ph-night" style="margin:0"><div><span>منتصف الليل</span><b><bdi dir="ltr">' + N(getParts(nb.mid, getTz()).time12) + '</bdi></b></div>' +
+        '<div><span>الثلث الأخير</span><b><bdi dir="ltr">' + N(getParts(nb.third, getTz()).time12) + '</bdi></b></div></div></div>'
+      : '';
+    const hijOcc = getHijriOccasionInfo(new Date());
+    const hijOccHtml = hijOcc
+      ? '<div class="card hijri-occ-card">' +
+          '<div class="hijri-occ-head"><b>' + window.NoorApp.icon('sparkles', 18) + ' المناسبات الهجرية والأيام البيض</b>' +
+          '<span class="hijri-occ-badge">' + N(hijOcc.day) + ' ' + hijOcc.monthName + ' ' + N(hijOcc.year) + ' هـ</span></div>' +
+          '<div style="margin-top:8px;font-weight:600">' + hijOcc.whiteDaysText + '</div>' +
+          (hijOcc.occasionTitle
+            ? '<div class="mut" style="margin-top:6px"><b>' + hijOcc.occasionTitle + ':</b> ' + hijOcc.occasionNote + '</div>'
+            : '') +
+        '</div>'
       : '';
 
     app.innerHTML =
@@ -1203,6 +1324,7 @@
       '</div>' +
       tableHtml +
       (nightHtml) +
+      (hijOccHtml) +
       '<div class="card">' +
         '<div class="row" style="margin-bottom:0">' +
           '<button class="btn btn-outline" type="button" onclick="NoorPrayer.toggleCityList()" aria-expanded="' + (cityListOpen ? 'true' : 'false') + '" style="flex:1;min-width:190px;justify-content:space-between">' +
@@ -1210,6 +1332,7 @@
             '<span class="mut" style="white-space:nowrap">' + escHtml(loc.name) + ' <span id="prayer-city-chev">' + (cityListOpen ? '▲' : '▼') + '</span></span>' +
           '</button>' +
           '<button class="btn btn-outline" type="button" onclick="NoorPrayer.useMyGps()">' + window.NoorApp.icon('mapPin', 18) + ' تحديد موقعي تلقائيًا (GPS)</button>' +
+          '<button class="btn btn-outline" type="button" onclick="NoorPrayer.openNearestMosque()">' + window.NoorApp.icon('compass', 18) + ' أقرب مسجد</button>' +
         '</div>' +
         '<div id="prayer-city-panel" style="display:' + (cityListOpen ? 'block' : 'none') + ';margin-top:10px">' +
           '<input id="prayer-city-q" type="search" value="' + (window.NoorSearch ? window.NoorSearch.escapeHtml(cityFilterQuery) : cityFilterQuery) + '" placeholder="ابحث عن مدينة أو دولة (عربي / English)…" aria-label="البحث عن مدينة" style="width:100%" oninput="NoorPrayer.filterCityList(this.value)">' +
@@ -1445,6 +1568,8 @@
     calculateToday: calculateToday,
     inferMethodByCoords: inferMethodByCoords,
     nightBounds: nightBounds,
+    getHijriOccasionInfo: getHijriOccasionInfo,
+    openNearestMosque: openNearestMosque,
     syncWidgetData: syncWidgetData,
     getNextPrayerInfo: getNextPrayerInfo,
     scheduleNativeNotifications: scheduleNativeNotifications,

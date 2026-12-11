@@ -28,6 +28,8 @@
 
   const SPEEDS = [0.75, 1, 1.25];
   const AUDIO_CACHE = 'noor-audio-v1';
+  const MAX_AUDIO_CACHE_BYTES = 250 * 1024 * 1024;
+  const MAX_AUDIO_CACHE_FILES = 2500;
   let playGen = 0;
   const ALIGN_DB = 'noor-align-db';
   const ALIGN_STORE = 'alignments';
@@ -231,11 +233,13 @@
         state.playing = true;
         state.errorMsg = '';
         renderBar();
+        syncMediaSession();
         startWordSync();
       });
       elAudio.addEventListener('play', function () {
         state.playing = true;
         renderBar();
+        syncMediaSession();
       });
       elAudio.addEventListener('pause', function () {
         clearLoadTimeout();
@@ -243,6 +247,7 @@
         state.loading = false;
         stopWordSync();
         renderBar();
+        syncMediaSession();
       });
       elAudio.addEventListener('timeupdate', syncWordHighlight);
       elAudio.addEventListener('stalled', function () {
@@ -327,6 +332,221 @@
     return !!(S.dlAudio && S.dlAudio[rec + ':' + surahNum]);
   }
 
+  let nativeMediaBound = false;
+
+  function bindNativeMediaListener() {
+    if (nativeMediaBound) return;
+    try {
+      const cap = window.Capacitor;
+      if (cap && cap.Plugins && cap.Plugins.QuranMedia && cap.Plugins.QuranMedia.addListener) {
+        nativeMediaBound = true;
+        cap.Plugins.QuranMedia.addListener('mediaAction', function (ev) {
+          const act = ev && ev.action ? ev.action : '';
+          if (act === 'play') {
+            if (state.active) retry();
+          } else if (act === 'pause') {
+            const a = ensureAudioEl();
+            if (a && !a.paused) a.pause();
+          } else if (act === 'toggle') {
+            togglePlay();
+          } else if (act === 'next') {
+            nextAyah();
+          } else if (act === 'prev') {
+            prevAyah();
+          } else if (act === 'stop') {
+            stop();
+          }
+        });
+      }
+    } catch (e) {}
+  }
+
+  function syncMediaSession() {
+    const S = window.NoorApp && window.NoorApp.S ? window.NoorApp.S : {};
+    const rec = normalizeReciter(S.rec);
+    const recName = (RECITERS[rec] && RECITERS[rec].name) ? RECITERS[rec].name : 'نور الإسلام';
+    const N = window.NoorApp && window.NoorApp.N ? window.NoorApp.N : String;
+    const title = state.active ? (state.surahName + ' · الآية ' + N(state.ayah)) : 'القرآن الكريم';
+
+    try {
+      if (typeof navigator !== 'undefined' && 'mediaSession' in navigator && navigator.mediaSession) {
+        if (state.active && typeof window.MediaMetadata === 'function') {
+          navigator.mediaSession.metadata = new window.MediaMetadata({
+            title: title,
+            artist: recName,
+            album: 'نور الإسلام'
+          });
+        }
+        navigator.mediaSession.playbackState = state.active ? (state.playing ? 'playing' : 'paused') : 'none';
+        navigator.mediaSession.setActionHandler('play', function () { if (state.active) retry(); });
+        navigator.mediaSession.setActionHandler('pause', function () {
+          const a = ensureAudioEl();
+          if (a && !a.paused) a.pause();
+        });
+        navigator.mediaSession.setActionHandler('previoustrack', function () { prevAyah(); });
+        navigator.mediaSession.setActionHandler('nexttrack', function () { nextAyah(); });
+        navigator.mediaSession.setActionHandler('stop', function () { stop(); });
+      }
+    } catch (e) {}
+
+    try {
+      const cap = window.Capacitor;
+      if (cap && cap.Plugins && cap.Plugins.QuranMedia) {
+        bindNativeMediaListener();
+        if (state.active) {
+          cap.Plugins.QuranMedia.updateState({
+            title: title,
+            artist: recName,
+            playing: !!state.playing
+          });
+        } else {
+          cap.Plugins.QuranMedia.stopService();
+        }
+      }
+    } catch (e) {}
+  }
+
+  async function syncDownloadedFlags(keysInput) {
+    const S = window.NoorApp && window.NoorApp.S ? window.NoorApp.S : {};
+    if (!S.dlAudio || typeof S.dlAudio !== 'object') S.dlAudio = {};
+    if (typeof caches === 'undefined') return S.dlAudio;
+
+    try {
+      let keys = keysInput;
+      if (!keys) {
+        const cache = await caches.open(AUDIO_CACHE);
+        keys = await cache.keys();
+      }
+      const counts = {};
+      for (let i = 0; i < keys.length; i++) {
+        const req = keys[i];
+        const url = typeof req === 'string' ? req : (req && req.url ? req.url : '');
+        const m = url.match(/\/([^\/]+)\/(\d{3})(\d{3})\.mp3(?:$|\?)/);
+        if (!m) continue;
+        const k = m[1] + ':' + Number(m[2]);
+        counts[k] = (counts[k] || 0) + 1;
+      }
+      let changed = false;
+      Object.keys(S.dlAudio).forEach(function (k) {
+        if (!counts[k]) {
+          delete S.dlAudio[k];
+          changed = true;
+        }
+      });
+      if (changed && window.NoorApp && window.NoorApp.sv) window.NoorApp.sv();
+    } catch (e) {}
+    return S.dlAudio;
+  }
+
+  async function getAudioCacheStats() {
+    const out = { fileCount: 0, estBytes: 0, surahs: [], maxBytes: MAX_AUDIO_CACHE_BYTES, maxFiles: MAX_AUDIO_CACHE_FILES };
+    if (typeof caches === 'undefined') return out;
+    try {
+      const cache = await caches.open(AUDIO_CACHE);
+      const keys = await cache.keys();
+      out.fileCount = keys.length;
+      if (!keys.length) {
+        await syncDownloadedFlags([]);
+        return out;
+      }
+
+      const bySurah = {};
+      for (let i = 0; i < keys.length; i++) {
+        const url = keys[i] && keys[i].url ? keys[i].url : '';
+        const m = url.match(/\/([^\/]+)\/(\d{3})(\d{3})\.mp3(?:$|\?)/);
+        if (!m) continue;
+        const rec = m[1];
+        const sNum = Number(m[2]);
+        const sk = rec + ':' + sNum;
+        if (!bySurah[sk]) bySurah[sk] = { key: sk, reciter: rec, surah: sNum, files: 0 };
+        bySurah[sk].files++;
+      }
+
+      // Sample up to 6 cached responses to estimate average MP3 size safely without blocking UI
+      let sampleBytes = 0;
+      let sampleCount = 0;
+      const sampleLimit = Math.min(6, keys.length);
+      for (let j = 0; j < sampleLimit; j++) {
+        try {
+          const resp = await cache.match(keys[j]);
+          if (resp) {
+            const cl = Number(resp.headers && resp.headers.get ? resp.headers.get('content-length') : 0);
+            if (cl > 0) {
+              sampleBytes += cl;
+              sampleCount++;
+            } else if (resp.clone) {
+              const buf = await resp.clone().arrayBuffer();
+              if (buf && buf.byteLength) {
+                sampleBytes += buf.byteLength;
+                sampleCount++;
+              }
+            }
+          }
+        } catch (e) {}
+      }
+      const avgSize = sampleCount ? Math.round(sampleBytes / sampleCount) : (48 * 1024);
+      out.estBytes = out.fileCount * avgSize;
+      out.surahs = Object.keys(bySurah).map(function (k) {
+        const it = bySurah[k];
+        it.estBytes = it.files * avgSize;
+        return it;
+      }).sort(function (a, b) {
+        return a.surah !== b.surah ? (a.surah - b.surah) : a.reciter.localeCompare(b.reciter);
+      });
+
+      await syncDownloadedFlags(keys);
+    } catch (e) {}
+    return out;
+  }
+
+  async function deleteSurahDownload(reciter, surahNum) {
+    const S = window.NoorApp && window.NoorApp.S ? window.NoorApp.S : {};
+    const rec = normalizeReciter(reciter || S.rec);
+    const sNum = Number(surahNum) || 0;
+    if (!sNum || typeof caches === 'undefined') return 0;
+    let deleted = 0;
+    try {
+      const cache = await caches.open(AUDIO_CACHE);
+      const keys = await cache.keys();
+      const s3 = String(sNum).padStart(3, '0');
+      const prefix = '/' + rec + '/' + s3;
+      for (let i = 0; i < keys.length; i++) {
+        const u = keys[i] && keys[i].url ? keys[i].url : '';
+        if (u.indexOf(prefix) !== -1) {
+          await cache.delete(keys[i]);
+          deleted++;
+        }
+      }
+      if (S.dlAudio && S.dlAudio[rec + ':' + sNum]) {
+        delete S.dlAudio[rec + ':' + sNum];
+        if (window.NoorApp && window.NoorApp.sv) window.NoorApp.sv();
+      }
+      if (state.active && state.surah === sNum) renderBar();
+      const readerBtn = document.getElementById('dl-surah-btn');
+      if (readerBtn && Number(readerBtn.getAttribute('data-surah') || state.surah) === sNum && window.NoorApp && window.NoorApp.icon) {
+        readerBtn.classList.remove('active');
+        readerBtn.innerHTML = window.NoorApp.icon('download', 18) + ' نزّل السورة';
+      }
+    } catch (e) {}
+    return deleted;
+  }
+
+  async function clearAllAudioCache() {
+    const S = window.NoorApp && window.NoorApp.S ? window.NoorApp.S : {};
+    try {
+      if (typeof caches !== 'undefined') await caches.delete(AUDIO_CACHE);
+    } catch (e) {}
+    S.dlAudio = {};
+    if (window.NoorApp && window.NoorApp.sv) window.NoorApp.sv();
+    const readerBtn = document.getElementById('dl-surah-btn');
+    if (readerBtn && window.NoorApp && window.NoorApp.icon) {
+      readerBtn.classList.remove('active');
+      readerBtn.innerHTML = window.NoorApp.icon('download', 18) + ' نزّل السورة';
+    }
+    if (state.active) renderBar();
+    return true;
+  }
+
   async function downloadSurah(surahNum, btnEl) {
     const S = window.NoorApp.S;
     const N = window.NoorApp.N;
@@ -337,6 +557,12 @@
 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       window.NoorApp.toast('تنزيل التلاوات يحتاج إلى اتصال بالإنترنت.');
+      return;
+    }
+
+    const curStats = await getAudioCacheStats();
+    if (curStats.fileCount >= MAX_AUDIO_CACHE_FILES || curStats.estBytes >= MAX_AUDIO_CACHE_BYTES) {
+      window.NoorApp.toast('بلغت ذاكرة التلاوات الحد الأقصى (250 ميجابايت) — احذف بعض السور من الإعدادات أولًا');
       return;
     }
 
@@ -640,6 +866,7 @@
     }
     highlightCurrent();
     renderBar();
+    syncMediaSession();
   }
 
   function renderBar() {
@@ -767,6 +994,10 @@
     buildUrl: buildUrl,
     isSurahDownloaded: isSurahDownloaded,
     downloadSurah: downloadSurah,
+    getAudioCacheStats: getAudioCacheStats,
+    syncDownloadedFlags: syncDownloadedFlags,
+    deleteSurahDownload: deleteSurahDownload,
+    clearAllAudioCache: clearAllAudioCache,
     play: play,
     playWithRepeat: playWithRepeat,
     getRepeatMode: getRepeatMode,

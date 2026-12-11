@@ -324,7 +324,7 @@
     const app = document.getElementById('app');
     const { S, N } = window.NoorApp;
     const gen = window.NoorApp && window.NoorApp.getRouteGen ? window.NoorApp.getRouteGen() : 0;
-    app.innerHTML = '<h2>القرآن الكريم</h2><div class="card mut">جاري التحميل…</div>';
+    app.innerHTML = '<h1 class="page-title">القرآن الكريم</h1><div class="card mut">جاري التحميل…</div>';
     try {
       const data = await loadQuran();
       if (window.NoorApp && window.NoorApp.getRouteGen && window.NoorApp.getRouteGen() !== gen) return;
@@ -353,6 +353,7 @@
             <button class="btn btn-outline active" id="qtab-surahs" type="button" onclick="NoorQuran.setIndexTab('surahs')">السور (114)</button>
             <button class="btn btn-outline" id="qtab-juz" type="button" onclick="NoorQuran.setIndexTab('juz')">الأجزاء (30)</button>
             <button class="btn btn-outline" id="qtab-hizb" type="button" onclick="NoorQuran.setIndexTab('hizb')">الأحزاب (60)</button>
+            <button class="btn btn-outline" id="qtab-dl" type="button" onclick="NoorQuran.setIndexTab('dl')">السور المنزّلة</button>
             <button class="btn btn-outline" id="qtab-fav" type="button" onclick="NoorQuran.setIndexTab('fav')">المفضلة ★ (${N(S.fav.q.length)})</button>
           </div>
         </div>
@@ -365,12 +366,13 @@
   }
 
   function setIndexTab(tab) {
-    ['surahs', 'juz', 'hizb', 'fav'].forEach(function (t) {
+    ['surahs', 'juz', 'hizb', 'dl', 'fav'].forEach(function (t) {
       const btn = document.getElementById('qtab-' + t);
       if (btn) btn.classList.toggle('active', t === tab);
     });
     if (tab === 'juz') return renderJuzList();
     if (tab === 'hizb') return renderHizbList();
+    if (tab === 'dl') return renderDownloadedSurahs();
     if (tab === 'fav') return renderBookmarks();
     return filterSurahs();
   }
@@ -459,6 +461,47 @@
             <div class="mut">${m.surahName} · الآية ${N(m.ayah)}</div>
           </div>`).join('')
       : '<div class="card mut">لم يتم العثور على آيات مطابقة.</div>';
+  }
+
+  async function renderDownloadedSurahs() {
+    const out = document.getElementById('quran-out');
+    if (!out) return;
+    out.innerHTML = '<div class="card mut">جاري فحص السور المنزّلة…</div>';
+    const [data, stats] = await Promise.all([
+      loadQuran(),
+      window.NoorAudio && window.NoorAudio.getAudioCacheStats
+        ? window.NoorAudio.getAudioCacheStats()
+        : Promise.resolve({ surahs: [], estBytes: 0, fileCount: 0 })
+    ]);
+    const { N, icon } = window.NoorApp;
+    const surahs = stats.surahs || [];
+    if (!surahs.length) {
+      out.innerHTML = '<div class="card mut">لا توجد سور منزّلة للاستماع دون إنترنت بعد. افتح أي سورة واضغط على <b>«نزّل السورة»</b> لحفظ تلاوتها محليًا.</div>';
+      return;
+    }
+    const mb = (stats.estBytes / (1024 * 1024)).toFixed(1);
+    const reciters = (window.NoorAudio && window.NoorAudio.RECITERS) || {};
+    out.innerHTML =
+      '<div class="card mut">إجمالي التلاوات المحفوظة: <b>' + N(stats.fileCount) + '</b> مقطعًا (~<bdi dir="ltr">' + N(mb) + ' MB</bdi>)</div>' +
+      surahs.map(function (item) {
+        const sObj = data.surahs[item.surah - 1];
+        if (!sObj) return '';
+        const recName = (reciters[item.reciter] && reciters[item.reciter].name) ? reciters[item.reciter].name : item.reciter;
+        const itemMb = (item.estBytes / (1024 * 1024)).toFixed(1);
+        const safeRec = window.NoorSearch ? window.NoorSearch.escapeHtml(item.reciter) : item.reciter;
+        return `
+          <div class="card row">
+            <div>
+              <b class="quran-text" translate="no">${sObj.name}</b>
+              <div class="mut">${window.NoorSearch ? window.NoorSearch.escapeHtml(recName) : recName} · ${N(item.files)} / ${N(sObj.ayahCount)} آية · ~${N(itemMb)} MB</div>
+            </div>
+            <div class="actions-row" style="margin-top:0">
+              <button class="btn" type="button" onclick="NoorAudio.setReciter('${safeRec}');NoorAudio.play(${item.surah},1)">${icon('play', 16)} استماع</button>
+              <button class="btn btn-outline" type="button" onclick="NoorApp.go('quran','${item.surah}')">قراءة</button>
+              <button class="btn btn-outline" type="button" onclick="NoorAudio.deleteSurahDownload('${safeRec}',${item.surah}).then(function(){NoorQuran.renderDownloadedSurahs();NoorApp.toast('تم حذف تلاوة السورة');})">حذف</button>
+            </div>
+          </div>`;
+      }).join('');
   }
 
   async function renderBookmarks() {
@@ -1612,6 +1655,7 @@
     renderHizbList,
     filterSurahs,
     searchAyahs,
+    renderDownloadedSurahs,
     renderBookmarks,
     renderSurah,
     toggleTafsir,
