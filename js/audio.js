@@ -81,6 +81,7 @@
   // (ended/stop/error/sleep timer); a late 'pause' event must not
   // resurrect a paused notification after that.
   let nativeServiceStopped = false;
+  let lastNativeSig = '';
   let resumeAfterFocusLoss = false;
   let pendingFocusResume = false;
   let pausedForFocusLoss = false;
@@ -996,12 +997,26 @@
     } catch (e) {}
   }
 
+  function nativeSig(p) {
+    return p.title + '|' + p.artist + '|' + (p.playing ? 1 : 0) + '|' +
+      p.rate + '|' + Math.round((p.durationMs || 0) / 1000);
+  }
+
+  function isAppVisible() {
+    return typeof document === 'undefined' || !document.visibilityState ||
+      document.visibilityState === 'visible';
+  }
+
   function stopNativeService(reason) {
     nativeServiceStopped = true;
+    lastNativeSig = '';
     pausedForFocusLoss = false;
-    syncWebMediaSession();
     const plugin = nativeMediaPlugin();
-    if (!plugin || !plugin.stopService) return;
+    if (!plugin) {
+      syncWebMediaSession();
+      return;
+    }
+    if (!plugin.stopService) return;
     try {
       const r = plugin.stopService();
       if (r && r.catch) {
@@ -1016,14 +1031,21 @@
 
   function onNativeStartDenied(result) {
     switchingSrc = false;
-    if (session) session.markError(assignedGen);
     const reason = result && result.reason ? result.reason : 'unknown';
+    // Never kill audible foreground recitation just because the Android
+    // notification/FGS couldn't start while the user has the app open.
+    if (isAppVisible()) {
+      nativeServiceStopped = true;
+      lastNativeSig = '';
+      console.warn('[NoorAudio] native FGS unavailable in foreground:', reason, result && result.message ? result.message : '');
+      return;
+    }
+    if (session) session.markError(assignedGen);
     console.error('[NoorAudio] native playback start denied:', reason, result && result.message ? result.message : '');
     if (!state.active) return;
     state.playing = false;
     state.loading = false;
     if (reason === 'audio-focus-delayed') {
-      // A call/other audio is in progress; focusGain will retry.
       pendingFocusResume = true;
       state.errorMsg = 'بانتظار انتهاء المكالمة أو الصوت الآخر لبدء التلاوة…';
     } else if (reason === 'audio-focus-denied') {
@@ -1038,35 +1060,34 @@
     }
     renderBar();
     window.NoorApp.toast(state.errorMsg);
-    // Reconcile the notification to "paused" (or no-op if the service
-    // never started) instead of leaving a false "playing" state.
-    syncMediaSession();
+    syncMediaSession(true);
   }
 
-  // Ask native side for audio focus + foreground service BEFORE the
-  // element starts playing, so a denial never becomes audible playback
-  // over a call or a false playing notification.
+  // Ask native foreground service to prepare the media notification; never
+  // block or abort foreground <audio>.play() while the app screen is visible.
   async function ensureNativePlaying() {
     const plugin = nativeMediaPlugin();
     if (!plugin || !plugin.updateState) return true;
     bindNativeMediaListener();
     nativeServiceStopped = false;
+    const payload = mediaPayload(true);
+    lastNativeSig = nativeSig(payload);
     try {
       const result = await Promise.race([
-        plugin.updateState(mediaPayload(true)),
+        plugin.updateState(payload),
         new Promise(function (resolve) {
           setTimeout(function () { resolve({ ok: true, via: 'timeout-proceed' }); }, 3000);
         })
-      ]); // a hung bridge must never block audible playback silently
+      ]);
       if (result && result.ok === false) {
         onNativeStartDenied(result);
-        return false;
+        return isAppVisible();
       }
       return true;
     } catch (e) {
       console.error('[NoorAudio] updateState(playing) failed', e);
       onNativeStartDenied({ ok: false, reason: 'bridge-error', message: String(e && e.message || e) });
-      return false;
+      return isAppVisible();
     }
   }
 
@@ -1091,7 +1112,7 @@
         pausedForFocusLoss = false;
         const a = ensureAudioEl();
         if (a && !a.paused) a.pause();
-        else syncMediaSession();
+        else syncMediaSession(true);
       } else if (act === 'toggle') {
         togglePlay();
       } else if (act === 'next') {
@@ -1103,7 +1124,7 @@
         const ms = ev && isFinite(ev.positionMs) ? ev.positionMs : -1;
         if (a && ms >= 0) {
           try { a.currentTime = ms / 1000; } catch (e) {}
-          syncMediaSession();
+          syncMediaSession(true);
         }
       } else if (act === 'stop') {
         resumeAfterFocusLoss = false;
@@ -1120,26 +1141,30 @@
           retry(false);
         }
       } else if (act === 'focusLossTransient') {
-        // Call / adhan from another app / transient interruption:
-        // pause and resume automatically when focus returns.
         if (state.active && elAudio && !elAudio.paused) {
           resumeAfterFocusLoss = true;
           pausedForFocusLoss = true;
           elAudio.pause();
         }
       } else if (act === 'focusLoss') {
-        // Another app took audio permanently: pause, do not auto-resume.
         resumeAfterFocusLoss = false;
         pendingFocusResume = false;
         pausedForFocusLoss = false;
         restoreDuckVolume();
         if (state.active && elAudio && !elAudio.paused) elAudio.pause();
-        else syncMediaSession();
+        else syncMediaSession(true);
       } else if (act === 'fgsFailed') {
+        if (isAppVisible()) {
+          nativeServiceStopped = true;
+          lastNativeSig = '';
+          console.warn('[NoorAudio] foreground service failed while visible; keeping foreground audio');
+          return;
+        }
         console.error('[NoorAudio] foreground service failed to start; pausing playback');
         resumeAfterFocusLoss = false;
         pendingFocusResume = false;
         if (state.active) {
+          if (session) session.markError(assignedGen);
           state.playing = false;
           state.loading = false;
           state.errorMsg = 'تعذّر إبقاء التلاوة تعمل في الخلفية على هذا الجهاز — افتح التطبيق وحاول مرة أخرى.';
@@ -1154,10 +1179,13 @@
     });
   }
 
-  function syncMediaSession() {
-    syncWebMediaSession();
+  function syncMediaSession(force) {
     const plugin = nativeMediaPlugin();
-    if (!plugin) return;
+    if (!plugin) {
+      // Web / PWA only: on Android APK QuranAudioService owns the single MediaSession.
+      syncWebMediaSession();
+      return;
+    }
     bindNativeMediaListener();
     if (!state.active) {
       stopNativeService('inactive');
@@ -1165,8 +1193,12 @@
     }
     if (state.playing) {
       nativeServiceStopped = false;
+      const payload = mediaPayload(true);
+      const sig = nativeSig(payload);
+      if (!force && sig === lastNativeSig) return;
+      lastNativeSig = sig;
       try {
-        const r = plugin.updateState(mediaPayload(true));
+        const r = plugin.updateState(payload);
         if (r && r.then) {
           r.then(function (result) {
             if (result && result.ok === false && state.playing) onNativeStartDenied(result);
@@ -1180,13 +1212,12 @@
         onNativeStartDenied({ ok: false, reason: 'bridge-error' });
       }
     } else if (!nativeServiceStopped) {
-      // Paused: native side releases the WakeLock immediately, abandons
-      // focus (unless keepFocus for a transient-loss/delayed-gain wait),
-      // and keeps the paused notification only for a bounded grace
-      // period before stopping itself.
+      const payload = mediaPayload(false);
+      payload.keepFocus = !!(pausedForFocusLoss || pendingFocusResume);
+      const sig = nativeSig(payload);
+      if (!force && sig === lastNativeSig) return;
+      lastNativeSig = sig;
       try {
-        const payload = mediaPayload(false);
-        payload.keepFocus = !!(pausedForFocusLoss || pendingFocusResume);
         const r = plugin.updateState(payload);
         if (r && r.catch) {
           r.catch(function (e) { console.error('[NoorAudio] updateState(paused) rejected', e); });
@@ -2190,6 +2221,7 @@
   function stop() {
     playGen++;
     switchingSrc = false;
+    lastNativeSig = '';
     resumeAfterFocusLoss = false;
     pendingFocusResume = false;
     pausedForFocusLoss = false;

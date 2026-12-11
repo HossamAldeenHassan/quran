@@ -16,23 +16,23 @@ function writeOut(filePath, content) {
   fs.writeFileSync(filePath, content, 'utf8');
 }
 
-// Playback policy (documented choice):
-// - While playing: foreground service + media notification + bounded WakeLock.
-// - On pause: WakeLock is released immediately and audio focus is abandoned
-//   (unless the pause was caused by a transient focus loss, e.g. a call, in
-//   which case focus is kept so playback can resume on AUDIOFOCUS_GAIN).
-//   The paused notification with controls stays for a bounded grace period
-//   (PAUSE_GRACE_MS in the service) so the user can resume from the
-//   notification/lockscreen, then the service stops itself even if the
-//   WebView/JS is dead. It can therefore never linger overnight.
-// - On ended (last ayah), stop, error, or sleep-timer expiry the JS side
-//   stops the service immediately instead of using the grace period.
-// - Audio focus is owned by QuranMediaPlugin (same process as the WebView
-//   that actually plays the audio): requested before playback starts,
-//   ducked on LOSS_TRANSIENT_CAN_DUCK, paused on LOSS_TRANSIENT/LOSS,
-//   resumed on GAIN after a transient loss, abandoned on stop/intentional
-//   pause. This covers calls and other apps; an in-app adhan sound played
-//   by the same WebView does not generate a focus event for itself.
+// Playback policy (1.8.3):
+// - AudioFocus is owned SOLELY by Android WebView (Chromium's
+//   AudioFocusDelegateAndroid) in the same process. Previously
+//   QuranMediaPlugin also requested/abandoned AudioFocus via AudioManager,
+//   so whenever WebView requested AUDIOFOCUS_GAIN (tracks >= 5s like
+//   Al-Fatiha 1, 2, 5, 6, 7), our own FocusListener received
+//   AUDIOFOCUS_LOSS and emitted focusLoss -> JS called elAudio.pause().
+//   Meanwhile tracks < 5s (Al-Fatiha 3, 4) did not trigger GAIN and kept
+//   playing. Removing AudioFocus management from QuranMediaPlugin stops
+//   the self-interruption war completely; WebView still pauses/ducks on
+//   phone calls and other apps and notifies JS via HTML5 pause/play events.
+// - QuranMediaPlugin + QuranAudioService own ONLY the mediaPlayback
+//   foreground service, WakeLock, and branded MediaSession notification.
+// - On pause: WakeLock is released immediately and the paused notification
+//   survives for PAUSE_GRACE_MS before stopping itself.
+// - On ended (last ayah), stop, or sleep-timer expiry the JS side stops
+//   the foreground service immediately.
 const serviceJava = `package com.nooralislam.app;
 
 import android.app.Notification;
@@ -94,9 +94,22 @@ public class QuranAudioService extends Service {
     private static final long WAKELOCK_TIMEOUT_MS = 30L * 60L * 1000L;
 
     private static volatile boolean running = false;
+    private static volatile boolean startPending = false;
 
     public static boolean isRunning() {
         return running;
+    }
+
+    public static boolean isStartPending() {
+        return startPending;
+    }
+
+    public static void markStartPending() {
+        startPending = true;
+    }
+
+    public static void clearStartPending() {
+        startPending = false;
     }
 
     private MediaSession mediaSession;
@@ -123,7 +136,9 @@ public class QuranAudioService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        startPending = false;
         running = true;
+        Log.i(TAG, "Service onCreate");
         ensureChannel();
         initMediaSession();
         registerUpdateReceiver();
@@ -232,6 +247,7 @@ public class QuranAudioService extends Service {
 
     private void applyPlayingState(boolean playing) {
         currentPlaying = playing;
+        Log.i(TAG, "applyPlayingState playing=" + playing + " title=" + currentTitle);
         updateSessionState();
         if (playing) {
             mainHandler.removeCallbacks(pauseShutdownRunnable);
@@ -472,6 +488,8 @@ public class QuranAudioService extends Service {
     }
 
     private void shutdownSelf() {
+        Log.i(TAG, "shutdownSelf");
+        startPending = false;
         mainHandler.removeCallbacks(pauseShutdownRunnable);
         currentPlaying = false;
         updateWakeLock(false);
@@ -497,7 +515,9 @@ public class QuranAudioService extends Service {
 
     @Override
     public void onDestroy() {
+        Log.i(TAG, "Service onDestroy");
         running = false;
+        startPending = false;
         mainHandler.removeCallbacks(pauseShutdownRunnable);
         if (updateReceiver != null) {
             try { unregisterReceiver(updateReceiver); } catch (Throwable t) {
@@ -535,12 +555,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.media.AudioAttributes;
-import android.media.AudioFocusRequest;
-import android.media.AudioManager;
 import android.os.Build;
-import android.os.Handler;
-import android.os.Looper;
 import android.util.Log;
 
 import com.getcapacitor.JSObject;
@@ -554,32 +569,6 @@ public class QuranMediaPlugin extends Plugin {
     private static final String TAG = "NoorQuranMedia";
 
     private BroadcastReceiver receiver;
-    private AudioManager audioManager;
-    private AudioFocusRequest focusRequest;
-    private boolean focusHeld = false;
-
-    private final AudioManager.OnAudioFocusChangeListener focusListener =
-        new AudioManager.OnAudioFocusChangeListener() {
-            @Override
-            public void onAudioFocusChange(int focusChange) {
-                // Forwarded to JS, which owns the actual <audio> element:
-                // duck on CAN_DUCK, pause on transient/permanent loss
-                // (call, adhan from another app, other media), resume on
-                // GAIN only after a transient loss.
-                if (focusChange == AudioManager.AUDIOFOCUS_GAIN) {
-                    focusHeld = true;
-                    emitToJs("focusGain");
-                } else if (focusChange == AudioManager.AUDIOFOCUS_LOSS) {
-                    focusHeld = false;
-                    abandonAudioFocus();
-                    emitToJs("focusLoss");
-                } else if (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                    emitToJs("focusLossTransient");
-                } else if (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
-                    emitToJs("focusDuck");
-                }
-            }
-        };
 
     @Override
     public void load() {
@@ -600,12 +589,6 @@ public class QuranMediaPlugin extends Plugin {
                         Log.e(TAG, "Failed to emit seek to JS", t);
                     }
                     return;
-                }
-                if (QuranAudioService.CMD_STOP.equals(action)
-                        || QuranAudioService.CMD_FGS_FAILED.equals(action)) {
-                    // Reconcile focus natively too, in case the WebView
-                    // is dead and JS never handles the event.
-                    abandonAudioFocus();
                 }
                 emitToJs(action);
             }
@@ -643,64 +626,6 @@ public class QuranMediaPlugin extends Plugin {
         }
     }
 
-    private AudioManager audioManager() {
-        if (audioManager == null) {
-            audioManager = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
-        }
-        return audioManager;
-    }
-
-    // Returns AudioManager.AUDIOFOCUS_REQUEST_GRANTED / _DELAYED / _FAILED.
-    private int requestAudioFocus() {
-        if (focusHeld) return AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-        AudioManager am = audioManager();
-        if (am == null) return AudioManager.AUDIOFOCUS_REQUEST_FAILED;
-        try {
-            int result;
-            if (Build.VERSION.SDK_INT >= 26) {
-                if (focusRequest == null) {
-                    AudioAttributes attrs = new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build();
-                    focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                        .setAudioAttributes(attrs)
-                        .setAcceptsDelayedFocusGain(true)
-                        .setWillPauseWhenDucked(false)
-                        .setOnAudioFocusChangeListener(focusListener, new Handler(Looper.getMainLooper()))
-                        .build();
-                }
-                result = am.requestAudioFocus(focusRequest);
-            } else {
-                result = am.requestAudioFocus(
-                    focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
-            }
-            if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) focusHeld = true;
-            return result;
-        } catch (Throwable t) {
-            Log.e(TAG, "requestAudioFocus failed", t);
-            return AudioManager.AUDIOFOCUS_REQUEST_FAILED;
-        }
-    }
-
-    private void abandonAudioFocus() {
-        AudioManager am = audioManager();
-        if (am == null) {
-            focusHeld = false;
-            return;
-        }
-        try {
-            if (Build.VERSION.SDK_INT >= 26) {
-                if (focusRequest != null) am.abandonAudioFocusRequest(focusRequest);
-            } else {
-                am.abandonAudioFocus(focusListener);
-            }
-        } catch (Throwable t) {
-            Log.e(TAG, "abandonAudioFocus failed", t);
-        }
-        focusHeld = false;
-    }
-
     private void putMediaExtras(Intent i, String title, String artist, String album,
                                 boolean playing, long durationMs, long positionMs, float rate) {
         i.putExtra("title", title);
@@ -733,8 +658,6 @@ public class QuranMediaPlugin extends Plugin {
         String title = call.getString("title", "القرآن الكريم");
         String artist = call.getString("artist", "نور الإسلام");
         String album = call.getString("album", "نور الإسلام");
-        // Capacitor's getLong only accepts java.lang.Long, but org.json
-        // parses JS integral numbers as Integer, so read raw Numbers.
         long durationMs = Math.max(0L, numberOption(call, "durationMs", 0L));
         long positionMs = Math.max(0L, numberOption(call, "positionMs", 0L));
         float rateF = 1.0f;
@@ -744,18 +667,11 @@ public class QuranMediaPlugin extends Plugin {
         } catch (Throwable t) { /* keep default */ }
         float rate = (rateF > 0f && rateF <= 4f) ? rateF : 1.0f;
         boolean playing = Boolean.TRUE.equals(call.getBoolean("playing", true));
-        boolean keepFocus = Boolean.TRUE.equals(call.getBoolean("keepFocus", false));
         JSObject ret = new JSObject();
 
         if (!playing) {
-            // Paused: abandon focus unless this pause was caused by a
-            // transient focus loss and JS is waiting for AUDIOFOCUS_GAIN.
-            if (!keepFocus) abandonAudioFocus();
+            QuranAudioService.clearStartPending();
             if (QuranAudioService.isRunning()) {
-                // Broadcast to the running service only. Never call
-                // startForegroundService just to report a pause: from
-                // the background that throws on Android 12+ and used to
-                // be swallowed, leaving a false "playing" notification.
                 broadcastUpdate(title, artist, album, false, durationMs, positionMs, rate);
                 ret.put("ok", true);
                 ret.put("via", "broadcast");
@@ -767,30 +683,16 @@ public class QuranMediaPlugin extends Plugin {
             return;
         }
 
-        int focusResult = requestAudioFocus();
-        if (focusResult == AudioManager.AUDIOFOCUS_REQUEST_FAILED) {
-            Log.w(TAG, "Audio focus denied; not starting playback service");
-            ret.put("ok", false);
-            ret.put("reason", "audio-focus-denied");
-            call.resolve(ret);
-            return;
-        }
-        if (focusResult == AudioManager.AUDIOFOCUS_REQUEST_DELAYED) {
-            // e.g. a call is in progress: JS waits for focusGain instead
-            // of playing over it.
-            Log.i(TAG, "Audio focus delayed; playback will start on gain");
-            ret.put("ok", false);
-            ret.put("reason", "audio-focus-delayed");
-            call.resolve(ret);
-            return;
-        }
-
         try {
             if (QuranAudioService.isRunning()) {
                 broadcastUpdate(title, artist, album, true, durationMs, positionMs, rate);
                 ret.put("ok", true);
                 ret.put("via", "broadcast");
+            } else if (QuranAudioService.isStartPending()) {
+                ret.put("ok", true);
+                ret.put("via", "pending");
             } else {
+                QuranAudioService.markStartPending();
                 Context ctx = getContext();
                 Intent i = new Intent(ctx, QuranAudioService.class);
                 i.setAction(QuranAudioService.ACTION_UPDATE);
@@ -804,11 +706,8 @@ public class QuranMediaPlugin extends Plugin {
                 ret.put("via", "start");
             }
         } catch (Throwable t) {
-            // Background startForegroundService rejection etc.: log,
-            // give focus back, and tell JS explicitly so it pauses and
-            // reconciles instead of showing a false playing state.
+            QuranAudioService.clearStartPending();
             Log.e(TAG, "Failed to start foreground audio service", t);
-            abandonAudioFocus();
             ret.put("ok", false);
             ret.put("reason", "fgs-start-denied");
             ret.put("message", String.valueOf(t.getMessage()));
@@ -818,7 +717,7 @@ public class QuranMediaPlugin extends Plugin {
 
     @PluginMethod
     public void stopService(PluginCall call) {
-        abandonAudioFocus();
+        QuranAudioService.clearStartPending();
         JSObject ret = new JSObject();
         try {
             Context ctx = getContext();
@@ -844,6 +743,7 @@ if (!fs.existsSync(mainActivityPath)) {
   throw new Error('MainActivity.java not found: ' + mainActivityPath);
 }
 let mainActivityJava = fs.readFileSync(mainActivityPath, 'utf8');
+let mainActivityDirty = false;
 if (mainActivityJava.indexOf('registerPlugin(QuranMediaPlugin.class)') === -1) {
   const superCreateMatch = mainActivityJava.match(/^(\s*)super\.onCreate\(savedInstanceState\);/m);
   if (!superCreateMatch) {
@@ -854,6 +754,24 @@ if (mainActivityJava.indexOf('registerPlugin(QuranMediaPlugin.class)') === -1) {
     superCreateMatch[0],
     indent + 'registerPlugin(QuranMediaPlugin.class);\n' + superCreateMatch[0]
   );
+  mainActivityDirty = true;
+}
+if (mainActivityJava.indexOf('setMediaPlaybackRequiresUserGesture(false)') === -1) {
+  const superCreateMatch = mainActivityJava.match(/^(\s*)super\.onCreate\(savedInstanceState\);/m);
+  if (superCreateMatch) {
+    const indent = superCreateMatch[1] || '        ';
+    const mediaHook =
+      superCreateMatch[0] + '\n' +
+      indent + 'try {\n' +
+      indent + '    if (getBridge() != null && getBridge().getWebView() != null) {\n' +
+      indent + '        getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);\n' +
+      indent + '    }\n' +
+      indent + '} catch (Throwable t) { /* keep default */ }';
+    mainActivityJava = mainActivityJava.replace(superCreateMatch[0], mediaHook);
+    mainActivityDirty = true;
+  }
+}
+if (mainActivityDirty) {
   fs.writeFileSync(mainActivityPath, mainActivityJava, 'utf8');
 }
 
