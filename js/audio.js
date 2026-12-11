@@ -50,6 +50,7 @@
     repeatFor: '',
     speedIdx: 1,
     drawerOpen: false,
+    awayFromQuran: false,
     rangeActive: false,
     rangeStart: 1,
     rangeEnd: 7,
@@ -79,6 +80,7 @@
   let ducked = false;
   let lastFlagRevalidateAt = 0;
   let lastDownloadCounts = {};
+  let lastVerifiedBytes = {}; // rec:surah -> exact verified bytes
   let ayahCountMap = null;
   let autoRetry = 0; // consecutive auto-retries (reset: user action or 10s good playback)
   let preloadUrl = '';
@@ -92,6 +94,8 @@
   let currentBlobUrl = '';   // object URL backing assignedSrc, if cached
   let currentRemoteUrl = ''; // everyayah URL of the current ayah
   let currentWasBlob = false;
+  let currentSuspect = false; // current source failed/stalled: tap= fresh attempt
+  let currentParsedDur = 0;   // frame-parsed duration of cached current ayah
   let expectedDurSec = 0;    // alignment end-of-last-word for current ayah
   let expectedFor = '';      // 'rec:surah:ayah' expectedDurSec belongs to
   let pendingResume = null;  // {gen, src, pos} seek after retry reload
@@ -149,7 +153,14 @@
   function startLoadTimeout() { armWatchdog(); }
 
   function watchdogTick() {
-    if (!state.active || !elAudio || elAudio.paused || elAudio.ended) {
+    if (!state.active || !elAudio || elAudio.ended ||
+        (elAudio.paused && !state.loading)) {
+      // User pause: stop. But elAudio.paused is ALSO true while a
+      // source is still loading (play() pending) — the old guard
+      // disarmed the watchdog exactly then, so a start that hung
+      // (network stall, wedged blob decode, native bridge) sat
+      // silent forever with a play icon and no error. While
+      // state.loading, keep watching for zero progress.
       stopWatchdog();
       return;
     }
@@ -177,7 +188,7 @@
       wd.lastProgressAt = now;
       return;
     }
-    if (now - wd.lastProgressAt >= 20000) {
+    if (now - wd.lastProgressAt >= (state.loading && !state.playing ? 15000 : 20000)) {
       const pos = t;
       stopWatchdog();
       onAudioFail('توقفت التلاوة لضعف الاتصال — تحقق من الإنترنت.', true, pos);
@@ -203,6 +214,144 @@
     if (!blob || blob.size < MIN_AUDIO_BYTES) return false;
     const t = String(blob.type || '');
     return !t || t.indexOf('audio/') === 0 || t === 'application/octet-stream';
+  }
+
+  // --- Full MP3 structural validation (1.7.7) ---
+  // Root cause of "some ayahs work, some don't" (Fatiha 1/2/5 dead,
+  // 3/4 fine, UI "partial 5/7"): every check was existence + MP3
+  // header + >=4KB. A truncated download has a valid header and
+  // passes 4KB easily, so it was counted as downloaded forever,
+  // skipped by download-resume, never refetched, and played as a
+  // stub that ended early or hung. Now a cached/fetched ayah must
+  // parse as complete MPEG frames covering (nearly) the whole file,
+  // and its frame-derived duration must not fall materially short
+  // of the alignment's expected ayah length when that is known
+  // (catches truncation exactly at a frame boundary too).
+  const MP3_BR_V1 = [0,32,40,48,56,64,80,96,112,128,160,192,224,256,320];
+  const MP3_BR_V2 = [0,8,16,24,32,40,48,56,64,80,96,112,128,144,160];
+  const MP3_SR = { 3: [44100,48000,32000], 2: [22050,24000,16000], 0: [11025,12000,8000] };
+
+  function parseMp3Frames(u8) {
+    if (!u8 || u8.length < MIN_AUDIO_BYTES) return null;
+    let pos = 0;
+    // Skip ID3v2 tag (syncsafe size; optional footer).
+    if (u8[0] === 0x49 && u8[1] === 0x44 && u8[2] === 0x33 && u8.length > 10) {
+      const sz = ((u8[6] & 0x7f) << 21) | ((u8[7] & 0x7f) << 14) |
+                 ((u8[8] & 0x7f) << 7) | (u8[9] & 0x7f);
+      pos = 10 + sz + ((u8[5] & 0x10) ? 10 : 0);
+    }
+    const audioStart = pos;
+    let end = u8.length;
+    // ID3v1 trailer.
+    if (end - pos > 128 && u8[end-128] === 0x54 && u8[end-127] === 0x41 && u8[end-126] === 0x47) end -= 128;
+    let frames = 0, duration = 0;
+    while (pos + 4 <= end) {
+      const b0 = u8[pos], b1 = u8[pos+1], b2 = u8[pos+2];
+      if (b0 !== 0xFF || (b1 & 0xE0) !== 0xE0) break;
+      const ver = (b1 >> 3) & 0x03;          // 3=V1 2=V2 0=V2.5 1=reserved
+      const layer = (b1 >> 1) & 0x03;        // 1=Layer III
+      if (ver === 1 || layer !== 1) break;
+      const brIdx = (b2 >> 4) & 0x0F, srIdx = (b2 >> 2) & 0x03;
+      const padding = (b2 >> 1) & 0x01;
+      if (!brIdx || brIdx === 15 || srIdx === 3) break;
+      const br = (ver === 3 ? MP3_BR_V1 : MP3_BR_V2)[brIdx] * 1000;
+      const sr = MP3_SR[ver][srIdx];
+      const frameLen = Math.floor((ver === 3 ? 144 : 72) * br / sr) + padding;
+      if (frameLen < 24 || pos + frameLen > end) break; // truncated tail frame
+      duration += (ver === 3 ? 1152 : 576) / sr;
+      frames++;
+      pos += frameLen;
+    }
+    const audioBytes = end - audioStart;
+    const covered = pos - audioStart;
+    if (frames < 8 || duration < 0.5) return null;
+    // Frames must cover essentially the whole audio payload; a stub
+    // or a file cut mid-stream leaves a large uncovered remainder.
+    if (covered < audioBytes * 0.98 && audioBytes - covered > 2048) return null;
+    return { duration: duration, frames: frames, bytes: u8.length };
+  }
+
+  function validateAudioBuffer(buf, expectedDur) {
+    if (!buf || buf.byteLength < MIN_AUDIO_BYTES) return null;
+    const info = parseMp3Frames(new Uint8Array(buf));
+    if (!info) return null;
+    // Truncated exactly at a frame boundary parses cleanly but is
+    // materially shorter than the ayah should be.
+    if (expectedDur > 2 && info.duration < expectedDur - 1.5 &&
+        info.duration < expectedDur * 0.85) return null;
+    return info;
+  }
+
+  function verifiedHeaders(size, duration) {
+    return {
+      'Content-Type': 'audio/mpeg',
+      'Content-Length': String(size),
+      'X-Noor-Audio-Verified': '1',
+      'X-Noor-Audio-Bytes': String(size),
+      'X-Noor-Audio-Duration': String(Math.round(duration * 1000) / 1000)
+    };
+  }
+
+  async function putVerifiedAudio(cache, url, buf, info) {
+    await cache.put(url, new Response(buf, {
+      status: 200, headers: verifiedHeaders(buf.byteLength, info.duration)
+    }));
+  }
+
+  // Fetch + fully verify BEFORE anything is written: a download is
+  // stored atomically, only complete. Content-Length must match the
+  // received body (unless transport encoding makes CL incomparable).
+  async function fetchVerifiedAudio(url, signal, expectedDur) {
+    const resp = await fetch(url, signal ? { signal: signal } : undefined);
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const ct = String(resp.headers && resp.headers.get
+      ? (resp.headers.get('content-type') || '') : '');
+    if (ct && ct.indexOf('audio/') !== 0 &&
+        ct.indexOf('application/octet-stream') !== 0) {
+      throw new Error('invalid audio content-type: ' + ct);
+    }
+    const buf = await resp.arrayBuffer();
+    const enc = resp.headers && resp.headers.get
+      ? String(resp.headers.get('content-encoding') || '') : '';
+    const cl = resp.headers && resp.headers.get
+      ? Number(resp.headers.get('content-length')) : 0;
+    if (!enc && cl > 0 && buf.byteLength !== cl) {
+      throw new Error('truncated audio: ' + buf.byteLength + '/' + cl);
+    }
+    const info = validateAudioBuffer(buf, expectedDur);
+    if (!info) throw new Error('invalid/truncated audio body');
+    return { buf: buf, info: info };
+  }
+
+  // Validate a cache entry in place. Returns null on miss,
+  // {ok:false} on a suspect entry (caller evicts + refetches), or
+  // {ok:true, buf, info, wasVerified}. Legacy entries that pass full
+  // validation are stamped with verified metadata so download
+  // counts heal through use, without any network.
+  async function validateCachedEntry(cache, url, expectedDur) {
+    const hit = await cache.match(url);
+    if (!hit) return null;
+    const wasVerified = !!(hit.headers && hit.headers.get &&
+      hit.headers.get('x-noor-audio-verified') === '1');
+    const declared = hit.headers && hit.headers.get
+      ? Number(hit.headers.get('x-noor-audio-bytes')) : 0;
+    const buf = await hit.arrayBuffer();
+    if (declared > 0 && buf.byteLength !== declared) return { ok: false };
+    const info = validateAudioBuffer(buf, expectedDur);
+    if (!info) return { ok: false };
+    if (!wasVerified) {
+      try { await putVerifiedAudio(cache, url, buf, info); } catch (e) {}
+    }
+    return { ok: true, buf: buf, info: info, wasVerified: wasVerified };
+  }
+
+  function expectedFromMap(map, ayahNum) {
+    if (!map) return 0;
+    const seg = sanitizeSegments(map[String(ayahNum)]);
+    return (seg && seg.length) ? seg[seg.length - 1][3] / 1000 : 0;
+  }
+  function expectedFromAlignMem(rec, surahNum, ayahNum) {
+    return expectedFromMap(alignMem[rec + ':' + surahNum], ayahNum);
   }
 
   // Preload the next ayah into the audio cache while current plays,
@@ -238,20 +387,16 @@
       preloadAbort = ctrl;
       (async function () {
         try {
-          if (await isUrlCached(url)) return;
-          const resp = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
-          if (!resp.ok) throw new Error('HTTP ' + resp.status);
-          const blob = await resp.blob(); // consume the body fully
-          if (!isValidAudioBlob(blob)) throw new Error('invalid audio');
+          const expDur = expectedFromAlignMem(normalizeReciter(S.rec), nSurah, nAyah);
           if (typeof caches !== 'undefined') {
             const cache = await caches.open(AUDIO_CACHE);
-            await cache.put(url, new Response(blob, {
-              status: 200,
-              headers: {
-                'Content-Type': blob.type || 'audio/mpeg',
-                'Content-Length': String(blob.size)
-              }
-            }));
+            const v = await validateCachedEntry(cache, url, expDur);
+            if (v && v.ok) return;
+            if (v && !v.ok) await cache.delete(url).catch(function () {});
+            // Atomic: fetchVerifiedAudio returns only a complete,
+            // frame-validated body; an abort/truncation writes nothing.
+            const got = await fetchVerifiedAudio(url, ctrl ? ctrl.signal : null, expDur);
+            await putVerifiedAudio(cache, url, got.buf, got.info);
           }
         } catch (e) {
           if (preloadUrl === url) preloadUrl = ''; // allow a later retry
@@ -476,6 +621,7 @@
         // every brief 'playing' forgave the failure). It resets on a
         // user action or after 10s continuous playback (watchdog).
         if (!playingSince) playingSince = Date.now();
+        currentSuspect = false;
         armWatchdog();
         renderBar();
         syncMediaSession();
@@ -519,7 +665,8 @@
         if (!exp && isFinite(elAudio.duration) && elAudio.duration > 0) {
           exp = elAudio.duration;
         }
-        if (exp > 3 && ct < exp - 1.5 && ct < exp * 0.85) {
+        if (exp > 1.5 && ct < exp - 1.5 && ct < exp * 0.85) {
+          currentSuspect = true;
           onAudioFail('انقطعت التلاوة قبل نهاية الآية — جاري الاستئناف…', true, ct);
           return;
         }
@@ -583,6 +730,7 @@
   }
 
   function onAudioFail(msg, retryable, preservePos) {
+    currentSuspect = true;
     stopWatchdog();
     cancelPreload(); // free the connection for the retry itself
     playingSince = 0;
@@ -729,6 +877,40 @@
     };
   }
 
+  // Position/duration/rate snapshot for media notifications (web
+  // setPositionState + native MediaSession). The OS extrapolates the
+  // progress bar from position+speed, so we sync on play/pause/seek/
+  // ayah/speed changes, not every timeupdate tick.
+  function mediaPosition() {
+    const a = elAudio;
+    let dur = 0, pos = 0;
+    if (a) {
+      if (isFinite(a.duration) && a.duration > 0) dur = a.duration;
+      else if (currentParsedDur > 0) dur = currentParsedDur;
+      if (isFinite(a.currentTime) && a.currentTime > 0) pos = a.currentTime;
+    }
+    if (dur > 0 && pos > dur) pos = dur;
+    return {
+      durationMs: Math.round(dur * 1000),
+      positionMs: Math.round(pos * 1000),
+      rate: currentSpeed()
+    };
+  }
+
+  function mediaPayload(playing) {
+    const meta = mediaTitleArtist();
+    const pos = mediaPosition();
+    return {
+      title: meta.title,
+      artist: meta.artist,
+      album: 'نور الإسلام',
+      playing: !!playing,
+      durationMs: pos.durationMs,
+      positionMs: pos.positionMs,
+      rate: pos.rate
+    };
+  }
+
   // Web limit, documented: browsers expose navigator.mediaSession only.
   // There is no web Audio Focus API, so on the web we cannot request
   // focus, duck for a call/other app, or guarantee background playback;
@@ -740,13 +922,33 @@
       if (typeof navigator !== 'undefined' && 'mediaSession' in navigator && navigator.mediaSession) {
         const meta = mediaTitleArtist();
         if (state.active && typeof window.MediaMetadata === 'function') {
+          // Artwork is the app's own launcher icon (assets/icon-512.png,
+          // same file as the home-screen icon), never a substitute logo.
+          const icon512 = new URL('assets/icon-512.png', document.baseURI).href;
+          const icon192 = new URL('assets/icon-192.png', document.baseURI).href;
           navigator.mediaSession.metadata = new window.MediaMetadata({
             title: meta.title,
             artist: meta.artist,
-            album: 'نور الإسلام'
+            album: 'نور الإسلام',
+            artwork: [
+              { src: icon512, sizes: '512x512', type: 'image/png' },
+              { src: icon192, sizes: '192x192', type: 'image/png' }
+            ]
           });
         }
         navigator.mediaSession.playbackState = state.active ? (state.playing ? 'playing' : 'paused') : 'none';
+        if (state.active && navigator.mediaSession.setPositionState) {
+          const mp = mediaPosition();
+          if (mp.durationMs > 0) {
+            try {
+              navigator.mediaSession.setPositionState({
+                duration: mp.durationMs / 1000,
+                position: mp.positionMs / 1000,
+                playbackRate: state.playing ? mp.rate : 0
+              });
+            } catch (e) {}
+          }
+        }
         navigator.mediaSession.setActionHandler('play', function () { if (state.active) retry(); });
         navigator.mediaSession.setActionHandler('pause', function () {
           resumeAfterFocusLoss = false;
@@ -757,6 +959,13 @@
         navigator.mediaSession.setActionHandler('previoustrack', function () { prevAyah(); });
         navigator.mediaSession.setActionHandler('nexttrack', function () { nextAyah(); });
         navigator.mediaSession.setActionHandler('stop', function () { stop(); });
+        navigator.mediaSession.setActionHandler('seekto', function (ev) {
+          const a = ensureAudioEl();
+          if (a && ev && isFinite(ev.seekTime)) {
+            try { a.currentTime = Math.max(0, ev.seekTime); } catch (e) {}
+            syncMediaSession();
+          }
+        });
       }
     } catch (e) {}
   }
@@ -814,13 +1023,13 @@
     if (!plugin || !plugin.updateState) return true;
     bindNativeMediaListener();
     nativeServiceStopped = false;
-    const meta = mediaTitleArtist();
     try {
-      const result = await plugin.updateState({
-        title: meta.title,
-        artist: meta.artist,
-        playing: true
-      });
+      const result = await Promise.race([
+        plugin.updateState(mediaPayload(true)),
+        new Promise(function (resolve) {
+          setTimeout(function () { resolve({ ok: true, via: 'timeout-proceed' }); }, 3000);
+        })
+      ]); // a hung bridge must never block audible playback silently
       if (result && result.ok === false) {
         onNativeStartDenied(result);
         return false;
@@ -857,6 +1066,13 @@
         nextAyah();
       } else if (act === 'prev') {
         prevAyah();
+      } else if (act === 'seek') {
+        const a = ensureAudioEl();
+        const ms = ev && isFinite(ev.positionMs) ? ev.positionMs : -1;
+        if (a && ms >= 0) {
+          try { a.currentTime = ms / 1000; } catch (e) {}
+          syncMediaSession();
+        }
       } else if (act === 'stop') {
         resumeAfterFocusLoss = false;
         pendingFocusResume = false;
@@ -915,11 +1131,10 @@
       stopNativeService('inactive');
       return;
     }
-    const meta = mediaTitleArtist();
     if (state.playing) {
       nativeServiceStopped = false;
       try {
-        const r = plugin.updateState({ title: meta.title, artist: meta.artist, playing: true });
+        const r = plugin.updateState(mediaPayload(true));
         if (r && r.then) {
           r.then(function (result) {
             if (result && result.ok === false && state.playing) onNativeStartDenied(result);
@@ -938,12 +1153,9 @@
       // and keeps the paused notification only for a bounded grace
       // period before stopping itself.
       try {
-        const r = plugin.updateState({
-          title: meta.title,
-          artist: meta.artist,
-          playing: false,
-          keepFocus: !!(pausedForFocusLoss || pendingFocusResume)
-        });
+        const payload = mediaPayload(false);
+        payload.keepFocus = !!(pausedForFocusLoss || pendingFocusResume);
+        const r = plugin.updateState(payload);
         if (r && r.catch) {
           r.catch(function (e) { console.error('[NoorAudio] updateState(paused) rejected', e); });
         }
@@ -995,6 +1207,39 @@
     return counts;
   }
 
+  // Download counts include ONLY verified entries (written after
+  // full frame validation, or legacy entries stamped after passing
+  // it). A truncated stub no longer inflates "منزّلة جزئيًا x/y" or
+  // fakes a complete set. Header-only check: bodies are not read.
+  async function countVerifiedBySurah(keys) {
+    const sets = {};
+    if (typeof caches === 'undefined') return {};
+    let cache = null;
+    try { cache = await caches.open(AUDIO_CACHE); } catch (e) { return {}; }
+    await Promise.all((keys || []).map(async function (req) {
+      const url = typeof req === 'string' ? req : (req && req.url ? req.url : '');
+      const parsed = parseAudioCacheUrl(url);
+      if (!parsed) return;
+      try {
+        const hit = await cache.match(url);
+        if (!hit || !hit.headers || hit.headers.get('x-noor-audio-verified') !== '1') return;
+        const declared = Number(hit.headers.get('x-noor-audio-bytes'));
+        if (!(declared >= MIN_AUDIO_BYTES)) return;
+        const k = parsed.reciter + ':' + parsed.surah;
+        if (!sets[k]) sets[k] = {};
+        sets[k][parsed.ayah] = declared;
+      } catch (e) {}
+    }));
+    const counts = {};
+    const bytes = {};
+    Object.keys(sets).forEach(function (k) {
+      counts[k] = Object.keys(sets[k]).length;
+      bytes[k] = Object.keys(sets[k]).reduce(function (a, ay) { return a + sets[k][ay]; }, 0);
+    });
+    lastVerifiedBytes = bytes;
+    return counts;
+  }
+
   function refreshDownloadUi() {
     const readerBtn = document.getElementById('dl-surah-btn');
     if (readerBtn && window.NoorApp && window.NoorApp.icon) {
@@ -1031,7 +1276,7 @@
         const cache = await caches.open(AUDIO_CACHE);
         keys = await cache.keys();
       }
-      const counts = countCachedBySurah(keys);
+      const counts = await countVerifiedBySurah(keys);
       const expectedMap = await loadAyahCountMap();
       const nextCounts = {};
       Object.keys(counts).forEach(function (k) {
@@ -1090,7 +1335,6 @@
         return out;
       }
 
-      const counts = countCachedBySurah(keys);
       const expectedMap = await loadAyahCountMap();
 
       // Estimate only, labelled as such in the UI: sample up to 24
@@ -1124,25 +1368,26 @@
       out.sampleCount = sampleCount;
       out.avgBytes = avgSize;
       out.estBytes = out.fileCount * avgSize;
-      out.surahs = Object.keys(counts).map(function (k) {
+      await syncDownloadedFlags(keys);
+      out.exactBytes = Object.keys(lastVerifiedBytes).reduce(function (a, k) { return a + lastVerifiedBytes[k]; }, 0);
+      out.surahs = Object.keys(lastDownloadCounts).map(function (k) {
         const parts = k.split(':');
         const rec = parts[0];
         const sNum = Number(parts[1]);
-        const expected = expectedMap ? (expectedMap[sNum] || 0) : 0;
+        const entry = lastDownloadCounts[k];
         return {
           key: k,
           reciter: rec,
           surah: sNum,
-          files: counts[k],
-          expected: expected,
-          complete: !!(expected && counts[k] >= expected),
-          estBytes: counts[k] * avgSize
+          files: entry.files,
+          expected: entry.expected,
+          complete: entry.complete,
+          estBytes: lastVerifiedBytes[k] || entry.files * avgSize,
+          exactBytes: lastVerifiedBytes[k] || 0
         };
       }).sort(function (a, b) {
         return a.surah !== b.surah ? (a.surah - b.surah) : a.reciter.localeCompare(b.reciter);
       });
-
-      await syncDownloadedFlags(keys);
     } catch (e) {
       console.error('[NoorAudio] getAudioCacheStats failed', e);
     }
@@ -1248,6 +1493,29 @@
     return { cleared: true, files: stats.fileCount, estBytes: stats.estBytes };
   }
 
+  // Estimated bytes for the not-yet-downloaded ayahs: HEAD a small
+  // even sample (everyayah exposes Content-Length with CORS *) and
+  // scale by the remaining count. 0 = could not estimate.
+  async function estimateDownloadBytes(rec, surahNum, total, remaining) {
+    try {
+      const sampleIdx = [];
+      const step = Math.max(1, Math.floor(total / 5));
+      for (let a = 1; a <= total && sampleIdx.length < 5; a += step) sampleIdx.push(a);
+      if (sampleIdx[sampleIdx.length - 1] !== total) sampleIdx.push(total);
+      const sizes = await Promise.all(sampleIdx.map(async function (a) {
+        try {
+          const r = await fetch(buildUrl(rec, surahNum, a), { method: 'HEAD' });
+          const cl = r.headers && r.headers.get ? Number(r.headers.get('content-length')) : 0;
+          return cl > 0 ? cl : 0;
+        } catch (e) { return 0; }
+      }));
+      const good = sizes.filter(function (x) { return x > 0; });
+      if (!good.length) return 0;
+      const avg = good.reduce(function (a, b) { return a + b; }, 0) / good.length;
+      return Math.round(avg * remaining);
+    } catch (e) { return 0; }
+  }
+
   async function downloadSurah(surahNum, btnEl) {
     const S = window.NoorApp.S;
     const N = window.NoorApp.N;
@@ -1280,6 +1548,13 @@
     // a partial set resumes from the ayahs already cached.
     const curStats = await getAudioCacheStats();
     const existing = (curStats.surahs || []).filter(function (it) { return it.key === key; })[0];
+    const rawExisting = await (async function () {
+      try {
+        const c = await caches.open(AUDIO_CACHE);
+        const ks = await c.keys();
+        return countCachedBySurah(ks)[key] || 0;
+      } catch (e) { return 0; }
+    })();
     if (existing && existing.complete) {
       updateDlLabel('متاحة أوفلاين ✓', true);
       window.NoorApp.toast('السورة منزّلة كاملة ومتاحة دون إنترنت ✓');
@@ -1288,6 +1563,23 @@
     if (curStats.fileCount >= MAX_AUDIO_CACHE_FILES || curStats.estBytes >= MAX_AUDIO_CACHE_BYTES) {
       window.NoorApp.toast('بلغت ذاكرة التلاوات الحد الأقصى (250 ميجابايت) — احذف بعض السور من الإعدادات أولًا');
       return;
+    }
+
+    // Product decision: recitation is an ONLINE feature by default;
+    // offline only via this explicit download (no bundled audio).
+    // Confirm with the estimated size first, unless every ayah is
+    // already on device and this is only local verification/stamping.
+    if (rawExisting < total) {
+      const remaining = total - (existing ? existing.files : 0);
+      const estBytes = await estimateDownloadBytes(rec, s.number, total, remaining);
+      const sizeTxt = estBytes > 0
+        ? 'الحجم التقديري: ~' + formatMb(estBytes) + ' MB. '
+        : '';
+      const okDl = (typeof window !== 'undefined' && typeof window.confirm === 'function')
+        ? window.confirm('التلاوة تعمل بالإنترنت، ونزّل السورة لسماعها دون إنترنت.\n' +
+            'تنزيل سورة ' + surahNum + ' (' + remaining + ' آية متبقية). ' + sizeTxt + 'متابعة؟')
+        : true;
+      if (!okDl) return;
     }
 
     downloadingKey = key;
@@ -1306,8 +1598,9 @@
       if (typeof caches === 'undefined') throw new Error('Cache API unavailable');
       const cache = await caches.open(AUDIO_CACHE);
 
-      // Also pre-fetch alignment timing if available for this reciter
-      loadAlignmentForSurah(rec, s.number).catch(function () {});
+      // Alignment timing gives the expected ayah length used to
+      // reject frame-boundary truncations during validation.
+      const alignMap = await loadAlignmentForSurah(rec, s.number).catch(function () { return null; });
 
       const batchSize = 4;
       for (let start = 1; start <= total && !firstError; start += batchSize) {
@@ -1317,35 +1610,32 @@
             try {
               if (firstError) return;
               const url = buildUrl(rec, s.number, ayahNum);
-              const hit = await cache.match(url);
-              if (hit) return;
-              const resp = await fetch(url);
-              if (!resp.ok) throw new Error('HTTP ' + resp.status);
-              // Validate before caching: a captive-portal/error page
-              // served with 200, or a truncated stub, must never be
-              // stored and later counted as a downloaded ayah.
-              const ct = String(resp.headers && resp.headers.get
-                ? (resp.headers.get('content-type') || '') : '');
-              if (ct && ct.indexOf('audio/') !== 0 &&
-                  ct.indexOf('application/octet-stream') !== 0) {
-                throw new Error('invalid audio content-type: ' + ct);
+              const expDur = expectedFromMap(alignMap, ayahNum);
+              // An existing entry is NOT trusted by existence: a
+              // truncated stub used to be skipped here forever and
+              // counted as downloaded. Validate fully; a valid legacy
+              // entry is stamped locally (no network), a suspect one
+              // is evicted and refetched below.
+              const v = await validateCachedEntry(cache, url, expDur);
+              if (v && v.ok) {
+                if (!v.wasVerified) done++;
+                return;
               }
-              const buf = await resp.arrayBuffer();
-              const size = buf ? buf.byteLength : 0;
-              if (size < MIN_AUDIO_BYTES) {
-                throw new Error('invalid audio size: ' + size);
-              }
-              if (projectedBytes + size > MAX_AUDIO_CACHE_BYTES || projectedFiles + 1 > MAX_AUDIO_CACHE_FILES) {
+              const replacing = !!(v && !v.ok);
+              if (replacing) await cache.delete(url).catch(function () {});
+              // Atomic verified fetch: complete body, Content-Length
+              // match, full MP3 frame parse, expected-duration check.
+              // Nothing is written unless all of it passes.
+              const got = await fetchVerifiedAudio(url, null, expDur);
+              const size = got.buf.byteLength;
+              if (!replacing &&
+                  (projectedBytes + size > MAX_AUDIO_CACHE_BYTES || projectedFiles + 1 > MAX_AUDIO_CACHE_FILES)) {
                 const capErr = new Error('Audio cache cap reached');
                 capErr.code = 'cap';
                 throw capErr;
               }
-              projectedBytes += size;
-              projectedFiles += 1;
-              await cache.put(url, new Response(buf, {
-                status: 200,
-                headers: { 'Content-Type': 'audio/mpeg', 'Content-Length': String(size) }
-              }));
+              if (!replacing) { projectedBytes += size; projectedFiles += 1; }
+              await putVerifiedAudio(cache, url, got.buf, got.info);
               done++;
             } catch (e) {
               if (!firstError) firstError = e;
@@ -1413,21 +1703,30 @@
   // in the APK and on the web, no SW needed); only a cache miss
   // uses the remote URL. A cached entry that is not plausible audio
   // (error page / truncated stub) is evicted and treated as a miss.
-  async function resolvePlayableSrc(url, forceRemote) {
+  async function resolvePlayableSrc(url, forceRemote, expectedDur) {
     if (!forceRemote && typeof caches !== 'undefined') {
       try {
         const cache = await caches.open(AUDIO_CACHE);
-        const hit = await cache.match(url);
-        if (hit) {
-          const blob = await hit.blob();
-          if (isValidAudioBlob(blob)) {
-            return { src: URL.createObjectURL(blob), blob: true };
-          }
-          await cache.delete(url).catch(function () {});
+        const v = await validateCachedEntry(cache, url, expectedDur || 0);
+        if (v && v.ok) {
+          const blob = new Blob([v.buf], { type: 'audio/mpeg' });
+          return { src: URL.createObjectURL(blob), blob: true, duration: v.info.duration };
         }
+        if (v && !v.ok) await cache.delete(url).catch(function () {});
       } catch (e) {}
     }
-    return { src: url, blob: false };
+    return { src: url, blob: false, duration: 0 };
+  }
+
+  async function hasMp3Header(blob) {
+    try {
+      const buf = new Uint8Array(await blob.slice(0, 3).arrayBuffer());
+      // ID3 tag or MPEG frame sync (0xFF 0xFB/F3/F2...). A cached
+      // error page/partial stub with audio mime poisoned playback:
+      // play() hung on undecodable bytes with no error event.
+      return (buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) ||
+             (buf[0] === 0xFF && (buf[1] & 0xE0) === 0xE0);
+    } catch (e) { return false; }
   }
 
   function revokeBlobUrl(u) {
@@ -1487,7 +1786,7 @@
     // the cached copy itself is suspect (truncated/corrupt): evict
     // it and fetch fresh instead of failing on the same bytes twice.
     const evictBlob = !!(opts.forceReload && currentWasBlob &&
-      currentRemoteUrl === url &&
+      currentRemoteUrl === url && currentSuspect &&
       (typeof navigator === 'undefined' || navigator.onLine !== false));
     if (evictBlob && typeof caches !== 'undefined') {
       try {
@@ -1496,7 +1795,33 @@
       } catch (e) {}
       if (myGen !== playGen) return;
     }
-    const resolved = await resolvePlayableSrc(url, evictBlob);
+    // Expected ayah length BEFORE resolving the source, so a cached
+    // truncation can be rejected against it. Bounded wait: alignment
+    // is a local file in the APK / IDB-cached on web; if it is slow,
+    // playback proceeds and the late result still arms the
+    // premature-'ended' guard.
+    currentSegments = null;
+    expectedDurSec = 0;
+    expectedFor = activeRec + ':' + s.number + ':' + aNum;
+    const alignPromise = loadAlignmentForSurah(activeRec, s.number)
+      .catch(function () { return null; });
+    const alignMapNow = await Promise.race([
+      alignPromise,
+      new Promise(function (r) { setTimeout(function () { r(null); }, 800); })
+    ]);
+    if (myGen !== playGen) return;
+    const applyAlign = function (map) {
+      if (!map || state.surah !== s.number || state.ayah !== aNum) return;
+      currentSegments = sanitizeSegments(map[String(aNum)]);
+      if (currentSegments && currentSegments.length) {
+        expectedDurSec = currentSegments[currentSegments.length - 1][3] / 1000;
+      }
+      if (state.playing) startWordSync();
+    };
+    if (alignMapNow) applyAlign(alignMapNow);
+    else alignPromise.then(function (map) { if (myGen === playGen) applyAlign(map); });
+
+    const resolved = await resolvePlayableSrc(url, evictBlob, expectedDurSec);
     if (myGen !== playGen) { if (resolved.blob) revokeBlobUrl(resolved.src); return; }
     if (!resolved.blob && typeof navigator !== 'undefined' && navigator.onLine === false) {
       stopWatchdog();
@@ -1505,28 +1830,13 @@
       pendingFocusResume = false;
       state.playing = false;
       state.loading = false;
-      state.errorMsg = 'التلاوة تحتاج إلى إنترنت. القراءة والتفسير يعملان دون إنترنت.';
+      state.errorMsg = 'التلاوة تعمل بالإنترنت، ونزّل السورة لسماعها دون إنترنت. القراءة والتفسير يعملان دون إنترنت.';
       stopNativeService('offline');
       renderBar();
       highlightCurrent();
       window.NoorApp.toast(state.errorMsg);
       return;
     }
-
-    currentSegments = null;
-    expectedDurSec = 0;
-    expectedFor = activeRec + ':' + s.number + ':' + aNum;
-    loadAlignmentForSurah(activeRec, s.number).then(function (map) {
-      if (myGen !== playGen) return;
-      if (map && state.surah === s.number && state.ayah === aNum) {
-        currentSegments = sanitizeSegments(map[String(aNum)]);
-        if (currentSegments && currentSegments.length) {
-          // Expected ayah length for the premature-'ended' guard.
-          expectedDurSec = currentSegments[currentSegments.length - 1][3] / 1000;
-        }
-        if (state.playing) startWordSync();
-      }
-    }).catch(function () {});
 
     const prevBlobUrl = currentBlobUrl;
     if (opts.forceReload) {
@@ -1540,6 +1850,8 @@
     assignedSrc = resolved.src;
     currentRemoteUrl = url;
     currentWasBlob = resolved.blob;
+    currentParsedDur = resolved.duration || 0;
+    if (!opts.internal) currentSuspect = false;
     currentBlobUrl = resolved.blob ? resolved.src : '';
     if (prevBlobUrl && prevBlobUrl !== currentBlobUrl) revokeBlobUrl(prevBlobUrl);
     if (opts.resumeAt && opts.resumeAt > 0.5) {
@@ -1602,7 +1914,7 @@
   function retry(userInitiated) {
     if (!state.active) return;
     const audio = ensureAudioEl();
-    const pos = (audio && !audio.ended && audio.currentTime > 0.5)
+    const pos = (!currentSuspect && audio && !audio.ended && audio.currentTime > 0.5)
       ? audio.currentTime : 0;
     play(state.surah, state.ayah, true, !!state.queue, {
       internal: userInitiated === false,
@@ -1615,7 +1927,8 @@
     const audio = ensureAudioEl();
     if (!audio || !state.active) return;
     if (audio.paused) {
-      if (state.errorMsg || !audio.src || audio.ended) {
+      if (state.errorMsg || state.loading || !audio.src || audio.ended ||
+          currentSuspect || (audio.currentTime === 0 && audio.readyState < 2 && assignedSrc)) {
         retry(userInitiated);
       } else {
         // Plain pause/resume: resume in place so position AND the
@@ -1715,6 +2028,7 @@
     window.NoorApp.sv();
     if (elAudio) elAudio.playbackRate = S.audioSpeed;
     renderBar();
+    if (state.active) syncMediaSession();
   }
 
   function setReciter(rec) {
@@ -1848,14 +2162,52 @@
     syncMediaSession();
   }
 
+  var QURAN_ROUTES = { quran: 1, surah: 1, mushaf: 1, page: 1 };
+  function onRouteChange(page) {
+    var away = !QURAN_ROUTES[page];
+    if (away) state.drawerOpen = false; // «المزيد» never follows the user
+    if (away !== state.awayFromQuran) {
+      state.awayFromQuran = away;
+      renderBar();
+    } else if (away) {
+      renderBar();
+    }
+  }
+
   function renderBar() {
     const bar = document.getElementById('audio-bar');
     if (!bar) return;
     if (!state.active) {
       bar.classList.add('hidden');
+      bar.classList.remove('audio-bar-mini');
       bar.innerHTML = '';
       return;
     }
+    if (state.awayFromQuran) {
+      // Sheet belongs to the mushaf page only. Away from it: nothing
+      // when paused; a slim mini indicator while playing/loading so
+      // background playback is visible and pausable, tap returns.
+      state.drawerOpen = false;
+      if (!state.playing && !state.loading) {
+        bar.classList.add('hidden');
+        bar.classList.remove('audio-bar-mini');
+        bar.innerHTML = '';
+        return;
+      }
+      const N2 = window.NoorApp.N;
+      const ic2 = window.NoorApp.icon;
+      bar.classList.remove('hidden');
+      bar.classList.add('audio-bar-mini');
+      bar.innerHTML =
+        '<button class="audio-mini-open" type="button" onclick="NoorApp.go(\'surah\',\'' + state.surah + ':' + state.ayah + '\')" aria-label="العودة إلى التلاوة">' +
+          '<strong class="quran-text" translate="no">' + state.surahName + '</strong>' +
+          '<span>آية ' + N2(state.ayah) + '/' + N2(state.ayahCount) + (state.loading && !state.playing ? ' · جاري التحميل…' : '') + '</span>' +
+        '</button>' +
+        '<button class="btn-mini on audio-play" type="button" aria-label="' + (state.playing ? 'إيقاف مؤقت' : 'تشغيل') + '" onclick="NoorAudio.togglePlay()">' + (state.playing ? ic2('pause', 20) : ic2('play', 20)) + '</button>' +
+        '<button class="btn-mini" type="button" aria-label="إغلاق المشغل" onclick="NoorAudio.stop()">' + ic2('close', 18) + '</button>';
+      return;
+    }
+    bar.classList.remove('audio-bar-mini');
     const S = window.NoorApp.S;
     const N = window.NoorApp.N;
     const ic = window.NoorApp.icon;
@@ -1870,6 +2222,9 @@
         : 'نزّل السورة'));
     bar.classList.remove('hidden');
 
+    const loadingHtml = (state.loading && !state.playing)
+      ? '<div class="audio-error" role="status"><span>جاري تحميل التلاوة…</span></div>'
+      : '';
     const errorHtml = state.errorMsg
       ? '<div class="audio-error" role="alert">' +
           '<span>' + ic('alert', 16) + ' ' + state.errorMsg + '</span>' +
@@ -1883,7 +2238,11 @@
             '<button class="btn-mini ' + ((state.repeat || state.repeatLeft > 0) ? 'on' : '') + '" type="button" aria-label="تكرار الآية" aria-pressed="' + (state.repeat || state.repeatLeft > 0) + '" onclick="NoorAudio.toggleRepeat()">' + ic('repeat', 17) + ' <span>تكرار</span></button>' +
             '<button class="btn-mini" type="button" aria-label="السرعة" onclick="NoorAudio.cycleSpeed()">السرعة ' + speed + '×</button>' +
             '<button class="btn-mini ' + (isDl ? 'on' : '') + '" type="button" onclick="NoorAudio.downloadSurah(' + state.surah + ')">' + ic(isDl ? 'check' : 'download', 17) + '<span>' + dlLabel + '</span></button>' +
+            (isDl ? '<button class="btn-mini" type="button" onclick="NoorAudio.deleteSurahDownload(null,' + state.surah + ').then(function(){NoorAudio.refreshBar();})">' + ic('x', 17) + '<span>حذف التنزيل</span></button>' : '') +
           '</div>' +
+          '<div class="mut" style="font-size:0.82rem;margin-top:6px">' + (isDl
+            ? 'هذه السورة منزّلة وتعمل دون إنترنت.'
+            : 'التلاوة تعمل بالإنترنت، ونزّل السورة لسماعها دون إنترنت.') + '</div>' +
           '<div class="row">' +
             '<span style="font-size:0.88rem">' + ic('repeat', 16) + ' تكرار للحفظ: من آية ' +
               '<input id="hifz-start" type="number" min="1" max="' + state.ayahCount + '" value="' + state.rangeStart + '" aria-label="من آية" style="width:72px"> ' +
@@ -1925,6 +2284,7 @@
           '<button class="btn-mini" type="button" aria-label="إغلاق المشغل" onclick="NoorAudio.stop()">' + ic('close', 18) + '</button>' +
         '</div>' +
       '</div>' +
+      loadingHtml +
       errorHtml +
       extraHtml;
   }
@@ -1992,6 +2352,7 @@
     isSurahDownloaded: isSurahDownloaded,
     getDownloadStatus: getDownloadStatus,
     downloadSurah: downloadSurah,
+    refreshBar: renderBar,
     getAudioCacheStats: getAudioCacheStats,
     syncDownloadedFlags: syncDownloadedFlags,
     deleteSurahDownload: deleteSurahDownload,
@@ -2011,6 +2372,7 @@
     cycleSpeed: cycleSpeed,
     setReciter: setReciter,
     toggleDrawer: toggleDrawer,
+    onRouteChange: onRouteChange,
     setSleepTimer: setSleepTimer,
     toggleRangeLoop: toggleRangeLoop,
     stop: stop,

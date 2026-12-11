@@ -16,6 +16,22 @@
   font-display: swap;
 }
 
+/* Quranic annotation marks route to Scheherazade New: in
+   UthmanicHafs U+06DF/U+06ED (and U+06E3/U+06EA/U+06EB) are
+   spacing glyphs whose outline is a dotted circle around the
+   mark, and U+08F0-U+08F2 (display open-tanween) are missing
+   entirely. Scheherazade covers every Quran codepoint (verified
+   against data/quran.json: 69/69) with proper zero-advance
+   combining marks. Base letters stay UthmanicHafs. */
+@font-face {
+  font-family: 'QuranMarks';
+  src: url('./fonts/scheherazade-new-arabic.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+06D6-06ED, U+08F0-08F2;
+}
+
 @font-face {
   font-family: 'Scheherazade';
   src: url('./fonts/scheherazade-new-arabic.woff2') format('woff2');
@@ -406,7 +422,7 @@ body.dark .tile-icon-wrap {
 
 /* Quran Typography */
 .quran-text {
-  font-family: 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', serif;
+  font-family: 'QuranMarks', 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', serif;
   font-size: var(--fs);
   line-height: 2.15;
   letter-spacing: 0;
@@ -415,7 +431,7 @@ body.dark .tile-icon-wrap {
 
 .ayah-num {
   color: var(--accent);
-  font-family: 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', serif;
+  font-family: 'QuranMarks', 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', serif;
   font-size: 0.94em;
   white-space: nowrap;
 }
@@ -424,7 +440,7 @@ body.dark .tile-icon-wrap {
   display: block;
   text-align: center;
   margin: 0 0 0.6em;
-  font-family: 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', serif;
+  font-family: 'QuranMarks', 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', serif;
   font-size: 0.96em;
   line-height: 1.75;
   word-spacing: 0.12em;
@@ -736,7 +752,7 @@ body.sepia .mushaf-page {
 .mushaf-text {
   flex: 1;
   text-align: justify;
-  font-family: 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', serif;
+  font-family: 'QuranMarks', 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', serif;
   font-size: var(--fs); /* #9 unified with --fs; --mz kept as mirror */
   line-height: 2.12;
   letter-spacing: 0;
@@ -746,7 +762,7 @@ body.sepia .mushaf-page {
 
 .surah-banner {
   text-align: center;
-  font-family: 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', serif;
+  font-family: 'QuranMarks', 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', serif;
   font-size: 1.15em;
   color: var(--accent);
   background: url('./assets/surah-frame.svg') center/100% 100% no-repeat;
@@ -1049,6 +1065,10 @@ input[type="range"]::-moz-range-track {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.36);
 }
 .audio-bar.hidden { display: none; }
+.audio-bar-mini { display: flex; align-items: center; gap: 8px; padding: 6px 8px; max-width: 520px; }
+.audio-mini-open { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 8px; background: none; border: 0; color: #fff; font-family: inherit; cursor: pointer; text-align: start; }
+.audio-mini-open strong { color: #f4d97a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.audio-mini-open span { font-size: .82rem; white-space: nowrap; }
 .audio-main {
   display: grid;
   grid-template-columns: minmax(0, auto) minmax(0, 1fr);
@@ -1757,7 +1777,7 @@ body.dark .name-sheet-expl{border-top-color:rgba(255,255,255,.1)}
   background: var(--surface);
 }
 .home-ayah-text {
-  font-family: 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', serif;
+  font-family: 'QuranMarks', 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', serif;
   font-size: 1.15rem;
   line-height: 2.05;
   word-spacing: 0.12em;

@@ -2173,6 +2173,7 @@
         settings: function () { return renderSettings(); }
       };
 
+      try { if (window.NoorAudio && window.NoorAudio.onRouteChange) window.NoorAudio.onRouteChange(routes[page] ? page : 'home'); } catch (e) {}
       const handler = routes[page] || routes.home;
       Promise.resolve(handler(arg)).catch(renderFatalError);
 

@@ -513,7 +513,7 @@
     const { N, icon } = window.NoorApp;
     const surahs = stats.surahs || [];
     if (!surahs.length) {
-      out.innerHTML = '<div class="card mut">لا توجد سور منزّلة للاستماع دون إنترنت بعد. افتح أي سورة واضغط على <b>«نزّل السورة»</b> لحفظ تلاوتها محليًا.</div>';
+      out.innerHTML = '<div class="card mut">التلاوة تعمل بالإنترنت، ونزّل السورة لسماعها دون إنترنت. لا توجد سور منزّلة بعد — افتح أي سورة واضغط <b>«نزّل السورة»</b> (سيظهر حجمها التقديري قبل التنزيل).</div>';
       return;
     }
     const mb = (stats.estBytes / (1024 * 1024)).toFixed(1);
@@ -884,6 +884,7 @@
             ${sn > 1 ? `<button class="btn btn-outline" type="button" onclick="NoorApp.go('quran','${sn - 1}')">السورة السابقة</button>` : ''}
             ${sn < 114 ? `<button class="btn btn-outline" type="button" onclick="NoorApp.go('quran','${sn + 1}')">السورة التالية</button>` : ''}
           </div>
+          <div class="mut" style="font-size:0.82rem;margin-top:8px">${isDl ? 'تلاوة هذه السورة منزّلة وتعمل دون إنترنت.' : 'التلاوة تعمل بالإنترنت، ونزّل السورة لسماعها دون إنترنت.'}</div>
         </div>
         <div class="card">
           <div class="row">

@@ -45,6 +45,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -71,6 +75,7 @@ public class QuranAudioService extends Service {
     public static final String CMD_PAUSE = "pause";
     public static final String CMD_NEXT = "next";
     public static final String CMD_STOP = "stop";
+    public static final String CMD_SEEK = "seek";
     public static final String CMD_FGS_FAILED = "fgsFailed";
 
     private static final String ACTION_BTN_PREV = "com.nooralislam.app.BTN_PREV";
@@ -107,6 +112,11 @@ public class QuranAudioService extends Service {
     };
     private String currentTitle = "القرآن الكريم";
     private String currentArtist = "نور الإسلام";
+    private String currentAlbum = "نور الإسلام";
+    private long currentDurationMs = 0L;
+    private long currentPositionMs = 0L;
+    private float currentRate = 1.0f;
+    private Bitmap appIconBitmap = null;
     private boolean currentPlaying = false;
     private boolean foregroundStarted = false;
 
@@ -191,9 +201,37 @@ public class QuranAudioService extends Service {
     private void handleUpdate(Intent intent) {
         String t = intent.getStringExtra("title");
         String a = intent.getStringExtra("artist");
+        String al = intent.getStringExtra("album");
         if (t != null && !t.isEmpty()) currentTitle = t;
         if (a != null && !a.isEmpty()) currentArtist = a;
+        if (al != null && !al.isEmpty()) currentAlbum = al;
+        currentDurationMs = Math.max(0L, intent.getLongExtra("durationMs", 0L));
+        currentPositionMs = Math.max(0L, intent.getLongExtra("positionMs", 0L));
+        float r = intent.getFloatExtra("rate", 1.0f);
+        currentRate = (r > 0f && r <= 4f) ? r : 1.0f;
         applyPlayingState(intent.getBooleanExtra("playing", true));
+    }
+
+    // The artwork is the app's own launcher icon (the same drawable the
+    // home screen shows), converted once and cached. No substitute logo.
+    private Bitmap appIconBitmap() {
+        if (appIconBitmap != null) return appIconBitmap;
+        try {
+            int iconRes = getApplicationInfo().icon;
+            if (iconRes == 0) return null;
+            Drawable d = getResources().getDrawable(iconRes, getTheme());
+            if (d == null) return null;
+            int size = 512;
+            Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bmp);
+            d.setBounds(0, 0, size, size);
+            d.draw(canvas);
+            appIconBitmap = bmp;
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to load app icon for media artwork", t);
+            appIconBitmap = null;
+        }
+        return appIconBitmap;
     }
 
     private void applyPlayingState(boolean playing) {
@@ -264,6 +302,21 @@ public class QuranAudioService extends Service {
                 public void onSkipToPrevious() { emitAction(CMD_PREV); }
 
                 @Override
+                public void onSeekTo(long pos) {
+                    currentPositionMs = Math.max(0L, pos);
+                    try {
+                        Intent i = new Intent(ACTION_MEDIA_EVENT);
+                        i.setPackage(getPackageName());
+                        i.putExtra("action", CMD_SEEK);
+                        i.putExtra("positionMs", currentPositionMs);
+                        sendBroadcast(i);
+                    } catch (Throwable t) {
+                        Log.e(TAG, "Failed to emit seek action", t);
+                    }
+                    updateSessionState();
+                }
+
+                @Override
                 public void onStop() {
                     emitAction(CMD_STOP);
                     shutdownSelf();
@@ -279,22 +332,36 @@ public class QuranAudioService extends Service {
     private void updateSessionState() {
         if (mediaSession == null) return;
         try {
-            MediaMetadata meta = new MediaMetadata.Builder()
+            MediaMetadata.Builder mb = new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, currentTitle)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, currentArtist)
-                .build();
-            mediaSession.setMetadata(meta);
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, currentAlbum)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, currentTitle)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, currentArtist)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION, currentAlbum);
+            if (currentDurationMs > 0) {
+                mb.putLong(MediaMetadata.METADATA_KEY_DURATION, currentDurationMs);
+            }
+            Bitmap art = appIconBitmap();
+            if (art != null) {
+                mb.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
+                mb.putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, art);
+            }
+            mediaSession.setMetadata(mb.build());
 
             long actions = PlaybackState.ACTION_PLAY
                 | PlaybackState.ACTION_PAUSE
                 | PlaybackState.ACTION_PLAY_PAUSE
                 | PlaybackState.ACTION_SKIP_TO_NEXT
                 | PlaybackState.ACTION_SKIP_TO_PREVIOUS
+                | PlaybackState.ACTION_SEEK_TO
                 | PlaybackState.ACTION_STOP;
             int st = currentPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
+            // Real position + speed: Android extrapolates the progress
+            // bar between our per-ayah updates.
             PlaybackState pb = new PlaybackState.Builder()
                 .setActions(actions)
-                .setState(st, PlaybackState.PLAYBACK_POSITION_UNKNOWN, currentPlaying ? 1.0f : 0.0f)
+                .setState(st, currentPositionMs, currentPlaying ? currentRate : 0.0f)
                 .build();
             mediaSession.setPlaybackState(pb);
         } catch (Throwable t) {
@@ -328,7 +395,9 @@ public class QuranAudioService extends Service {
 
         b.setContentTitle(currentTitle)
          .setContentText(currentArtist)
+         .setSubText("نور الإسلام")
          .setSmallIcon(getApplicationInfo().icon)
+         .setColor(Color.parseColor("#0B3D2E"))
          .setContentIntent(launchAppPi())
          .setOngoing(currentPlaying)
          .setOnlyAlertOnce(true)
@@ -337,6 +406,11 @@ public class QuranAudioService extends Service {
          .addAction(android.R.drawable.ic_media_next, "التالي", serviceActionPi(ACTION_BTN_NEXT, 3))
          .addAction(android.R.drawable.ic_menu_close_clear_cancel, "إغلاق", serviceActionPi(ACTION_BTN_STOP, 4));
 
+        Bitmap art = appIconBitmap();
+        if (art != null) b.setLargeIcon(art);
+        if (Build.VERSION.SDK_INT >= 26) {
+            try { b.setColorized(true); } catch (Throwable t) { /* system styling wins */ }
+        }
         if (mediaSession != null && Build.VERSION.SDK_INT >= 21) {
             Notification.MediaStyle style = new Notification.MediaStyle()
                 .setMediaSession(mediaSession.getSessionToken())
@@ -522,6 +596,17 @@ public class QuranMediaPlugin extends Plugin {
                 if (intent == null) return;
                 String action = intent.getStringExtra("action");
                 if (action == null) return;
+                if (QuranAudioService.CMD_SEEK.equals(action)) {
+                    try {
+                        JSObject ret = new JSObject();
+                        ret.put("action", action);
+                        ret.put("positionMs", intent.getLongExtra("positionMs", 0L));
+                        notifyListeners("mediaAction", ret);
+                    } catch (Throwable t) {
+                        Log.e(TAG, "Failed to emit seek to JS", t);
+                    }
+                    return;
+                }
                 if (QuranAudioService.CMD_STOP.equals(action)
                         || QuranAudioService.CMD_FGS_FAILED.equals(action)) {
                     // Reconcile focus natively too, in case the WebView
@@ -622,19 +707,48 @@ public class QuranMediaPlugin extends Plugin {
         focusHeld = false;
     }
 
-    private void broadcastUpdate(String title, String artist, boolean playing) {
-        Intent i = new Intent(QuranAudioService.ACTION_UPDATE_INTERNAL);
-        i.setPackage(getContext().getPackageName());
+    private void putMediaExtras(Intent i, String title, String artist, String album,
+                                boolean playing, long durationMs, long positionMs, float rate) {
         i.putExtra("title", title);
         i.putExtra("artist", artist);
+        i.putExtra("album", album);
         i.putExtra("playing", playing);
+        i.putExtra("durationMs", durationMs);
+        i.putExtra("positionMs", positionMs);
+        i.putExtra("rate", rate);
+    }
+
+    private void broadcastUpdate(String title, String artist, String album,
+                                 boolean playing, long durationMs, long positionMs, float rate) {
+        Intent i = new Intent(QuranAudioService.ACTION_UPDATE_INTERNAL);
+        i.setPackage(getContext().getPackageName());
+        putMediaExtras(i, title, artist, album, playing, durationMs, positionMs, rate);
         getContext().sendBroadcast(i);
+    }
+
+    private long numberOption(PluginCall call, String key, long fallback) {
+        try {
+            Object v = call.getData().opt(key);
+            if (v instanceof Number) return ((Number) v).longValue();
+        } catch (Throwable t) { /* fall through */ }
+        return fallback;
     }
 
     @PluginMethod
     public void updateState(PluginCall call) {
         String title = call.getString("title", "القرآن الكريم");
         String artist = call.getString("artist", "نور الإسلام");
+        String album = call.getString("album", "نور الإسلام");
+        // Capacitor's getLong only accepts java.lang.Long, but org.json
+        // parses JS integral numbers as Integer, so read raw Numbers.
+        long durationMs = Math.max(0L, numberOption(call, "durationMs", 0L));
+        long positionMs = Math.max(0L, numberOption(call, "positionMs", 0L));
+        float rateF = 1.0f;
+        try {
+            Object rv = call.getData().opt("rate");
+            if (rv instanceof Number) rateF = ((Number) rv).floatValue();
+        } catch (Throwable t) { /* keep default */ }
+        float rate = (rateF > 0f && rateF <= 4f) ? rateF : 1.0f;
         boolean playing = Boolean.TRUE.equals(call.getBoolean("playing", true));
         boolean keepFocus = Boolean.TRUE.equals(call.getBoolean("keepFocus", false));
         JSObject ret = new JSObject();
@@ -648,7 +762,7 @@ public class QuranMediaPlugin extends Plugin {
                 // startForegroundService just to report a pause: from
                 // the background that throws on Android 12+ and used to
                 // be swallowed, leaving a false "playing" notification.
-                broadcastUpdate(title, artist, false);
+                broadcastUpdate(title, artist, album, false, durationMs, positionMs, rate);
                 ret.put("ok", true);
                 ret.put("via", "broadcast");
             } else {
@@ -679,16 +793,14 @@ public class QuranMediaPlugin extends Plugin {
 
         try {
             if (QuranAudioService.isRunning()) {
-                broadcastUpdate(title, artist, true);
+                broadcastUpdate(title, artist, album, true, durationMs, positionMs, rate);
                 ret.put("ok", true);
                 ret.put("via", "broadcast");
             } else {
                 Context ctx = getContext();
                 Intent i = new Intent(ctx, QuranAudioService.class);
                 i.setAction(QuranAudioService.ACTION_UPDATE);
-                i.putExtra("title", title);
-                i.putExtra("artist", artist);
-                i.putExtra("playing", true);
+                putMediaExtras(i, title, artist, album, true, durationMs, positionMs, rate);
                 if (Build.VERSION.SDK_INT >= 26) {
                     ctx.startForegroundService(i);
                 } else {
