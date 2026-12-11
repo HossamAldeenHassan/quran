@@ -60,7 +60,25 @@
 
   let cfgMem = null;
   let webTimer = null;
-  let webLastFiredAt = 0;
+  // Absolute next-due time (ms) for the web timer, persisted so that
+  // re-rendering settings / re-calling scheduleAll() / reloading the
+  // page can never postpone a reminder by a full interval (the old
+  // code reset webLastFiredAt=now on every scheduleAll call).
+  const WEB_DUE_KEY = 'noor_reminders_next_due_v1';
+  let webNextDue = 0;
+  try { webNextDue = Number(localStorage.getItem(WEB_DUE_KEY)) || 0; } catch (e) {}
+
+  function saveWebDue() {
+    try {
+      if (webNextDue > 0) localStorage.setItem(WEB_DUE_KEY, String(webNextDue));
+      else localStorage.removeItem(WEB_DUE_KEY);
+    } catch (e) {}
+  }
+
+  function computeNextDue(cfg) {
+    const slots = getNextSlots(1, Date.now());
+    return slots.length ? slots[0].getTime() : Date.now() + getStepMs(cfg.interval);
+  }
 
   function defaultConfig() {
     return {
@@ -196,33 +214,48 @@
     try { new Notification(title, { body: body, icon: './assets/icon-192.png' }); } catch (e) {}
   }
 
-  function startWebTimer() {
+  // recompute=true only when the schedule itself changed (interval or
+  // quiet hours) or reminders were just enabled. Plain re-scheduling
+  // (init, category toggle, settings re-render) preserves the due
+  // time — that was the self-postpone bug.
+  function startWebTimer(recompute) {
     if (webTimer) {
       clearInterval(webTimer);
       webTimer = null;
     }
     const cfg = loadConfig();
     if (!cfg.enabled || getNativeNotif()) return;
-    webLastFiredAt = Date.now();
+    const nowMs = Date.now();
+    const step = cfg.interval === '3daily' ? 28800000 : getStepMs(cfg.interval);
+    if (recompute || !webNextDue || webNextDue < nowMs - step) {
+      // No due time, schedule changed, or the stored due is long past
+      // (page closed for days): start from the next real slot instead
+      // of firing immediately or postponing a full interval.
+      webNextDue = computeNextDue(cfg);
+      saveWebDue();
+    }
     webTimer = setInterval(function () {
       const c = loadConfig();
       if (!c.enabled) return;
       const now = new Date();
-      if (isQuietHour(now, c)) return;
-      const elapsed = now.getTime() - webLastFiredAt;
-      const step = c.interval === '3daily' ? 28800000 : getStepMs(c.interval);
-      if (elapsed >= step) {
-        webLastFiredAt = now.getTime();
-        const msgs = getSelectedMessages(c);
-        const pick = msgs[Math.floor(Math.random() * msgs.length)];
-        fireWebNotification(pick.title, pick.body);
+      if (now.getTime() < webNextDue) return;
+      if (isQuietHour(now, c)) {
+        // Due fell inside quiet hours: move to the next allowed slot.
+        webNextDue = computeNextDue(c);
+        saveWebDue();
+        return;
       }
-    }, 60000);
+      const msgs = getSelectedMessages(c);
+      const pick = msgs[Math.floor(Math.random() * msgs.length)];
+      fireWebNotification(pick.title, pick.body);
+      webNextDue = computeNextDue(c);
+      saveWebDue();
+    }, 30000);
   }
 
-  async function scheduleAll() {
+  async function scheduleAll(recompute) {
     const cfg = loadConfig();
-    startWebTimer();
+    startWebTimer(recompute === true);
     const ln = getNativeNotif();
     if (!ln) return;
     try {
@@ -308,7 +341,7 @@
     }
     cfg.enabled = true;
     saveConfig();
-    await scheduleAll();
+    await scheduleAll(true);
     window.NoorApp.toast('تم تفعيل التذكير بالذكر والصلاة على النبي ﷺ');
     refreshUi();
   }
@@ -317,7 +350,7 @@
     const cfg = loadConfig();
     cfg.interval = val;
     saveConfig();
-    scheduleAll();
+    scheduleAll(true);
     refreshUi();
   }
 
@@ -344,7 +377,7 @@
     const cfg = loadConfig();
     cfg.quietEnabled = !cfg.quietEnabled;
     saveConfig();
-    scheduleAll();
+    scheduleAll(true);
     refreshUi();
   }
 
@@ -354,7 +387,7 @@
     if (which === 'start') cfg.quietStart = h;
     else cfg.quietEnd = h;
     saveConfig();
-    scheduleAll();
+    scheduleAll(true);
     refreshUi();
   }
 
@@ -414,7 +447,7 @@
     const N = window.NoorApp.N;
     const p = h >= 12 ? 'م' : 'ص';
     const h12 = h % 12 || 12;
-    return N(String(h12).padStart(2, '0')) + ':00 ' + p;
+    return N(String(h12).padStart(2, '0')) + ':00\u00A0' + p;
   }
 
   function refreshUi() {
@@ -445,7 +478,7 @@
         const mm = d.getMinutes();
         const p = hh >= 12 ? 'م' : 'ص';
         const h12 = hh % 12 || 12;
-        nextLabel = 'التذكير القادم: ' + N(String(h12).padStart(2, '0')) + ':' + N(String(mm).padStart(2, '0')) + ' ' + p;
+        nextLabel = 'التذكير القادم: ' + N(String(h12).padStart(2, '0')) + ':' + N(String(mm).padStart(2, '0')) + '\u00A0' + p;
       }
     }
 
@@ -458,7 +491,7 @@
       return (
         '<label style="display:inline-flex;align-items:center;gap:6px;min-height:44px;cursor:pointer;margin-inline-end:12px">' +
           '<input type="checkbox" ' + checked + ' onchange="NoorReminders.toggleCategory(\'' + kv[0] + '\')" style="width:18px;height:18px">' +
-          '<span>' + kv[1] + '</span>' +
+          '<span>' + window.NoorSearch.wrapSalla(kv[1]) + '</span>' +
         '</label>'
       );
     }).join('');
@@ -466,7 +499,7 @@
     return (
       '<div id="reminders-settings-card" class="card">' +
         '<div class="row" style="margin-bottom:8px">' +
-          '<b>' + ic('bell', 18) + ' التذكير بالذكر والصلاة على النبي ﷺ</b>' +
+          '<b style="flex:1 1 220px;min-width:0">' + ic('bell', 18) + ' التذكير بالذكر والصلاة على النبي <span class="salla">ﷺ</span></b>' +
           '<button class="btn ' + (cfg.enabled ? 'btn-gold' : 'btn-outline') + '" type="button" onclick="NoorReminders.toggleEnabled()">' +
             (cfg.enabled ? 'مفعّل ✓ (إيقاف)' : 'تفعيل التذكير') +
           '</button>' +
@@ -502,12 +535,12 @@
     const cfg = loadConfig();
     const ic = window.NoorApp.icon;
     return (
-      '<div id="reminders-quick-banner" class="card row" style="border-right:4px solid var(--gold)">' +
-        '<div>' +
-          '<b>' + ic('bell', 18) + ' التذكير الذكي بالذكر والصلاة على النبي ﷺ</b>' +
+      '<div id="reminders-quick-banner" class="card row reminder-banner" style="border-inline-start:4px solid var(--gold)">' +
+        '<div class="reminder-banner-text">' +
+          '<b>' + ic('bell', 18) + ' التذكير الذكي بالذكر والصلاة على النبي <span class="salla">ﷺ</span></b>' +
           '<div class="mut">' + (cfg.enabled ? 'مفعّل — يرسل تنبيهات لطيفة دون إنترنت' : 'متوقف حاليًا — فعّله لتلقي تذكيرات دورية بالذكر') + '</div>' +
         '</div>' +
-        '<button class="btn btn-outline" type="button" onclick="NoorApp.go(\'settings\')">ضبط التذكير</button>' +
+        '<button class="btn btn-outline reminder-banner-btn" type="button" onclick="NoorApp.go(\'settings\')">ضبط التذكير</button>' +
       '</div>'
     );
   }

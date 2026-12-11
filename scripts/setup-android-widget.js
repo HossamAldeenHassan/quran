@@ -110,13 +110,13 @@ const ic_w_moon = `<?xml version="1.0" encoding="utf-8"?>
 const widgetStringsXml = `<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_prayer_label">نور الإسلام – المواقيت</string>
-    <string name="widget_prayer_description">عرض مواقيت الصلاة الخمس والعدّ التنازلي للصلاة القادمة دون إنترنت</string>
+    <string name="widget_prayer_description">الصلاة القادمة ووقتها بخط كبير، والباقي عليها بوحدات مدة دون إنترنت</string>
     <string name="widget_prayer_label_tall">نور الإسلام – المواقيت (كبير)</string>
-    <string name="widget_prayer_description_tall">مواقيت الصلاة الخمس كاملة مع العدّ التنازلي في ودجت أكبر</string>
+    <string name="widget_prayer_description_tall">مواقيت الصلاة الخمس كاملة مع الصلاة القادمة ووقتها في ودجت أكبر</string>
     <string name="widget_prayer_label_strip">نور الإسلام – المواقيت (شريط)</string>
-    <string name="widget_prayer_description_strip">شريط صغير فيه الوقت الباقي للصلاة القادمة</string>
+    <string name="widget_prayer_description_strip">شريط صغير فيه الصلاة القادمة ووقتها والباقي عليها</string>
     <string name="widget_prayer_label_square">نور الإسلام – المواقيت (مربع)</string>
-    <string name="widget_prayer_description_square">ودجت مربع فيه المدينة والوقت الباقي والصلاة القادمة</string>
+    <string name="widget_prayer_description_square">ودجت مربع فيه المدينة والصلاة القادمة ووقتها بخط كبير والباقي عليها</string>
 </resources>
 `;
 
@@ -198,13 +198,13 @@ const widgetLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
     <FrameLayout
         android:id="@+id/widget_hero"
         android:layout_width="match_parent"
-        android:layout_height="112dp"
+        android:layout_height="128dp"
         android:background="@drawable/widget_sky_fajr">
 
         <ImageView
             android:id="@+id/widget_sil"
             android:layout_width="match_parent"
-            android:layout_height="30dp"
+            android:layout_height="44dp"
             android:layout_gravity="bottom"
             android:contentDescription=""
             android:importantForAccessibility="no"
@@ -214,96 +214,117 @@ const widgetLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="horizontal"
-            android:paddingLeft="12dp"
-            android:paddingTop="9dp"
-            android:paddingRight="12dp"
-            android:paddingBottom="16dp">
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="start"
             android:orientation="vertical"
-            android:paddingLeft="12dp"
-            android:paddingTop="0dp"
-            android:paddingRight="10dp">
+            android:paddingLeft="16dp"
+            android:paddingTop="12dp"
+            android:paddingRight="16dp"
+            android:paddingBottom="30dp">
 
-            <TextView
-                android:id="@+id/widget_cd_label"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="باقي على الفجر"
-                android:textColor="#8A9E93"
-                android:textSize="11sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/widget_countdown"
-                android:layout_width="wrap_content"
+                <TextView
+                    android:id="@+id/widget_cd_label"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="start"
+                    android:maxLines="1"
+                    android:text="الصلاة القادمة"
+                    android:textColor="#b9c2e8"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/widget_city"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:gravity="end"
+                    android:maxLines="1"
+                    android:text="القاهرة"
+                    android:textColor="#eef3ff"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="1:25"
-                android:textColor="#eef3ff"
-                android:textSize="26sp"
-                android:textStyle="bold" />
+                android:layout_marginTop="2dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/widget_city"
-                android:layout_width="wrap_content"
+                <TextView
+                    android:id="@+id/widget_next_name"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="الفجر"
+                    android:textColor="#E8C86A"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_next_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="05:05 ص"
+                    android:textColor="#FFFFFF"
+                    android:textSize="28sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="القاهرة"
-                android:textColor="#eef3ff"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:layout_marginTop="7dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/widget_date"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="11 جمادى الآخرة · الخميس 11 ديسمبر"
-                android:textColor="#b9c2e8"
-                android:textSize="11sp" />
-        </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/widget_pill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/widget_pill_fajr"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingLeft="12dp"
+                    android:paddingTop="5dp"
+                    android:paddingRight="12dp"
+                    android:paddingBottom="5dp">
 
-        <LinearLayout
-            android:id="@+id/widget_pill"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:background="@drawable/widget_pill_fajr"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:paddingLeft="12dp"
-            android:paddingTop="7dp"
-            android:paddingRight="12dp"
-            android:paddingBottom="7dp">
+                    <TextView
+                        android:id="@+id/widget_countdown"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:maxLines="1"
+                        android:text="باقي 7 س 16 د"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
-            <TextView
-                android:id="@+id/widget_next_name"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="الفجر"
-                android:textColor="#E8C86A"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/widget_next_time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="05:08 ص"
-                android:textColor="#FFFFFF"
-                android:textSize="20sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+                <TextView
+                    android:id="@+id/widget_date"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:gravity="end"
+                    android:maxLines="1"
+                    android:text="11 جمادى الآخرة · الخميس 11 ديسمبر"
+                    android:textColor="#b9c2e8"
+                    android:textSize="11sp" />
+            </LinearLayout>
         </LinearLayout>
     </FrameLayout>
 
@@ -365,7 +386,7 @@ const widgetLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:gravity="end"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="05:08 ص"
+                android:text="05:05 ص"
                 android:textColor="#3D5B4C"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -592,13 +613,13 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
         android:id="@+id/widget_hero"
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1.15"
+        android:layout_weight="1.3"
         android:background="@drawable/widget_sky_fajr">
 
         <ImageView
             android:id="@+id/widget_sil"
             android:layout_width="match_parent"
-            android:layout_height="26dp"
+            android:layout_height="38dp"
             android:layout_gravity="bottom"
             android:contentDescription=""
             android:importantForAccessibility="no"
@@ -611,83 +632,105 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:gravity="center_vertical"
             android:orientation="vertical"
             android:paddingLeft="14dp"
-            android:paddingTop="8dp"
+            android:paddingTop="10dp"
             android:paddingRight="14dp"
-            android:paddingBottom="18dp">
+            android:paddingBottom="26dp">
 
             <TextView
                 android:id="@+id/widget_cd_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="باقي على الفجر"
+                android:maxLines="1"
+                android:text="الصلاة القادمة"
                 android:textColor="#b9c2e8"
                 android:textSize="11sp" />
 
-            <TextView
-                android:id="@+id/widget_countdown"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="1:25"
-                android:textColor="#eef3ff"
-                android:textSize="27sp"
-                android:textStyle="bold" />
-
             <LinearLayout
-                android:id="@+id/widget_pill"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/widget_pill_fajr"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:paddingLeft="10dp"
-                android:paddingTop="4dp"
-                android:paddingRight="10dp"
-                android:paddingBottom="4dp">
+                android:layout_marginTop="2dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
                 <TextView
                     android:id="@+id/widget_next_name"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="الفجر"
                     android:textColor="#E8C86A"
-                    android:textSize="13sp"
+                    android:textSize="20sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/widget_next_time"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
-                    android:text="05:08 ص"
+                    android:layout_marginStart="8dp"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="05:05 ص"
+                    android:textColor="#FFFFFF"
+                    android:textSize="23sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/widget_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="7dp"
+                android:background="@drawable/widget_pill_fajr"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="11dp"
+                android:paddingTop="4dp"
+                android:paddingRight="11dp"
+                android:paddingBottom="4dp">
+
+                <TextView
+                    android:id="@+id/widget_countdown"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:text="باقي 7 س 16 د"
                     android:textColor="#FFFFFF"
                     android:textSize="13sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/widget_city"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="القاهرة"
-                android:textColor="#eef3ff"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+                android:layout_marginTop="7dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/widget_date"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="11 جمادى الآخرة · الخميس 11 ديسمبر"
-                android:textColor="#b9c2e8"
-                android:textSize="10sp" />
+                <TextView
+                    android:id="@+id/widget_city"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="القاهرة"
+                    android:textColor="#eef3ff"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_date"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="11 جمادى الآخرة · الخميس 11 ديسمبر"
+                    android:textColor="#b9c2e8"
+                    android:textSize="10sp" />
+            </LinearLayout>
         </LinearLayout>
     </FrameLayout>
     <LinearLayout
@@ -705,8 +748,8 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:layout_weight="1"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp">
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp">
 
             <TextView
                 android:id="@+id/widget_l_fajr"
@@ -725,7 +768,7 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
                 android:gravity="end"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="05:08 ص"
+                android:text="05:05 ص"
                 android:textColor="#3D5B4C"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -737,8 +780,8 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:layout_weight="1"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp">
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp">
 
             <TextView
                 android:id="@+id/widget_l_shuruq"
@@ -769,8 +812,8 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:layout_weight="1"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp">
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp">
 
             <TextView
                 android:id="@+id/widget_l_dhuhr"
@@ -801,8 +844,8 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:layout_weight="1"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp">
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp">
 
             <TextView
                 android:id="@+id/widget_l_asr"
@@ -833,8 +876,8 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:layout_weight="1"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp">
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp">
 
             <TextView
                 android:id="@+id/widget_l_maghrib"
@@ -865,8 +908,8 @@ const widgetCompactLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:layout_weight="1"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp">
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp">
 
             <TextView
                 android:id="@+id/widget_l_isha"
@@ -907,7 +950,7 @@ const widgetStripLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
     <ImageView
         android:id="@+id/widget_sil"
         android:layout_width="match_parent"
-        android:layout_height="12dp"
+        android:layout_height="18dp"
         android:layout_gravity="bottom"
         android:contentDescription=""
         android:importantForAccessibility="no"
@@ -922,60 +965,68 @@ const widgetStripLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
         android:paddingLeft="14dp"
         android:paddingTop="2dp"
         android:paddingRight="14dp"
-        android:paddingBottom="4dp">
-
-        <TextView
-            android:id="@+id/widget_cd_label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:text="باقي على الفجر"
-            android:textColor="#b9c2e8"
-            android:textSize="11sp" />
-
-        <TextView
-            android:id="@+id/widget_countdown"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:maxLines="1"
-            android:text="1:25"
-            android:textColor="#eef3ff"
-            android:textSize="24sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/widget_city"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="القاهرة"
-            android:textColor="#eef3ff"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+        android:paddingBottom="8dp">
 
         <TextView
             android:id="@+id/widget_next_name"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:text="الفجر"
             android:textColor="#E8C86A"
-            android:textSize="13sp"
+            android:textSize="16sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_next_time"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="5dp"
+            android:layout_marginStart="6dp"
+            android:includeFontPadding="false"
             android:maxLines="1"
-            android:text="05:08 ص"
+            android:text="05:05 ص"
             android:textColor="#FFFFFF"
-            android:textSize="16sp"
+            android:textSize="19sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/widget_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/widget_pill_fajr"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingLeft="10dp"
+            android:paddingTop="4dp"
+            android:paddingRight="10dp"
+            android:paddingBottom="4dp">
+
+            <TextView
+                android:id="@+id/widget_countdown"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:text="باقي 7 س 16 د"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/widget_city"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="end"
+            android:maxLines="1"
+            android:text="القاهرة"
+            android:textColor="#eef3ff"
+            android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
 </FrameLayout>
@@ -992,7 +1043,7 @@ const widgetSquareLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
     <ImageView
         android:id="@+id/widget_sil"
         android:layout_width="match_parent"
-        android:layout_height="30dp"
+        android:layout_height="46dp"
         android:layout_gravity="bottom"
         android:contentDescription=""
         android:importantForAccessibility="no"
@@ -1002,12 +1053,11 @@ const widgetSquareLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:gravity="center_vertical"
         android:orientation="vertical"
-        android:paddingLeft="12dp"
-        android:paddingTop="8dp"
-        android:paddingRight="12dp"
-        android:paddingBottom="22dp">
+        android:paddingLeft="14dp"
+        android:paddingTop="12dp"
+        android:paddingRight="14dp"
+        android:paddingBottom="34dp">
 
         <TextView
             android:id="@+id/widget_city"
@@ -1024,61 +1074,74 @@ const widgetSquareLayoutXml = `<?xml version="1.0" encoding="utf-8"?>
             android:id="@+id/widget_date"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
             android:ellipsize="end"
             android:maxLines="1"
             android:text="11 جمادى الآخرة · الخميس 11 ديسمبر"
             android:textColor="#b9c2e8"
             android:textSize="10sp" />
 
+        <!-- مسافة مرنة: LinearLayout لا View عادي، لأن RemoteViews يرفض بعض الأصناف -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical" />
+
         <TextView
             android:id="@+id/widget_cd_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="باقي على الفجر"
+            android:maxLines="1"
+            android:text="الصلاة القادمة"
             android:textColor="#b9c2e8"
             android:textSize="11sp" />
 
         <TextView
-            android:id="@+id/widget_countdown"
+            android:id="@+id/widget_next_name"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="1:25"
-            android:textColor="#eef3ff"
-            android:textSize="28sp"
+            android:layout_marginTop="1dp"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="الفجر"
+            android:textColor="#E8C86A"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_next_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="05:05 ص"
+            android:textColor="#FFFFFF"
+            android:textSize="26sp"
             android:textStyle="bold" />
 
         <LinearLayout
             android:id="@+id/widget_pill"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="7dp"
             android:background="@drawable/widget_pill_fajr"
             android:gravity="center"
             android:orientation="horizontal"
-            android:paddingLeft="10dp"
+            android:paddingLeft="11dp"
             android:paddingTop="4dp"
-            android:paddingRight="10dp"
+            android:paddingRight="11dp"
             android:paddingBottom="4dp">
 
             <TextView
-                android:id="@+id/widget_next_name"
+                android:id="@+id/widget_countdown"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:maxLines="1"
-                android:text="الفجر"
-                android:textColor="#E8C86A"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/widget_next_time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="5dp"
-                android:text="05:08 ص"
+                android:text="باقي 7 س 16 د"
                 android:textColor="#FFFFFF"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
@@ -1121,12 +1184,14 @@ function skyGradientXml(st) {
 function skyPillXml(st) {
   return '<?xml version="1.0" encoding="utf-8"?>\n' +
     '<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">\n' +
-    '    <corners android:radius="13dp" />\n' +
+    '    <corners android:radius="16dp" />\n' +
     '    <solid android:color="' + st.pill + '" />\n' +
     '</shape>\n';
 }
 
-// skyline silhouette, same geometry as the app's KAABA_SVG (viewBox 400x96)
+// skyline silhouette (viewBox 400x96): Kaaba + minarets deliberately enlarged
+// vs the app's KAABA_SVG so the silhouette reads as a presence, not a strip,
+// at widget sizes; ImageView heights per layout do the rest.
 function skySilhouetteXml(st) {
   const back = 'M0,84 h400 v12 h-400 Z ' +
     'M0,96 L0,84 A12.5,12.5 0 0 1 25,84 L25,96 Z M25,96 L25,84 A12.5,12.5 0 0 1 50,84 L50,96 Z ' +
@@ -1135,12 +1200,12 @@ function skySilhouetteXml(st) {
     'M250,96 L250,84 A12.5,12.5 0 0 1 275,84 L275,96 Z M275,96 L275,84 A12.5,12.5 0 0 1 300,84 L300,96 Z ' +
     'M300,96 L300,84 A12.5,12.5 0 0 1 325,84 L325,96 Z M325,96 L325,84 A12.5,12.5 0 0 1 350,84 L350,96 Z ' +
     'M350,96 L350,84 A12.5,12.5 0 0 1 375,84 L375,96 Z M375,96 L375,84 A12.5,12.5 0 0 1 400,84 L400,96 Z ' +
-    'M52,36 h7 v60 h-7 Z M47,61 h17 v4 h-17 Z M55.5,20 L62,36 L49,36 Z ' +
-    'M341,36 h7 v60 h-7 Z M336,61 h17 v4 h-17 Z M344.5,20 L351,36 L338,36 Z ' +
-    'M104,48 h7 v48 h-7 Z M99,66 h17 v4 h-17 Z M107.5,34 L114,48 L101,48 Z ' +
-    'M289,48 h7 v48 h-7 Z M284,66 h17 v4 h-17 Z M292.5,34 L299,48 L286,48 Z';
-  const front = 'M170,42 h60 v54 h-60 Z M166,38 h68 v5 h-68 Z M0,93 h400 v3 h-400 Z';
-  const gold = 'M170,66 h60 v2.4 h-60 Z';
+    'M48,32 h8 v64 h-8 Z M42,58 h20 v4 h-20 Z M52,8 L60,32 L44,32 Z ' +
+    'M344,32 h8 v64 h-8 Z M338,58 h20 v4 h-20 Z M348,8 L356,32 L340,32 Z ' +
+    'M100,44 h8 v52 h-8 Z M94,64 h20 v4 h-20 Z M104,22 L112,44 L96,44 Z ' +
+    'M292,44 h8 v52 h-8 Z M286,64 h20 v4 h-20 Z M296,22 L304,44 L288,44 Z';
+  const front = 'M156,32 h88 v64 h-88 Z M152,27 h96 v6 h-96 Z M0,93 h400 v3 h-400 Z';
+  const gold = 'M156,54 h88 v3 h-88 Z';
   return '<?xml version="1.0" encoding="utf-8"?>\n' +
     '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n' +
     '    android:width="400dp" android:height="96dp"\n' +
@@ -1148,7 +1213,7 @@ function skySilhouetteXml(st) {
     '    <path android:fillColor="' + st.silBack + '" android:pathData="' + back + '" />\n' +
     '    <path android:fillColor="' + st.silFront + '" android:pathData="' + front + '" />\n' +
     '    <path android:fillColor="#f4d97a" android:fillAlpha="0.6" android:pathData="' + gold + '" />\n' +
-    '    <path android:fillColor="#f4d97a" android:fillAlpha="0.32" android:pathData="M205,80 h9 v16 h-9 Z" />\n' +
+    '    <path android:fillColor="#f4d97a" android:fillAlpha="0.32" android:pathData="M195,78 h10 v18 h-10 Z" />\n' +
     '</vector>\n';
 }
 
@@ -1176,7 +1241,20 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
     public static final String ACTION_UPDATE_WIDGET = "com.nooralislam.app.ACTION_UPDATE_WIDGET";
     private static final String PREFS_FILE = "CapacitorStorage";
     private static final String PREFS_KEY = "noor_widget_prayer_v1";
+    // Refresh cadence (single exact-alarm chain, request code 402):
+    //  - outside the elapsed window: every 15 min, and exactly at the next
+    //    prayer (+1s) so the display flips to the elapsed phrase on time;
+    //  - inside the 30-min elapsed window: every minute (at prevPrayer +
+    //    k minutes + 0.5s), which also lands the +30min switch back to the
+    //    countdown. That is at most 30 extra wakeups per prayer, each just
+    //    a RemoteViews repaint. In Doze, setExactAndAllowWhileIdle may be
+    //    batched/deferred by the system; the text is always recomputed from
+    //    epochMs, so a deferred wakeup only delays the repaint, never shows
+    //    a wrong minute after it fires.
+    //  - updatePeriodMillis (30 min) in the provider XML is only the system
+    //    floor/fallback; the alarm chain above drives the real cadence.
     private static final long PERIODIC_MS = 900000L; // 15 minutes
+    private static final long ELAPSED_WINDOW_MS = 30L * 60000L;
 
     // sky states follow the app: fajr, sunrise, day, asr, maghrib, isha
     private static final int[] SKY_BG = {
@@ -1266,7 +1344,7 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
         setImg(context, views, layoutId, R.id.widget_sil, SKY_SIL[si]);
         setBg(context, views, layoutId, R.id.widget_pill, SKY_PILL[si]);
         setColor(context, views, layoutId, R.id.widget_cd_label, Color.parseColor(SKY_SSUB[si]));
-        setColor(context, views, layoutId, R.id.widget_countdown, Color.parseColor(SKY_STX[si]));
+        setColor(context, views, layoutId, R.id.widget_countdown, Color.parseColor(SKY_TIME[si]));
         setColor(context, views, layoutId, R.id.widget_city, Color.parseColor(SKY_STX[si]));
         setColor(context, views, layoutId, R.id.widget_date, Color.parseColor(SKY_SSUB[si]));
         setColor(context, views, layoutId, R.id.widget_next_name, Color.parseColor(SKY_NAME[si]));
@@ -1391,17 +1469,39 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
         return input;
     }
 
+    /** الباقي دائمًا بوحدات مدة («باقي 7 س 16 د») — أبدًا بصيغة ساعة (7:16)
+     *  حتى لا يُقرأ كوقت. التقريب لأعلى حتى لا نقلّل الباقي. */
     private static String formatRemaining(long diffMs) {
-        if (diffMs <= 60000L) {
-            return "الآن";
+        long totalMin = (Math.max(0L, diffMs) + 59999L) / 60000L;
+        if (totalMin <= 1L) {
+            return "باقي دقيقة";
         }
-        long totalMin = diffMs / 60000L;
         long hrs = totalMin / 60L;
         long mins = totalMin % 60L;
         if (hrs <= 0L) {
-            return toArabicDigits(mins + " د");
+            return toArabicDigits("باقي " + mins + " د");
         }
-        return toArabicDigits(hrs + ":" + (mins < 10 ? "0" + mins : String.valueOf(mins)));
+        if (mins <= 0L) {
+            return toArabicDigits("باقي " + hrs + " س");
+        }
+        return toArabicDigits("باقي " + hrs + " س " + mins + " د");
+    }
+
+    /** «العشاء قبل 5 دقائق» بصيغ عربية صحيحة للمفرد والمثنى والجمع. */
+    private static String formatElapsed(String name, long elapsedMin) {
+        if (elapsedMin <= 0L) {
+            return name + " الآن";
+        }
+        if (elapsedMin == 1L) {
+            return name + " قبل دقيقة";
+        }
+        if (elapsedMin == 2L) {
+            return name + " قبل دقيقتين";
+        }
+        if (elapsedMin <= 10L) {
+            return toArabicDigits(name + " قبل " + elapsedMin + " دقائق");
+        }
+        return toArabicDigits(name + " قبل " + elapsedMin + " دقيقة");
     }
 
     private static int pickLayout(Context context, int appWidgetId, int base) {
@@ -1476,11 +1576,13 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
                         String nextName = "";
                         String nextTime12 = "";
                         long nextEpoch = 0L;
+                        String prevName = "";
+                        long prevEpoch = 0L;
 
                         for (int i = 0; i < prayers.length() && i < 6; i++) {
                             JSONObject p = prayers.getJSONObject(i);
                             String pName = p.optString("name", "");
-                            String pTime = toArabicDigits(p.optString("time12", "--:--"));
+                            String pTime = toArabicDigits(p.optString("time12", "—"));
                             long pEpoch = p.optLong("epochMs", 0L);
 
                             if (full) {
@@ -1489,6 +1591,11 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
                             }
 
                             boolean isShuruq = pName.indexOf("الشروق") >= 0;
+                            // الشروق ليس صلاة: لا يدخل في «قبل كم دقيقة»
+                            if (!isShuruq && pEpoch > 0L && pEpoch <= nowMs && pEpoch >= prevEpoch) {
+                                prevName = pName;
+                                prevEpoch = pEpoch;
+                            }
                             if (nextName.isEmpty() && !isShuruq && pEpoch > nowMs) {
                                 nextName = pName;
                                 nextTime12 = pTime;
@@ -1505,15 +1612,31 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
                             String tomFajr = toArabicDigits(obj.optString("tomorrowFajrTime12", ""));
                             long tomEpoch = obj.optLong("tomorrowFajrEpochMs", nowMs + PERIODIC_MS);
                             nextName = "الفجر";
-                            nextTime12 = tomFajr.isEmpty() ? toArabicDigits(prayers.getJSONObject(0).optString("time12", "--:--")) : tomFajr;
+                            nextTime12 = tomFajr.isEmpty() ? toArabicDigits(prayers.getJSONObject(0).optString("time12", "—")) : tomFajr;
                             nextEpoch = tomEpoch > nowMs ? tomEpoch : (nowMs + PERIODIC_MS);
                         }
 
-                        // المهم الأول: العدّ التنازلي والصلاة القادمة قبل المدينة والتاريخ
+                        // الهرمية: اسم الصلاة القادمة ووقتها هما البطل بخط كبير،
+                        // والكبسولة الثانوية إما «باقي 7 س 16 د» أو — في أول
+                        // 30 دقيقة بعد صلاة — «العشاء قبل 5 دقائق».
                         setText(context, views, layoutId, R.id.widget_next_name, nextName);
                         setText(context, views, layoutId, R.id.widget_next_time, nextTime12);
-                        setText(context, views, layoutId, R.id.widget_cd_label, "باقي على " + nextName);
-                        setText(context, views, layoutId, R.id.widget_countdown, formatRemaining(Math.max(0L, nextEpoch - nowMs)));
+                        setText(context, views, layoutId, R.id.widget_cd_label, "الصلاة القادمة");
+                        long elapsedMs = prevEpoch > 0L ? nowMs - prevEpoch : -1L;
+                        if (elapsedMs >= 0L && elapsedMs < ELAPSED_WINDOW_MS) {
+                            long elapsedMin = elapsedMs / 60000L;
+                            setText(context, views, layoutId, R.id.widget_countdown,
+                                    formatElapsed(prevName, elapsedMin));
+                            // تحديث كل دقيقة داخل نافذة الـ30 دقيقة؛ آخرها
+                            // (elapsedMin=29) يقع عند +30د فيبدّل للعدّ التنازلي
+                            long minuteWakeup = prevEpoch + (elapsedMin + 1L) * 60000L + 500L;
+                            if (minuteWakeup < nextWakeupMs) {
+                                nextWakeupMs = minuteWakeup;
+                            }
+                        } else {
+                            setText(context, views, layoutId, R.id.widget_countdown,
+                                    formatRemaining(nextEpoch - nowMs));
+                        }
                         setText(context, views, layoutId, R.id.widget_city, cityName);
                         setText(context, views, layoutId, R.id.widget_date, dateStr);
 
@@ -1534,12 +1657,12 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
                     setVis(context, views, layoutId, R.id.widget_fallback, View.VISIBLE);
                     setVis(context, views, layoutId, R.id.widget_content, View.GONE);
                 }
-                setText(context, views, layoutId, R.id.widget_cd_label, "افتح التطبيق");
-                setText(context, views, layoutId, R.id.widget_countdown, "--:--");
+                setText(context, views, layoutId, R.id.widget_cd_label, "مواقيت الصلاة");
+                setText(context, views, layoutId, R.id.widget_countdown, "افتح التطبيق");
                 setText(context, views, layoutId, R.id.widget_city, "");
                 setText(context, views, layoutId, R.id.widget_date, "");
-                setText(context, views, layoutId, R.id.widget_next_name, "");
-                setText(context, views, layoutId, R.id.widget_next_time, "--:--");
+                setText(context, views, layoutId, R.id.widget_next_name, "—");
+                setText(context, views, layoutId, R.id.widget_next_time, "—");
                 applySky(context, views, layoutId, full, 5);
             }
 

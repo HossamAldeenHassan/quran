@@ -3,6 +3,7 @@
 
   let adhkarData = null;
   let namesData = null;
+  let virtuesData = null;
 
   async function loadAdhkar() {
     if (adhkarData) return adhkarData;
@@ -10,6 +11,51 @@
     if (!res.ok) throw new Error('تعذّر تحميل بيانات الأذكار المحلية.');
     adhkarData = await res.json();
     return adhkarData;
+  }
+
+  // فضل الذكر: فقط ما وثّقته حواشي حصن المسلم في البيانات وربطناه
+  // يدويًا بذكره (data/adhkar-virtues.json). غياب الملف أو الذكر منه
+  // يعني لا فضل معروضًا — لا نص مخترع أبدًا.
+  async function loadVirtues() {
+    if (virtuesData) return virtuesData;
+    try {
+      const res = await fetch('./data/adhkar-virtues.json');
+      virtuesData = res.ok ? await res.json() : {};
+    } catch (e) { virtuesData = {}; }
+    return virtuesData;
+  }
+
+  function virtueHtml(catId, itemId) {
+    const v = virtuesData && virtuesData.items && virtuesData.items[catId + '_' + itemId];
+    if (!v || !v.virtue || !v.source) return '';
+    const escapeHtml = window.NoorSearch.escapeHtml;
+    return '<div class="dhikr-virtue"><b>فضل الذكر</b><div>' + window.NoorSearch.displayHtml(v.virtue) + '</div>' +
+      '<small>المصدر: ' + escapeHtml(v.source) + '</small></div>';
+  }
+
+  function chapterVirtueHtml(catId) {
+    const v = virtuesData && virtuesData.chapters && virtuesData.chapters[String(catId)];
+    if (!v || !v.virtue || !v.source) return '';
+    const escapeHtml = window.NoorSearch.escapeHtml;
+    return '<div class="card dhikr-virtue dhikr-virtue-chapter"><b>فضل الذكر في هذا الوقت</b><div>' +
+      window.NoorSearch.displayHtml(v.virtue) + '</div><small>المصدر: ' + escapeHtml(v.source) + '</small></div>';
+  }
+
+
+  // سطر مصدر لكل ذكر — من البيانات فقط، بلا أي عزو مخترع:
+  // (أ) ذكر له فضل موثّق مربوط يدويًا: مصدره في صندوق الفضل أسفله.
+  // (ب) باب له حواشي تخريج في البيانات: التخريج على مستوى الباب
+  //     في قسم أسفل الصفحة، وغير مربوط بذكر بعينه في البيانات.
+  // (ج) باب بلا حواشي: يُقال صراحة إن المصدر التفصيلي غير مذكور.
+  function sourceLineHtml(cat, item) {
+    const escapeHtml = window.NoorSearch.escapeHtml;
+    const base = 'المصدر: من حصن المسلم — باب «' + escapeHtml(cat.category) + '»';
+    const v = virtuesData && virtuesData.items && virtuesData.items[cat.id + '_' + item.id];
+    if (v && v.source) return '<div class="dhikr-source">' + base + '؛ تخريج هذا الذكر وفضله موثّقان في صندوق «فضل الذكر» أسفله بمصدرهما.</div>';
+    if (Array.isArray(cat.footnotes) && cat.footnotes.length) {
+      return '<div class="dhikr-source">' + base + '؛ تخريج أحاديث الباب (' + window.NoorApp.N(cat.footnotes.length) + ' حاشية) في قسم «تخريج أحاديث الباب» أسفل الصفحة، والمصدر التفصيلي لهذا الذكر غير مربوط به في البيانات.</div>';
+    }
+    return '<div class="dhikr-source">' + base + '؛ المصدر التفصيلي غير مذكور في البيانات.</div>';
   }
 
   async function loadNames() {
@@ -41,33 +87,59 @@
     }
   }
 
+  // Morning window 04:00-14:59; 1am is still the evening/night
+  // adhkar, never «صباح». Category 1 (الصباح والمساء) has SEPARATE
+  // counters per period: keys '1m_<item>' / '1e_<item>'.
+  function currentPeriod() {
+    let hour = 12;
+    try { hour = new Date().getHours(); } catch (e) {}
+    return (hour >= 4 && hour < 15) ? 'm' : 'e';
+  }
+
+  function countKey(catId, itemId, period) {
+    if (Number(catId) === 1) return '1' + (period || dhikrCtx.period || currentPeriod()) + '_' + itemId;
+    return catId + '_' + itemId;
+  }
+
   function getCountsMap() {
     const S = window.NoorApp.S;
     const today = todayKey();
-    if (!S.dcnt || S.dcnt.d !== today) {
+    if (!S.dcnt || S.dcnt.d !== today || !S.dcnt.v || typeof S.dcnt.v !== 'object') {
       S.dcnt = { d: today, v: {} };
       window.NoorApp.sv();
     }
+    // One-time split of legacy shared '1_<item>' counts into the
+    // period in progress at migration time (best available guess;
+    // dcnt resets daily so only today's counts are affected).
+    let migrated = false;
+    Object.keys(S.dcnt.v).forEach(function (k) {
+      const m = k.match(/^1_(\d+)$/);
+      if (!m) return;
+      const nk = '1' + currentPeriod() + '_' + m[1];
+      S.dcnt.v[nk] = Math.max(S.dcnt.v[nk] || 0, S.dcnt.v[k] || 0);
+      delete S.dcnt.v[k];
+      migrated = true;
+    });
+    if (migrated) window.NoorApp.sv();
     return S.dcnt.v;
   }
 
   const DUAS_RX = /دعاء|الدعاء|أدعية|الاستغفار|التوبة|الكرب|الهم|المريض|الميت|القنوت|الاستخارة|الحاجة|الرزق|الدين|السفر|الركوب|الطعام|المطر|الريح|الرعد/;
   const FOCUS_RING_CIRC = 339.29;
-  const dhikrCtx = { catId: 1, mode: 'adhkar', idx: 0 };
+  const dhikrCtx = { catId: 1, mode: 'adhkar', idx: 0, period: null };
 
   function getTimeAdhkarProgress() {
     const data = Array.isArray(adhkarData) ? adhkarData : [];
     const cat = data.find(function (c) { return c.id === 1; }) || data[0] || null;
     const counts = getCountsMap();
-    let hour = 12;
-    try { hour = new Date().getHours(); } catch (e) {}
-    const label = hour < 15 ? 'أذكار الصباح' : 'أذكار المساء';
+    const period = currentPeriod();
+    const label = period === 'm' ? 'أذكار الصباح' : 'أذكار المساء';
     const arr = cat && Array.isArray(cat.array) ? cat.array : [];
     let done = 0;
     for (let i = 0; i < arr.length; i++) {
       const item = arr[i];
       const req = Number(item.count) || 1;
-      if ((counts[(cat ? cat.id : 1) + '_' + item.id] || 0) >= req) done++;
+      if ((counts[countKey(cat ? cat.id : 1, item.id, period)] || 0) >= req) done++;
     }
     const total = arr.length;
     const pct = total ? Math.round((done / total) * 100) : 0;
@@ -88,6 +160,7 @@
     app.innerHTML = '<h1 class="page-title">' + title + '</h1><div class="card mut">جاري التحميل…</div>';
     try {
       const data = await loadAdhkar();
+      await loadVirtues();
       if (window.NoorApp && window.NoorApp.getRouteGen && window.NoorApp.getRouteGen() !== gen) return;
       const list = mode === 'adhkar' ? data : data.filter(function (c) { return DUAS_RX.test(c.category); });
       const defaultCatId = Number(selectedCatId) || (list[0] ? list[0].id : 1);
@@ -108,8 +181,8 @@
           '</div>' +
           '<div class="dhikr-toolbar">' +
             '<div class="seg-group" role="group" aria-label="طريقة عرض الأذكار">' +
-              '<button id="dhikr-v-focus" class="seg-pill' + (view === 'focus' ? ' active' : '') + '" type="button" onclick="NoorAdhkar.setViewMode(\'focus\')">مركّز</button>' +
-              '<button id="dhikr-v-list" class="seg-pill' + (view === 'list' ? ' active' : '') + '" type="button" onclick="NoorAdhkar.setViewMode(\'list\')">قائمة</button>' +
+              '<button id="dhikr-v-focus" class="seg-pill' + (view === 'focus' ? ' active' : '') + '" type="button" aria-pressed="' + (view === 'focus') + '" onclick="NoorAdhkar.setViewMode(\'focus\')">مركّز</button>' +
+              '<button id="dhikr-v-list" class="seg-pill' + (view === 'list' ? ' active' : '') + '" type="button" aria-pressed="' + (view === 'list') + '" onclick="NoorAdhkar.setViewMode(\'list\')">قائمة</button>' +
             '</div>' +
             '<div class="seg-group" role="group" aria-label="حجم خط الذكر">' +
               '<button class="seg-pill" type="button" aria-label="تصغير خط الذكر" onclick="NoorAdhkar.zoomDhikr(-2)">أ-</button>' +
@@ -155,8 +228,13 @@
     window.NoorApp.sv();
     const fBtn = document.getElementById('dhikr-v-focus');
     const lBtn = document.getElementById('dhikr-v-list');
-    if (fBtn) fBtn.classList.toggle('active', S.dhikrView === 'focus');
-    if (lBtn) lBtn.classList.toggle('active', S.dhikrView === 'list');
+    if (fBtn) { fBtn.classList.toggle('active', S.dhikrView === 'focus'); fBtn.setAttribute('aria-pressed', String(S.dhikrView === 'focus')); }
+    if (lBtn) { lBtn.classList.toggle('active', S.dhikrView === 'list'); lBtn.setAttribute('aria-pressed', String(S.dhikrView === 'list')); }
+    renderCategory(dhikrCtx.catId, true);
+  }
+
+  function setPeriod(period) {
+    dhikrCtx.period = period === 'e' ? 'e' : 'm';
     renderCategory(dhikrCtx.catId, true);
   }
 
@@ -220,18 +298,29 @@
     const escapeHtml = window.NoorSearch.escapeHtml;
     const view = window.NoorApp.S.dhikrView === 'list' ? 'list' : 'focus';
 
+    const period = dhikrCtx.period || currentPeriod();
     let doneTotal = 0;
     for (let i = 0; i < arr.length; i++) {
       const it = arr[i];
-      if ((counts[cat.id + '_' + it.id] || 0) >= (Number(it.count) || 1)) doneTotal++;
+      if ((counts[countKey(cat.id, it.id, period)] || 0) >= (Number(it.count) || 1)) doneTotal++;
     }
     const barPct = arr.length ? Math.round((doneTotal / arr.length) * 100) : 0;
 
+    const periodHtml = cat.id === 1
+      ? '<div class="seg-group" role="group" aria-label="فترة الأذكار" style="margin-top:8px">' +
+          '<button class="seg-pill' + (period === 'm' ? ' active' : '') + '" type="button" aria-pressed="' + (period === 'm') + '" onclick="NoorAdhkar.setPeriod(\'m\')">أذكار الصباح</button>' +
+          '<button class="seg-pill' + (period === 'e' ? ' active' : '') + '" type="button" aria-pressed="' + (period === 'e') + '" onclick="NoorAdhkar.setPeriod(\'e\')">أذكار المساء</button>' +
+          '<span class="mut" style="align-self:center;font-size:0.82rem">عدّاد منفصل لكل فترة</span>' +
+        '</div>'
+      : '';
+
     const dotsHtml = (view === 'focus' && arr.length > 1 && arr.length <= 40)
-      ? '<div class="dhikr-dots" role="tablist" aria-label="التنقل بين الأذكار">' +
+      ? '<div class="dhikr-dots" role="group" aria-label="التنقل بين الأذكار">' +
           arr.map(function (it, idx) {
-            const isItemDone = (counts[cat.id + '_' + it.id] || 0) >= (Number(it.count) || 1);
-            return '<button type="button" class="dhikr-dot' + (isItemDone ? ' done' : '') + (idx === dhikrCtx.idx ? ' cur' : '') + '" data-didx="' + idx + '" aria-label="الذكر ' + N(idx + 1) + '" onclick="NoorAdhkar.goFocus(' + idx + ')"></button>';
+            const isItemDone = (counts[countKey(cat.id, it.id, period)] || 0) >= (Number(it.count) || 1);
+            return '<button type="button" class="dhikr-dot' + (isItemDone ? ' done' : '') + (idx === dhikrCtx.idx ? ' cur' : '') + '" data-didx="' + idx + '"' +
+              (idx === dhikrCtx.idx ? ' aria-current="true"' : '') +
+              ' aria-label="الذكر ' + N(idx + 1) + (isItemDone ? ' (منجز)' : '') + '" onclick="NoorAdhkar.goFocus(' + idx + ')"></button>';
           }).join('') +
         '</div>'
       : '';
@@ -242,7 +331,8 @@
             '<span>' + (view === 'focus' ? 'الذكر ' + N(dhikrCtx.idx + 1) + ' من ' + N(arr.length) : N(arr.length) + ' ذكرًا في الباب') + '</span>' +
             '<span class="mut" id="dhikr-prog-done">المنجز اليوم: ' + N(doneTotal) + '/' + N(arr.length) + '</span>' +
           '</div>' +
-          '<div class="dhikr-prog-bar"><i id="dhikr-prog-fill" style="width:' + barPct + '%"></i></div>' +
+          '<div class="dhikr-prog-bar" role="progressbar" aria-label="تقدم أذكار الباب اليوم" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + barPct + '" id="dhikr-prog-bar"><i id="dhikr-prog-fill" style="width:' + barPct + '%"></i></div>' +
+          periodHtml +
           dotsHtml +
         '</div>'
       : '';
@@ -250,7 +340,7 @@
     let mainHtml = '';
     if (view === 'focus' && arr.length) {
       const item = arr[dhikrCtx.idx];
-      const k = cat.id + '_' + item.id;
+      const k = countKey(cat.id, item.id, period);
       const cur = counts[k] || 0;
       const max = Number(item.count) || 1;
       const done = cur >= max;
@@ -258,8 +348,10 @@
       const hasNext = dhikrCtx.idx < arr.length - 1;
       mainHtml =
         '<article class="card dhikr-focus-card" id="dhikr-focus-card">' +
-          '<div class="dhikr-focus-txt">' + escapeHtml(item.text) + '</div>' +
-          '<div class="mut">التكرار المطلوب: ' + N(max) + ' · حصن المسلم</div>' +
+          '<div class="dhikr-focus-txt">' + window.NoorSearch.displayHtml(item.text) + '</div>' +
+          '<div class="mut">التكرار المطلوب: ' + N(max) + '</div>' +
+          sourceLineHtml(cat, item) +
+          virtueHtml(cat.id, item.id) +
           '<div class="dhikr-ring-wrap">' +
             '<button class="dhikr-ring-btn' + (done ? ' done' : '') + '" id="dc-ring-' + k + '" type="button" aria-label="عدّاد الذكر ' + N(cur) + ' من ' + N(max) + '" onclick="NoorAdhkar.incDhikr(\'' + k + '\',' + max + ')">' +
               '<svg class="dhikr-ring-svg" viewBox="0 0 126 126" aria-hidden="true">' +
@@ -282,14 +374,16 @@
         '</article>';
     } else {
       mainHtml = arr.map(function (item) {
-        const k = cat.id + '_' + item.id;
+        const k = countKey(cat.id, item.id, period);
         const cur = counts[k] || 0;
         const max = Number(item.count) || 1;
         const done = cur >= max;
         return (
           '<article class="card">' +
-            '<div class="dhikr-focus-txt" style="margin:0">' + escapeHtml(item.text) + '</div>' +
-            '<div class="mut" style="margin-top:6px">التكرار المطلوب: ' + N(max) + ' · المصدر: حصن المسلم (الشيخ سعيد بن علي بن وهف القحطاني)</div>' +
+            '<div class="dhikr-focus-txt" style="margin:0">' + window.NoorSearch.displayHtml(item.text) + '</div>' +
+            '<div class="mut" style="margin-top:6px">التكرار المطلوب: ' + N(max) + '</div>' +
+            sourceLineHtml(cat, item) +
+            virtueHtml(cat.id, item.id) +
             '<div class="actions-row">' +
               '<button class="dhikr-btn' + (done ? ' done' : '') + '" type="button" id="dc-' + k + '" onclick="NoorAdhkar.incDhikr(\'' + k + '\',' + max + ')">' +
                 renderBeads(cur, max) +
@@ -305,12 +399,12 @@
     }
 
     const fnHtml = Array.isArray(cat.footnotes) && cat.footnotes.length
-      ? '<details class="card"><summary style="cursor:pointer;font-weight:700">تخريج أحاديث الباب من حصن المسلم (' + N(cat.footnotes.length) + ')</summary><ul style="margin:8px 0 0;padding-right:18px">' +
-          cat.footnotes.map(function (f) { return '<li class="mut" style="margin:4px 0">' + escapeHtml(f) + '</li>'; }).join('') +
+      ? '<details class="card"><summary style="cursor:pointer;font-weight:700">تخريج أحاديث الباب من حصن المسلم (' + N(cat.footnotes.length) + ')</summary><ul style="margin:8px 0 0;padding-inline-start:18px">' +
+          cat.footnotes.map(function (f) { return '<li class="mut" style="margin:4px 0">' + window.NoorSearch.displayHtml(f) + '</li>'; }).join('') +
         '</ul></details>'
       : '';
 
-    out.innerHTML = progCard + mainHtml + fnHtml;
+    out.innerHTML = progCard + chapterVirtueHtml(cat.id) + mainHtml + fnHtml;
     if (view === 'focus') bindFocusSwipe();
   }
 
@@ -342,8 +436,9 @@
       ? hits.map(function (h) {
           return (
             '<div class="card">' +
-              '<div style="font-size:1.1rem;line-height:1.95">' + highlightArabic(h.item.text, q) + '</div>' +
-              '<div class="mut" style="margin-top:6px">' + escapeHtml(h.cat.category) + ' · التكرار: ' + N(h.item.count) + '</div>' +
+              '<div style="font-size:1.1rem;line-height:1.95">' + window.NoorSearch.wrapSalla(highlightArabic(window.NoorSearch.tidyPunct(h.item.text), q)) + '</div>' +
+              '<div class="mut" style="margin-top:6px">التكرار: ' + N(h.item.count) + '</div>' +
+              sourceLineHtml(h.cat, h.item) +
             '</div>'
           );
         }).join('')
@@ -358,16 +453,20 @@
     const N = window.NoorApp.N;
     let doneTotal = 0;
     const dots = document.querySelectorAll('.dhikr-dot[data-didx]');
+    const period = dhikrCtx.period || currentPeriod();
     for (let i = 0; i < cat.array.length; i++) {
       const it = cat.array[i];
-      const isDone = (counts[cat.id + '_' + it.id] || 0) >= (Number(it.count) || 1);
+      const isDone = (counts[countKey(cat.id, it.id, period)] || 0) >= (Number(it.count) || 1);
       if (isDone) doneTotal++;
       if (dots[i]) dots[i].classList.toggle('done', isDone);
     }
     const doneEl = document.getElementById('dhikr-prog-done');
     if (doneEl) doneEl.textContent = 'المنجز اليوم: ' + N(doneTotal) + '/' + N(cat.array.length);
     const fillEl = document.getElementById('dhikr-prog-fill');
-    if (fillEl) fillEl.style.width = (cat.array.length ? Math.round((doneTotal / cat.array.length) * 100) : 0) + '%';
+    const pctNow = cat.array.length ? Math.round((doneTotal / cat.array.length) * 100) : 0;
+    if (fillEl) fillEl.style.width = pctNow + '%';
+    const barEl = document.getElementById('dhikr-prog-bar');
+    if (barEl) barEl.setAttribute('aria-valuenow', String(pctNow));
   }
 
   function updateDhikrButtonUI(key, cur, max) {
@@ -421,12 +520,12 @@
 
   function copyDhikr(catId, itemId) {
     const item = findDhikr(catId, itemId);
-    if (item) window.NoorApp.copyText(item.text);
+    if (item) window.NoorApp.copyText(window.NoorSearch.tidyPunct(item.text));
   }
 
   function shareDhikr(catId, itemId) {
     const item = findDhikr(catId, itemId);
-    if (item) window.NoorApp.shareText(item.text, 'ذكر من حصن المسلم');
+    if (item) window.NoorApp.shareText(window.NoorSearch.tidyPunct(item.text), 'ذكر من حصن المسلم');
   }
 
   const TASBEEH_PHRASES = [
@@ -442,16 +541,21 @@
 
   const TASBEEH_CIRC = 622.04;
 
-  function tasbeehDashOffset(count, target) {
-    const t = Number(target) || 33;
+  // Open count (target 0): the ring/beads cycle every 33 (one misbaha
+  // round) and wrap; it is not a target and never stays stuck full.
+  function tasbeehProg(count, target) {
+    const t = Number(target) > 0 ? Number(target) : 33;
     const mod = count > 0 && count % t === 0 ? t : count % t;
-    const pct = mod / t;
-    return (TASBEEH_CIRC * (1 - pct)).toFixed(2);
+    return mod / t;
+  }
+
+  function tasbeehDashOffset(count, target) {
+    return (TASBEEH_CIRC * (1 - tasbeehProg(count, target))).toFixed(2);
   }
 
   function misbahaSvg(count, target) {
     const NB = 33, CX = 130, CY = 130, R = 112;
-    const prog = target ? ((count % target) / target) : (Math.min(count, NB) / NB);
+    const prog = tasbeehProg(count, target);
     const filled = Math.round(prog * NB);
     let out = '<circle class="tsb-ring-bg" cx="' + CX + '" cy="' + CY + '" r="99"/>' +
       '<circle id="tsb-ring-fg" class="tsb-ring-fg" cx="' + CX + '" cy="' + CY + '" r="99" stroke-dasharray="' + TASBEEH_CIRC + '" stroke-dashoffset="' + tasbeehDashOffset(count, target) + '"/>' +
@@ -475,7 +579,7 @@
   function paintBeads(svgEl, count, target) {
     if (!svgEl) return;
     const NB = 33;
-    const prog = target ? ((count % target) / target) : (Math.min(count, NB) / NB);
+    const prog = tasbeehProg(count, target);
     const filled = Math.round(prog * NB);
     svgEl.querySelectorAll('.mb-bead').forEach(function (b, i) {
       b.classList.toggle('on', i < filled);
@@ -512,7 +616,7 @@
         '<div class="tsb-dhikr">' + S.cur + '</div>' +
         '<div class="tasbeeh-wrap">' +
           '<svg id="misbaha-svg" class="misbaha" viewBox="0 0 260 260" aria-hidden="true">' + misbahaSvg(count, S.tsbTarget) + '</svg>' +
-          '<button class="tasbeeh-btn" id="tasbeeh-tap" type="button" onclick="NoorAdhkar.tapTasbeeh()">' +
+          '<button class="tasbeeh-btn" id="tasbeeh-tap" type="button" aria-label="عدّاد التسبيح: ' + N(count) + (S.tsbTarget ? ' من ' + N(S.tsbTarget) : ' (عدد مفتوح، الحلقة دورة 33)') + ' — اضغط للعد" onclick="NoorAdhkar.tapTasbeeh()">' +
             '<span class="tasbeeh-num" dir="ltr"><span id="tasbeeh-val">' + N(count) + '</span>' +
             (S.tsbTarget ? '<small>/ ' + N(S.tsbTarget) + '</small>' : '') + '</span>' +
           '</button>' +
@@ -533,8 +637,10 @@
     const totEl = document.getElementById('tasbeeh-total');
     const svgEl = document.getElementById('misbaha-svg');
     if (valEl) valEl.textContent = N(S.tsb[S.cur]);
+    const tapBtn = document.getElementById('tasbeeh-tap');
+    if (tapBtn) tapBtn.setAttribute('aria-label', 'عدّاد التسبيح: ' + N(S.tsb[S.cur]) + (S.tsbTarget ? ' من ' + N(S.tsbTarget) : ' (عدد مفتوح، الحلقة دورة 33)') + ' — اضغط للعد');
     if (totEl) totEl.textContent = 'إجمالي التسبيحات: ' + N(Object.values(S.tsb).reduce(function (a, b) { return a + b; }, 0));
-    paintBeads(svgEl, S.tsb[S.cur], S.tsbTarget || 33);
+    paintBeads(svgEl, S.tsb[S.cur], S.tsbTarget);
     if (S.tsbTarget && S.tsb[S.cur] % S.tsbTarget === 0) {
       window.NoorApp.vibrate([60, 40, 80]);
       window.NoorApp.toast('أتممت ' + N(S.tsb[S.cur]) + ' من «' + S.cur + '»');
@@ -553,11 +659,16 @@
       app.innerHTML =
         '<h1 class="page-title">أسماء الله الحسنى</h1>' +
         '<div class="card row">' +
-          '<input id="names-q" type="search" placeholder="ابحث عن اسم أو معنى…" style="flex:1" oninput="NoorAdhkar.filterNames(this.value)">' +
+          '<input id="names-q" type="search" aria-label="بحث في أسماء الله الحسنى" placeholder="ابحث عن اسم أو معنى…" style="flex:1" oninput="NoorAdhkar.filterNames(this.value)">' +
         '</div>' +
+        '<div class="card mut" style="line-height:1.9"><b>تنبيه قبل القراءة:</b> هذه القائمة ليست سرد الترمذي المشهور؛ هي قائمة اجتهادية من شرح منسوب للشيخ القحطاني جُمعت أسماؤها من الكتاب والسنة — التفصيل أسفل القائمة، ودليل كل اسم ومصدره يظهران عند فتحه.</div>' +
         '<div id="name-detail" class="card name-sheet" hidden></div>' +
         '<div id="names-out"></div>' +
-        '<div class="mut" style="margin-top:8px">المصدر: شرح أسماء الله الحسنى للشيخ سعيد بن علي بن وهف القحطاني (بيانات محلية دون إنترنت).</div>';
+        '<div class="card mut" style="margin-top:8px;line-height:1.9">' +
+          '<b>عن هذه القائمة ومنهجها:</b> شرح أسماء الله الحسنى المنسوب للشيخ سعيد بن علي بن وهف القحطاني، من بيانات rn0x (Names_Of_Allah_Json) المحلية دون إنترنت، وترخيص البيانات غير موثّق. منهجها جمع ما ثبت في القرآن والسنة حتى اكتمل العدد تسعة وتسعين، لا نقل سرد بعينه؛ ولكل اسم في البيانات شرح، ولأكثرها دليل من القرآن أو السنة ومصدر وصفحة من الكتاب — تُعرض كما هي عند فتح الاسم، وما غاب منها لا يُخترع له بديل. ' +
+          'تنبيه مهم: هذه ليست قائمة الترمذي المشهورة؛ فهي قائمة اجتهادية جُمعت من الكتاب والسنة، وتتضمن أسماء ثابتة في النصوص ليست في سرد الترمذي (مثل: السيد، الرفيق، الستير، المنان، الشافي) وعبارات مركبة (مثل: نور السموات والأرض، جامع الناس ليوم لا ريب فيه، بديع السموات والأرض، مالك الملك، ذو الجلال والإكرام). ' +
+          'أصل حديث الإحصاء («إن لله تسعة وتسعين اسمًا…») في الصحيحين دون سرد الأسماء، وسردها في رواية الترمذي تكلّم فيه أهل الحديث؛ فتعيين التسعة والتسعين اجتهادي عند العلماء.' +
+        '</div>';
       filterNames('');
     } catch (e) {
       app.innerHTML = '<div class="card">⚠️ ' + window.NoorSearch.escapeHtml(e.message) + '</div>';
@@ -604,9 +715,37 @@
         '<span class="name-sheet-name">' + escapeHtml(n.name_arabic || n.name) + '</span>' +
         '<button class="name-sheet-x" type="button" aria-label="إغلاق" onclick="NoorAdhkar.closeName()">×</button>' +
       '</div>' +
-      '<div class="name-sheet-mean">' + escapeHtml(n.meaning) + '</div>' +
-      (n.explanation ? '<div class="name-sheet-expl">' + escapeHtml(n.explanation) + '</div>' : '');
+      '<div class="name-sheet-mean">' + window.NoorSearch.displayHtml(n.meaning) + '</div>' +
+      (n.explanation ? '<div class="name-sheet-expl">' + window.NoorSearch.displayHtml(n.explanation) + '</div>' : '') +
+      nameEvidenceHtml(n);
     holder.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+
+  // دليل الاسم ومصدره كما في البيانات حرفيًا؛ الغائب لا يُعوَّض.
+  function nameEvidenceHtml(n) {
+    const escapeHtml = window.NoorSearch.escapeHtml;
+    const dh = window.NoorSearch.displayHtml;
+    let out = '';
+    const ev = function (list, label) {
+      if (!Array.isArray(list) || !list.length) return '';
+      return '<div class="name-evidence"><b>' + label + '</b>' + list.map(function (e) {
+        return '<div>' + dh(e.text || '') + (e.source ? '<small>المصدر: ' + escapeHtml(e.source) + '</small>' : '') + '</div>';
+      }).join('') + '</div>';
+    };
+    out += ev(n.quran_evidence, 'الدليل من القرآن');
+    out += ev(n.hadith_evidence, 'الدليل من السنة');
+    if (Array.isArray(n.sources) && n.sources.length) {
+      out += '<div class="name-evidence"><b>مصادر الشرح</b>' + n.sources.map(function (x) {
+        return '<div>' + escapeHtml(x) + '</div>';
+      }).join('') + '</div>';
+    }
+    if (n.book_reference && n.book_reference.page) {
+      out += '<div class="dhikr-source">موضعه في الكتاب كما في البيانات: صفحة ' + window.NoorApp.N(n.book_reference.page) +
+        (n.book_reference.chapter ? ' — ' + escapeHtml(n.book_reference.chapter) : '') + '.</div>';
+    }
+    if (!out) out = '<div class="dhikr-source">الدليل التفصيلي لهذا الاسم غير مذكور في البيانات.</div>';
+    return out;
   }
 
   function closeName() {
@@ -643,7 +782,7 @@
     app.innerHTML =
       '<h1 class="page-title">السيرة النبوية العطرة</h1>' +
       events.map(function (ev) {
-        return '<div class="card"><b style="color:var(--accent)">' + ev[0] + '</b><div style="margin-top:4px">' + ev[1] + '</div></div>';
+        return '<div class="card"><b style="color:var(--accent)">' + window.NoorSearch.wrapSalla(ev[0]) + '</b><div style="margin-top:4px">' + window.NoorSearch.wrapSalla(ev[1]) + '</div></div>';
       }).join('') +
       '<div class="mut">ملخص موجز وموثق؛ للتوسع راجع «الرحيق المختوم» و«السيرة النبوية» لابن هشام.</div>';
   }
@@ -724,7 +863,7 @@
     out.innerHTML =
       '<div class="card">' +
         '<div class="mut">' + x[1] + ' · ' + x[0] + ' · سؤال ' + N(quizState.i + 1) + '/' + N(quizState.q.length) + ' · النقاط: ' + N(quizState.p) + '</div>' +
-        '<div style="font-size:1.2rem;font-weight:700;margin:10px 0">' + x[2] + '</div>' +
+        '<div style="font-size:1.2rem;font-weight:700;margin:10px 0">' + window.NoorSearch.wrapSalla(x[2]) + '</div>' +
         '<div style="display:grid;gap:8px">' +
           opts.map(function (opt) {
             return '<button class="btn btn-outline" style="width:100%;justify-content:flex-start" data-correct="' + (opt === x[3] ? 1 : 0) + '" onclick="NoorAdhkar.answerQuiz(this)">' + opt + '</button>';
@@ -763,6 +902,7 @@
 
   window.NoorAdhkar = {
     loadAdhkar: loadAdhkar,
+    loadVirtues: loadVirtues,
     loadNames: loadNames,
     getDailyDhikr: getDailyDhikr,
     getTimeAdhkarProgress: getTimeAdhkarProgress,
@@ -770,6 +910,7 @@
     renderDuas: renderDuas,
     renderCategory: renderCategory,
     setViewMode: setViewMode,
+    setPeriod: setPeriod,
     zoomDhikr: zoomDhikr,
     stepFocus: stepFocus,
     goFocus: goFocus,

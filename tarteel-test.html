@@ -2,6 +2,15 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
+  <!-- Progressive CSP. 'unsafe-inline' (script+style) is required by
+       inline handlers/styles and the importmap/inline module script;
+       there is no Alpine. ONNX Runtime Web needs 'wasm-unsafe-eval'
+       to compile its WASM and may spawn pthread workers (worker-src
+       'self' blob:). Plain 'unsafe-eval' is NOT granted: no eval/
+       Function constructor exists in the bundled tilawa/ORT code
+       (verified by grep). Model fetch: bundled same-origin models/ when present
+       (APK), else one-time download from tilawa.dev (js/model-loader.js). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'self' https://tilawa.dev; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="google" content="notranslate">
   <meta name="theme-color" content="#0b3d2e">
@@ -9,6 +18,9 @@
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
   <script src="./js/tasmie-store.js"></script>
+  <script src="./js/tasmie-record.js"></script>
+  <script src="./js/model-loader.js"></script>
+  <script src="./js/hifz-plan.js"></script>
   <style>
     .t-ayah { display: inline; }
     .t-word { display: inline-block; padding: 2px 5px; margin: 2px; border-radius: 6px; transition: all 0.15s ease; }
@@ -25,13 +37,13 @@
     .pos-status { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-weight: 700; color: var(--accent); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .pos-status.retracking { border-color: var(--gold); color: #9a6700; }
     body.dark .pos-status.retracking { color: #f6dc84; }
-    .note-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; margin-top: 6px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); font-family: 'DigitalKhatt', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; }
-    .note-dismiss, .review-del { min-width: 36px; min-height: 36px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; font-size: 1.05rem; font-weight: 700; flex-shrink: 0; }
-    .review-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px; margin-top: 8px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-family: 'DigitalKhatt', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; }
-    .summary-card { border-right: 4px solid var(--gold); }
+    .note-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; margin-top: 6px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); font-family: 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; }
+    .note-dismiss, .review-del { min-width: 36px; min-height: 44px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; font-size: 1.05rem; font-weight: 700; flex-shrink: 0; }
+    .review-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px; margin-top: 8px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-family: 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; }
+    .summary-card { border-inline-start: 4px solid var(--gold); }
     .mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .mode-tabs .btn.active { background: var(--primary); color: #ffffff; border-color: var(--primary); }
-    .finder-prompt { text-align: center; padding: 18px 14px; border-right: 4px solid var(--gold); }
+    .finder-prompt { text-align: center; padding: 18px 14px; border-inline-start: 4px solid var(--gold); }
     .t-alert { display: flex; align-items: center; gap: 10px; background: rgba(192,57,43,0.12); border: 1px solid #c0392b; color: #8a1f1f; border-radius: 12px; padding: 11px 14px; margin-bottom: 12px; font-weight: 700; font-size: 0.9rem; line-height: 1.6; }
     .t-alert[hidden] { display: none; }
     .t-alert.warn { background: rgba(212,175,55,0.16); border-color: #c9a227; color: #7a5a00; }
@@ -44,6 +56,21 @@
     .t-word.due { outline: 2px dashed var(--gold); outline-offset: 1px; }
     .t-word.peek { background: rgba(212,175,55,0.42) !important; }
     .t-word.revealed { outline: 1px dashed var(--gold); outline-offset: 1px; }
+    /* غير مؤكد: رمادي هادئ، لا أحمر ولا إيقاف للمؤشر */
+    .t-word.uncertain { background: rgba(120,120,120,0.28); color: var(--muted); outline: 1px dashed rgba(120,120,120,0.8); outline-offset: 1px; }
+    body.dark .t-word.uncertain { background: rgba(180,180,180,0.22); }
+    .dispute-btn { min-height: 44px; padding: 4px 12px; flex-shrink: 0; }
+    .dispute-done { color: var(--primary); font-weight: 700; font-size: 0.85rem; }
+    /* 540px viewport: cards' right edge was clipped — grid/flex children
+       (long surah <select> options, tab buttons) must be allowed to shrink. */
+    main, .card, .pos-status, .t-alert { max-width: 100%; box-sizing: border-box; }
+    .picker-grid > *, .mode-tabs > *, .stat-grid > * { min-width: 0; }
+    .picker-grid select, .mode-tabs .btn { width: 100%; max-width: 100%; box-sizing: border-box; }
+    select { max-width: 100%; box-sizing: border-box; }
+    .note-item > *, .review-item > *, .pos-status > * { min-width: 0; overflow-wrap: anywhere; }
+    .topbar { flex-wrap: wrap; }
+    .stat-grid { grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr)); }
+    #verse-stage { overflow-wrap: anywhere; }
   </style>
   <script type="importmap">
   {
@@ -72,8 +99,21 @@
       <p class="mut" style="margin:0">سمّع أي مقطع من سور القرآن الـ114 أو ابحث عن أي آية بصوتك، ويعمل النموذج محليًا على جهازك دون إرسال صوتك لأي خادم.</p>
     </div>
 
-    <div class="card" style="border-right:4px solid var(--gold)">
+    <div class="card" style="border-inline-start:4px solid var(--gold)">
       <b>ملاحظة مهمّة:</b> يتتبّع المحرك دقة الكلمات والتشكيل (الحركات والمد)، <b>ولا يقيّم أحكام التجويد</b>. تعمل المعالجة الصوتية محليًا على جهازك دون إرسال صوتك لأي خادم.
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 6px;font-size:1.1rem">كيف يعمل الاختبار</h2>
+      <ul class="how-list">
+        <li><b>التسميع من الحفظ:</b> اختر السورة ومدى الآيات، وفعّل «وضع التسميع» لإخفاء الكلمات حتى تقرأها.</li>
+        <li>اضغط «بدء التسميع بالميكروفون» واقرأ؛ الكلمة الصحيحة تتلوّن بالأخضر، والغلط بالأحمر ولا يتقدّم المؤشر حتى تصحّحه، وملاحظات التشكيل والمد تظهر بالأصفر.</li>
+        <li>زر «ورّيني الكلمات» يكشف الكلمات عند الحاجة، والكشف يُحسب في ملخص الجلسة.</li>
+        <li>لو المحرك سمعك غلط اضغط «كنت صحيحًا» لإلغاء أثر الخطأ.</li>
+        <li>عند الإنهاء يظهر ملخص الجلسة وملاحظات التتبع، وتُحفظ مواضع المراجعة في قائمة «أراجعها».</li>
+        <li><b>البحث بالصوت:</b> اقرأ بضع كلمات وسيتعرّف المحرك على السورة والآية ومتشابهاتها.</li>
+        <li>المعالجة محلية على جهازك، وحجم خط الآيات يتبع إعداد «حجم خط القرآن» في إعدادات التطبيق.</li>
+      </ul>
     </div>
 
     <div class="card">
@@ -95,6 +135,11 @@
           <input id="chk-hide" type="checkbox" style="width:20px;height:20px">
           <span>وضع التسميع (إخفاء الكلمات حتى تقرأها)</span>
         </label>
+        <label id="rec-toggle-wrap" style="display:none;align-items:center;gap:8px;min-height:48px;cursor:pointer">
+          <input id="chk-record" type="checkbox" style="width:20px;height:20px">
+          <span>تسجيل صوت الجلسة على جهازي (اختياري — يُحفظ محليًا فقط، آخر 10 جلسات بحد أقصى 50MB، ولا يدخل النسخة الاحتياطية)</span>
+        </label>
+        <div id="rec-status" class="mut" style="font-size:0.82rem"></div>
         <div class="actions-row">
           <button id="btn-listen" class="btn btn-gold" type="button">بدء التسميع بالميكروفون</button>
           <button id="btn-stop" class="btn btn-outline" type="button" disabled>إيقاف وإنهاء</button>
@@ -109,9 +154,11 @@
       <div id="tasmie-alert" class="t-alert" hidden>
         <span class="t-alert-ic" aria-hidden="true">!</span>
         <span id="tasmie-alert-txt"></span>
+        <button id="btn-dispute" class="btn btn-outline dispute-btn" type="button" hidden>كنت صحيحًا</button>
       </div>
 
       <div id="pos-status" class="pos-status">جاري تحميل القرآن الكريم…</div>
+      <div id="model-hint" class="mut" style="font-size:0.82rem;margin:-4px 2px 12px"></div>
 
       <div class="card">
         <div id="verse-stage" class="quran-text" translate="no">جاري تحميل الآيات…</div>
@@ -127,12 +174,14 @@
       <div id="review-card" class="card">
         <div class="row" style="margin-bottom:6px">
           <h3 style="margin:0">أراجعها (محفوظة محليًا)</h3>
-          <button id="btn-clear-review" class="btn btn-outline" type="button" style="min-height:40px;padding:6px 12px">مسح القائمة</button>
+          <button id="btn-clear-review" class="btn btn-outline" type="button" style="min-height:44px;padding:6px 12px">مسح القائمة</button>
         </div>
         <div id="review-list" class="mut">لا توجد آيات أو كلمات محفوظة للمراجعة حاليًا.</div>
       </div>
 
       <div id="tasmie-stats-card" class="card"></div>
+
+      <div id="recordings-card" class="card" style="display:none"></div>
     </section>
 
     <section id="panel-finder" style="display:none">
@@ -176,7 +225,8 @@
     const alertEl = document.getElementById('tasmie-alert');
     const alertTxt = document.getElementById('tasmie-alert-txt');
     const peekBadge = document.getElementById('peek-count');
-    const hintEl = null;
+    const btnDispute = document.getElementById('btn-dispute');
+    const hintEl = document.getElementById('model-hint');
     const statusEl = null;
     const btnLoad = null;
 
@@ -194,6 +244,13 @@
     const fromSel = document.getElementById('from-ayah');
     const toSel = document.getElementById('to-ayah');
     const chkHide = document.getElementById('chk-hide');
+    const chkRecord = document.getElementById('chk-record');
+    const recToggleWrap = document.getElementById('rec-toggle-wrap');
+    const recStatusEl = document.getElementById('rec-status');
+    const recordingsCardEl = document.getElementById('recordings-card');
+    let recKeepOnSilentStop = false;
+    let lastRecordingId = null;
+    const recObjectUrls = [];
 
     const btnFinderStart = document.getElementById('btn-finder-start');
     const btnFinderStop = document.getElementById('btn-finder-stop');
@@ -321,26 +378,30 @@
       tilawaLoadingPromise = (async () => {
         try {
           const mod = await import('@tilawa/core/web');
+          // Local bundled model (APK) if present, else one-time
+          // download from tilawa.dev — see js/model-loader.js. Forcing
+          // same-origin here 404'd on GitHub Pages (no models/ in repo).
+          const src = await window.NoorModelLoader.resolveAssetBase();
           const instance = await mod.createTilawa({
             tier: 'lite',
-            assetBase: new URL('./', location.href).href,
+            assetBase: src.base,
             wasmPaths: new URL('./lib/tilawa/ort/', location.href).href,
             providers: ['wasm'],
             telemetry: false,
             onProgress: p => {
-              const pct = Math.round((p.fraction || 0) * 100);
-              setPosStatus('جاري تجهيز النموذج ' + arN(pct) + '%', true);
+              setPosStatus(window.NoorModelLoader.progressText(p, src.source), true);
             }
           });
           tilawa = instance;
           setModelState('ready');
           btnListen.textContent = 'بدء التسميع بالميكروفون';
           btnListen.disabled = isListening;
+          updateOfflineModelHint();
           return tilawa;
         } catch (e) {
           tilawaLoadingPromise = null;
           console.error('TILAWA_ERR', e);
-          setPosStatus('تعذّر تجهيز النموذج: ' + ((e && e.message) ? String(e.message).slice(0, 90) : 'خطأ'), true);
+          setPosStatus(window.NoorModelLoader.describeError(e), true);
           btnListen.disabled = false;
           btnListen.textContent = 'إعادة تجهيز النموذج';
           throw e;
@@ -455,7 +516,12 @@
     function writeReviewList(list) {
       try {
         localStorage.setItem(REVIEW_KEY, JSON.stringify(list.slice(0, 50)));
-      } catch (e) {}
+        return true;
+      } catch (e) {
+        // لا تبتلع فشل الحفظ: قائمة المراجعة جزء من بيانات المستخدم المحلية.
+        showAlert('تعذّر حفظ قائمة المراجعة على الجهاز (مساحة التخزين ممتلئة غالبًا). صدّر نسخة احتياطية أو امسح بيانات قديمة.', 'bad');
+        return false;
+      }
     }
 
     function renderReviewList() {
@@ -598,6 +664,7 @@
       alertTimer = setTimeout(() => { alertEl.hidden = true; }, 7000);
     }
     function hideAlert() {
+      if (btnDispute) btnDispute.hidden = true;
       if (!alertEl) return;
       alertEl.hidden = true;
       if (alertTimer) { clearTimeout(alertTimer); alertTimer = null; }
@@ -616,14 +683,23 @@
     let jumpNotedFor = -1;    // آخر موضع مؤشر سجلنا عنه ملاحظة تجاوز
     let curSurahName = '';
     let autoFinishing = false;
-    let stopping = false;
+    let autoFinishTimer = null;
+    /* منع ازدواج تسجيل الجلسة: لكل تشغيلة تسميع جديدة رمز، والتقييم/التسجيل
+       يحدث مرة واحدة فقط لهذا الرمز مهما تزامن الإنهاء التلقائي (٥٠٠ms)
+       مع إيقاف يدوي أو زر رجوع داخل نفس النافذة. إعادة تسميع الآية داخل
+       نفس التشغيلة لا تصنع رمزًا جديدًا (أخطاء المحاولة الأولى محفوظة). */
+    let runId = 0;
+    let runStartedAt = 0;
+    let recordedRunId = -1;
+    let stopInFlight = null;
+    let stopSummaryQueued = false;
 
     function buildWordList() {
       words = Array.from(stageEl.querySelectorAll('.t-word')).map(el => {
         const p = (el.dataset.sa || '').split(':');
         return {
           ayah: Number(p[1]), word: Number(p[2]), el, text: el.textContent.trim(),
-          status: 'pending', revealed: false, reds: 0, corrected: false, yellowLabel: ''
+          status: 'pending', revealed: false, reds: 0, corrected: false, yellowLabel: '', uncertain: false, disputed: false
         };
       });
       ptr = 0;
@@ -645,7 +721,9 @@
 
     function paintWord(w) {
       const el = w.el;
-      el.classList.remove('ok', 'err', 'err-h', 'peek', 'due', 'revealed');
+      el.classList.remove('ok', 'err', 'err-h', 'peek', 'due', 'revealed', 'uncertain');
+      // «غير مؤكد» رمادي ما دامت الكلمة لم تُحسم؛ إن قُبلت خضراء زال الرمادي وبقيت الملاحظة.
+      if (w.uncertain && w.status === 'pending') el.classList.add('uncertain');
       if (w.status === 'ok') { el.classList.remove('masked'); el.classList.add('ok'); }
       else if (w.status === 'yellow') { el.classList.remove('masked'); el.classList.add('err-h'); }
       else if (w.status === 'red') { el.classList.remove('masked'); el.classList.add('err'); }
@@ -716,8 +794,35 @@
         txt = redLabel(cls) + ' في الآية ' + arN(w.ayah) + '. أعِد الكلمة المعلّمة صح عشان تكمّل.';
       }
       showAlert(txt, 'bad');
+      if (btnDispute) btnDispute.hidden = !(w.reds > 0 && !w.disputed);
       setPosStatus('واقف عند الآية ' + arN(w.ayah) + ' — أعِد الكلمة المعلّمة', true);
     }
+
+    /* «كنت صحيحًا» أثناء التسميع: اعتراض على أحمر مؤكد عند المؤشر.
+       الكلمة تُحسب صحيحة (تصحيح ذاتي بصريًا)، المؤشر يكمل، ولا تدخل
+       الأخطاء المتكررة ولا الجدولة؛ يُحسب الاعتراض إشارة جودة فقط. */
+    function disputeCurrentRed() {
+      const w = words[ptr];
+      if (!w || w.status !== 'red' || w.reds === 0 || w.disputed) return;
+      w.disputed = true;
+      w.corrected = true;
+      w.status = w.yellowLabel ? 'yellow' : 'ok';
+      paintWord(w);
+      sessionNotes.forEach(n => {
+        if (n.kind === 'red' && n.ayah === w.ayah && n.word === w.word) n.dismissed = true;
+      });
+      renderNotesLog();
+      if (window.NoorTasmieStore && window.NoorTasmieStore.disputeMistake) {
+        window.NoorTasmieStore.disputeMistake({ alreadyRecorded: false });
+      }
+      hideAlert();
+      setPosStatus('تمام — حُسبت «' + w.text + '» صحيحة، كمّل', false);
+      ptr++;
+      acceptThrough(furthestHeard);
+      markDueWord();
+      maybeAutoFinish();
+    }
+    if (btnDispute) btnDispute.addEventListener('click', disputeCurrentRed);
 
     function promptReturn() {
       const cur = words[ptr];
@@ -745,6 +850,7 @@
       }
       if (i > ptr) ptr = i;
       while (ptr < words.length && (words[ptr].status === 'ok' || words[ptr].status === 'yellow')) ptr++;
+      if (btnDispute && (!words[ptr] || words[ptr].status !== 'red')) btnDispute.hidden = true;
       furthestHeard = Math.max(furthestHeard, ptr - 1);
       markDueWord();
     }
@@ -753,8 +859,18 @@
       if (isListening && words.length && ptr >= words.length && !autoFinishing) {
         autoFinishing = true;
         setPosStatus('✓ خلّصت المقطع كله', false);
-        setTimeout(() => { stopListening(true); }, 500);
+        const myRun = runId;
+        autoFinishTimer = setTimeout(() => {
+          autoFinishTimer = null;
+          // لو بدأت تشغيلة جديدة أو أُوقف يدويًا في النافذة، لا تنهِ شيئًا.
+          if (myRun === runId && recordedRunId !== myRun) stopListening(true);
+        }, 500);
       }
+    }
+
+    function cancelAutoFinish() {
+      if (autoFinishTimer) { clearTimeout(autoFinishTimer); autoFinishTimer = null; }
+      autoFinishing = false;
     }
 
     function progressStatus(sObj) {
@@ -835,6 +951,19 @@
       }
     }
 
+    /* منخفض الثقة (suspected/uncertain): رمادي «غير مؤكد»، لا يوقف
+       المؤشر أبدًا ولا يُحسب خطأً مؤكدًا؛ يُسجَّل للمراجعة فقط. */
+    function markUncertain(idx) {
+      if (idx < 0 || idx > ptr + SPAN_LOOKAHEAD) return;
+      const w = words[idx];
+      if (!w || w.disputed) return;
+      w.uncertain = true;
+      w.el.title = 'غير مؤكد — راجعه';
+      paintWord(w);
+      markDueWord();
+      addNote('uncertain', w, 'موضع غير مؤكد — راجعه');
+    }
+
     function onChecker(ev, surah, sObj) {
       const loc = ev.location || {};
       if (loc.surah && loc.surah !== surah) return;
@@ -843,6 +972,10 @@
 
       /* أصفر: غلط تشكيل/مد/مخرج — يتسجل ويتلوّن، والمؤشر يمشي عادي */
       if (isYellowCls(cls)) {
+        if (ev.state === 'uncertain' || ev.state === 'suspected') {
+          markUncertain(idx);
+          return;
+        }
         if (ev.state !== 'confirmed' || idx < 0 || idx > ptr + SPAN_LOOKAHEAD) return;
         const w = words[idx];
         if (!w.yellowLabel) {
@@ -886,15 +1019,13 @@
         return;
       }
 
-      /* غير مؤكد: ملاحظة للمراجعة بس، من غير إيقاف ولا اتهام */
-      if (ev.state === 'uncertain') {
-        if (idx >= 0 && idx <= ptr + SPAN_LOOKAHEAD) addNote('uncertain', words[idx], 'موضع غير مؤكد — راجعه');
+      /* غير مؤكد/مشتبه فيه منخفض الثقة: رمادي ولا إيقاف للمؤشر.
+         الأحمر والإيقاف للمؤكد (confirmed) وحده. */
+      if (ev.state === 'uncertain' || ev.state === 'suspected') {
+        markUncertain(idx);
         return;
       }
-
-      /* suspected أو confirmed: أحمر والمؤشر يقف عند الكلمة لحد ما تتنطق صح.
-         المشتبه فيه يوقف فورًا (عشان الإعادة مرة واحدة تكفي) لكنه لا يُسجل
-         كخطأ نهائي إلا لو اتأكد؛ ولو اتصلح بييجي resolved ويمشي. */
+      if (ev.state !== 'confirmed') return;
       if (idx < 0) {
         if (cls === 'skipped_passage' && ev.state === 'confirmed' && words[ptr]) {
           addNote('skip', words[ptr], 'تجاوز مقطع');
@@ -905,10 +1036,9 @@
       }
       if (idx > ptr + SPAN_LOOKAHEAD) return; // حكم على موضع المحرك قفز له: مش من تسلسلنا الحالي
       const w = words[idx];
-      if (ev.state === 'confirmed') {
-        w.reds++;
-        addNote('red', w, redLabel(cls));
-      }
+      if (w.disputed) return; // اعترض عليها المستخدم: لا تُعاد حمراء
+      w.reds++;
+      addNote('red', w, redLabel(cls));
       if (w.status !== 'red') {
         w.status = 'red';
         paintWord(w);
@@ -921,17 +1051,22 @@
       markDueWord();
       w.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       promptRepeat(w, cls);
-      buzz(ev.state === 'confirmed' ? [90, 70, 90] : [60]);
+      buzz([90, 70, 90]);
     }
 
-    async function startTilawaRun(surah, startAyah, endAyah) {
+    async function startTilawaRun(surah, startAyah, endAyah, freshRun) {
       const sObj = quran.surahs[surah - 1];
       curSurahName = sObj.name;
       lockedOnce = false;
       lastConfirmedSurah = null;
       lastConfirmedAyah = null;
       lastEventTs = performance.now();
-      autoFinishing = false;
+      cancelAutoFinish();
+      if (freshRun) {
+        runId++;
+        runStartedAt = Date.now();
+        stopSummaryQueued = false;
+      }
       setSessionLocked(true);
       summaryEl.style.display = 'none';
       hideAlert();
@@ -950,24 +1085,52 @@
         else if (ev.type === 'checker') onChecker(ev, surah, sObj);
       });
       activeMic = await tilawa.listen(activeSession);
+      if (freshRun && window.NoorTasmieRec && window.NoorTasmieRec.enabled()) {
+        // ميكروفون ثانٍ مستقل: فشله لا يكسر الجلسة ولا المؤشر الصارم.
+        window.NoorTasmieRec.start({
+          id: 'tasmie-' + runStartedAt + '-' + runId,
+          surah, surahName: sObj.name, fromAyah: startAyah, toAyah: endAyah
+        }).then(started => {
+          if (recStatusEl) recStatusEl.textContent = started
+            ? '● جاري تسجيل صوت الجلسة على جهازك…'
+            : 'تعذّر بدء تسجيل الجلسة على هذا الجهاز/المتصفح — التسميع يعمل كالمعتاد دون تسجيل.';
+        }).catch(() => {});
+      }
     }
 
+    /* إيقاف واحد لكل تشغيلة: الطلبات المتزامنة (تلقائي/يدوي/رجوع/تبديل وضع)
+       تشارك نفس الوعد، وطلب عرض الملخص يُحجز مرة واحدة. الإيقاف الصامت
+       (إعادة آية/خطأ ميكروفون/تبديل وضع) يلغي أي ملخص محجوز حتى لا يُسجَّل
+       تقييم لتشغيلة ستكمل بعدها. */
     async function stopListening(showSummary) {
-      if (stopping) return;
-      stopping = true;
-      try { if (activeMic) await activeMic.stop(); } catch (e) {}
-      activeMic = null;
-      activeSession = null;
-      autoFinishing = false;
-      setSessionLocked(false);
-      stopping = false;
-
-      if (showSummary && quran) {
-        renderEvaluation();
-        const { surah, fromAyah, toAyah } = getRange();
-        const sObj = quran.surahs[surah - 1];
-        setPosStatus('انتهت الجلسة: ' + sObj.name + '، من آية ' + arN(fromAyah) + ' إلى آية ' + arN(toAyah), false);
-      }
+      cancelAutoFinish();
+      if (showSummary) stopSummaryQueued = true;
+      else if (!stopInFlight) stopSummaryQueued = false;
+      if (stopInFlight) return stopInFlight;
+      stopInFlight = (async () => {
+        try { if (activeMic) await activeMic.stop(); } catch (e) {}
+        if (window.NoorTasmieRec && window.NoorTasmieRec.isRecording() && !recKeepOnSilentStop) {
+          const savedRec = await window.NoorTasmieRec.stopAndSave().catch(() => null);
+          lastRecordingId = savedRec ? savedRec.id : null;
+          if (recStatusEl) recStatusEl.textContent = savedRec
+            ? 'حُفظ تسجيل الجلسة على جهازك (' + fmtRecDur(savedRec.durationSec) + ' · ' + fmtRecSize(savedRec.size) + ').'
+            : '';
+          renderRecordings();
+        }
+        activeMic = null;
+        activeSession = null;
+        setSessionLocked(false);
+        if (stopSummaryQueued && quran) {
+          stopSummaryQueued = false;
+          renderEvaluation();
+          const { surah, fromAyah, toAyah } = getRange();
+          const sObj = quran.surahs[surah - 1];
+          setPosStatus('انتهت الجلسة: ' + sObj.name + '، من آية ' + arN(fromAyah) + ' إلى آية ' + arN(toAyah), false);
+        } else {
+          stopSummaryQueued = false;
+        }
+      })();
+      try { await stopInFlight; } finally { stopInFlight = null; }
     }
 
     function evalList(title, items) {
@@ -994,6 +1157,90 @@
       posStatusEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
+    function fmtRecSize(bytes) {
+      const mb = (Number(bytes) || 0) / (1024 * 1024);
+      return mb >= 1 ? mb.toFixed(1) + ' MB' : Math.max(1, Math.round((Number(bytes) || 0) / 1024)) + ' KB';
+    }
+    function fmtRecDur(sec) {
+      const m = Math.floor((Number(sec) || 0) / 60);
+      const ss = String((Number(sec) || 0) % 60).padStart(2, '0');
+      return arN(m) + ':' + ss;
+    }
+
+    async function renderRecordings() {
+      if (!recordingsCardEl || !window.NoorTasmieRec || !window.NoorTasmieRec.supported()) return;
+      let rows = [];
+      let use = { count: 0, bytes: 0 };
+      try {
+        rows = await window.NoorTasmieRec.list();
+        use = await window.NoorTasmieRec.usage();
+      } catch (e) {}
+      recObjectUrls.splice(0).forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} });
+      recordingsCardEl.style.display = '';
+      recordingsCardEl.innerHTML =
+        '<div class="row"><h3 style="margin:0">تسجيلات جلساتي</h3>' +
+        '<span class="mut" style="font-size:0.82rem">' + arN(use.count) + '/' + arN(window.NoorTasmieRec.MAX_SESSIONS) +
+        ' جلسة · ' + fmtRecSize(use.bytes) + ' من ' + fmtRecSize(window.NoorTasmieRec.MAX_TOTAL_BYTES) + ' (الأقدم يُحذف تلقائيًا)</span></div>' +
+        (rows.length ? rows.map(r =>
+          '<div class="note-item" style="flex-wrap:wrap">' +
+            '<span><b>' + escapeHtml(r.surahName || ('سورة ' + r.surah)) + '</b> · الآيات ' + arN(r.fromAyah) + '–' + arN(r.toAyah) +
+            ' <span class="mut">' + escapeHtml(new Date(r.ts).toLocaleString('ar-EG')) + ' · ' + fmtRecDur(r.durationSec) + ' · ' + fmtRecSize(r.size) + '</span></span>' +
+            '<span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+              '<audio controls preload="none" style="max-width:230px;height:38px" data-rec-id="' + escapeHtml(r.id) + '"></audio>' +
+              '<button class="btn btn-outline js-rec-share" type="button" data-rec-id="' + escapeHtml(r.id) + '" style="min-height:44px;padding:4px 10px">مشاركة</button>' +
+              '<button class="review-del js-rec-del2" type="button" data-rec-id="' + escapeHtml(r.id) + '" aria-label="حذف التسجيل">×</button>' +
+            '</span></div>').join('')
+        : '<p class="mut" style="margin:8px 0 0">لا تسجيلات بعد. فعّل «تسجيل صوت الجلسة» قبل بدء التسميع وسيُحفظ صوتك هنا على جهازك فقط.</p>') +
+        (rows.length ? '<button id="btn-clear-recordings" class="btn btn-outline" type="button" style="margin-top:8px;min-height:44px">مسح كل التسجيلات</button>' : '');
+      recordingsCardEl.querySelectorAll('audio[data-rec-id]').forEach(audioEl => {
+        const row = rows.filter(r => r.id === audioEl.dataset.recId)[0];
+        if (row && row.blob) {
+          const url = URL.createObjectURL(row.blob);
+          recObjectUrls.push(url);
+          audioEl.src = url;
+        }
+      });
+      recordingsCardEl.querySelectorAll('.js-rec-share').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try {
+            const how = await window.NoorTasmieRec.share(btn.dataset.recId);
+            if (how === 'downloaded') showAlert('المشاركة المباشرة غير متاحة هنا — نُزّل ملف التسجيل بدلًا من ذلك.', 'warn');
+          } catch (e) {
+            showAlert('تعذّرت مشاركة التسجيل.', 'bad');
+          }
+        });
+      });
+      recordingsCardEl.querySelectorAll('.js-rec-del2').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!window.confirm('حذف هذا التسجيل نهائيًا من الجهاز؟')) return;
+          await window.NoorTasmieRec.remove(btn.dataset.recId).catch(() => {});
+          renderRecordings();
+        });
+      });
+      const clearBtn = document.getElementById('btn-clear-recordings');
+      if (clearBtn) clearBtn.addEventListener('click', async () => {
+        if (!window.confirm('مسح كل تسجيلات جلسات التسميع من الجهاز؟ لا يمكن التراجع.')) return;
+        await window.NoorTasmieRec.clearAll().catch(() => {});
+        renderRecordings();
+      });
+    }
+
+    function initRecordingUi() {
+      if (!window.NoorTasmieRec || !window.NoorTasmieRec.supported()) return; // تُخفى بهدوء
+      if (recToggleWrap) recToggleWrap.style.display = 'inline-flex';
+      if (chkRecord) {
+        chkRecord.checked = window.NoorTasmieRec.enabled();
+        chkRecord.addEventListener('change', () => {
+          const ok = window.NoorTasmieRec.setEnabled(chkRecord.checked);
+          if (!ok) { chkRecord.checked = !chkRecord.checked; showAlert('تعذّر حفظ اختيار التسجيل على الجهاز.', 'bad'); return; }
+          if (recStatusEl) recStatusEl.textContent = chkRecord.checked
+            ? 'سيُسجَّل صوت جلسات التسميع القادمة محليًا على جهازك فقط.'
+            : 'أُوقف تسجيل الجلسات. التسجيلات السابقة باقية حتى تحذفها.';
+        });
+      }
+      renderRecordings();
+    }
+
     function renderHistoryAndStats() {
       if (!statsCardEl || !window.NoorTasmieStore) return;
       const sum = window.NoorTasmieStore.getSummary();
@@ -1007,10 +1254,10 @@
             return '<div class="rec-err-item">' +
               '<div>' +
                 '<div><b>' + escapeHtml(r.surahName) + ' · آية ' + arN(r.ayah) + '</b>' + (r.wordText ? ' — «' + escapeHtml(r.wordText) + '»' : '') + '</div>' +
-                '<div class="mut" style="font-size:0.82rem">' + escapeHtml(r.label || 'يحتاج مراجعة') + ' · <span class="rec-count-badge">' + (r.count > 1 ? ('تكرر ' + arN(r.count) + ' مرات') : 'مرة واحدة') + '</span></div>' +
+                '<div class="mut" style="font-size:0.82rem">' + escapeHtml(r.label || 'يحتاج مراجعة') + (r.suspected ? ' · <span class="rec-count-badge">مشتبه فيه — غير مؤكد</span>' : '') + ' · <span class="rec-count-badge">' + (r.count > 1 ? ('تكرر ' + arN(r.count) + ' مرات') : 'مرة واحدة') + '</span></div>' +
               '</div>' +
               '<div style="display:flex;gap:6px;align-items:center">' +
-                '<button class="btn btn-outline js-rec-go" type="button" data-surah="' + r.surah + '" data-ayah="' + r.ayah + '" style="min-height:38px;padding:4px 10px">سمّع الموضع</button>' +
+                '<button class="btn btn-outline js-rec-go" type="button" data-surah="' + r.surah + '" data-ayah="' + r.ayah + '" style="min-height:44px;padding:4px 10px">سمّع الموضع</button>' +
                 '<button class="review-del js-rec-del" type="button" data-rkey="' + escapeHtml(r.key) + '" aria-label="حذف الموضع">×</button>' +
               '</div>' +
             '</div>';
@@ -1026,11 +1273,11 @@
           '<summary style="cursor:pointer;font-weight:700">سجل الجلسات الأخيرة (' + arN(sum.totalSessions) + ')</summary>' +
           recSessions.map(function (s) {
             return '<div class="note-item">' +
-              '<span>' + escapeHtml(s.surahName) + ' (' + arN(s.fromAyah) + '–' + arN(s.toAyah) + ') · <b>' + arN(s.score) + '%</b></span>' +
+              '<span>' + escapeHtml(s.rangeLabel || (s.surahName + ' (' + s.fromAyah + '–' + s.toAyah + ')')) + ' · <b>' + arN(s.score) + '%</b></span>' +
               '<span class="mut" style="font-size:0.8rem">' + escapeHtml(s.date) + '</span>' +
             '</div>';
           }).join('') +
-          '<button id="btn-clear-sessions" class="btn btn-outline" type="button" style="margin-top:8px;min-height:40px">مسح سجل الجلسات</button>' +
+          '<button id="btn-clear-sessions" class="btn btn-outline" type="button" style="margin-top:8px;min-height:44px">مسح سجل الجلسات</button>' +
         '</details>';
       }
 
@@ -1067,17 +1314,22 @@
     /* تقييم الجلسة: نسبة من الكلمات الصح من أول مرة (التصحيح الذاتي بنص درجة،
        والمكشوف وغير المكتمل بصفر) + قوائم بالمواضع اللي محتاجة مراجعة */
     function renderEvaluation() {
+      // تقييم وتسجيل مرة واحدة فقط لكل تشغيلة (انظر runId أعلاه).
+      if (recordedRunId === runId) return;
+      recordedRunId = runId;
       const { surah, fromAyah, toAyah } = getRange();
       const sObj = quran && quran.surahs ? quran.surahs[surah - 1] : null;
       const surahTitle = sObj ? sObj.name : curSurahName;
       const total = words.length;
       const accepted = words.filter(w => w.status === 'ok' || w.status === 'yellow');
-      const firstTry = accepted.filter(w => !w.revealed && w.reds === 0 && !w.corrected);
-      const corrected = accepted.filter(w => w.corrected);
+      // المعترَض عليه يُحسب صحيحًا من أول مرة، لا تصحيحًا ذاتيًا.
+      const firstTry = accepted.filter(w => !w.revealed && (w.disputed || (w.reds === 0 && !w.corrected)));
+      const corrected = accepted.filter(w => w.corrected && !w.disputed);
       const revealed = words.filter(w => w.revealed);
       const yellows = words.filter(w => w.yellowLabel);
-      const reds = words.filter(w => w.reds > 0);
-      const forgotten = words.filter(w => w.status === 'pending' || w.status === 'red');
+      const reds = words.filter(w => w.reds > 0 && !w.disputed);
+      const forgotten = words.filter(w => (w.status === 'pending' || w.status === 'red') && !w.disputed);
+      const disputedWords = words.filter(w => w.disputed);
       const ayahEls = Array.from(stageEl.querySelectorAll('.t-ayah'));
       let completedAyahs = 0;
       for (const aEl of ayahEls) {
@@ -1085,7 +1337,7 @@
         const ws = words.filter(w => w.ayah === ayah);
         if (ws.length && ws.every(w => w.status === 'ok' || w.status === 'yellow')) completedAyahs++;
       }
-      const score = total ? Math.round(((firstTry.length + corrected.length * 0.5) / total) * 100) : 0;
+      let score = total ? Math.round(((firstTry.length + corrected.length * 0.5) / total) * 100) : 0;
 
       const mistakeMap = {};
       const mistakeItems = [];
@@ -1110,7 +1362,41 @@
           mistakeItems.push({ surah: surah, surahName: surahTitle, ayah: w.ayah, word: w.word, wordText: w.text, label: w.yellowLabel || 'ملاحظة تشكيل/مد' });
         }
       });
-      const reviewCount = mistakeItems.length;
+      /* المشتبه فيه والتجاوز يدخلان الأخطاء المتكررة أيضًا لكن بعلم suspected
+         للمشتبه/غير المؤكد حتى لا يُعرضا كخطأ مؤكد: كلمة حمراء لم تتأكد
+         (reds=0)، وملاحظات skip/uncertain/added غير المحذوفة من المستخدم. */
+      const suspectedWords = words.filter(w => w.status === 'red' && w.reds === 0);
+      suspectedWords.forEach(function (w) {
+        const k = surah + ':' + w.ayah + ':' + w.word;
+        if (!mistakeMap[k]) {
+          mistakeMap[k] = true;
+          mistakeItems.push({ surah: surah, surahName: surahTitle, ayah: w.ayah, word: w.word, wordText: w.text, label: 'موضع مشتبه فيه — راجعه', suspected: true });
+        }
+      });
+      const noteMistakes = sessionNotes.filter(n =>
+        !n.dismissed && ['skip', 'uncertain', 'added'].indexOf(n.kind) >= 0);
+      noteMistakes.forEach(function (n) {
+        const k = (n.surah || surah) + ':' + n.ayah + ':' + (n.word || 0);
+        if (!mistakeMap[k]) {
+          mistakeMap[k] = true;
+          mistakeItems.push({
+            surah: n.surah || surah, surahName: n.surahName || surahTitle,
+            ayah: n.ayah, word: n.word || 0, wordText: n.wordText || '',
+            label: n.label || 'موضع يحتاج تثبيتًا',
+            suspected: n.kind === 'uncertain'
+          });
+        }
+      });
+      let reviewCount = mistakeItems.length;
+      const uncertainCount = mistakeItems.filter(m => m.suspected).length;
+      /* حد أدنى لجلسة ذات معنى: ٥ كلمات حاولها على الأقل أو آية مكتملة واحدة.
+         أقل من ذلك (فتح وإغلاق سريع) لا يُحسب جلسة ولا يكسر/يصنع سلسلة أيام،
+         لكن الملخص يظهر للمستخدم كما هو. */
+      const attemptedWords = words.filter(w =>
+        w.status === 'ok' || w.status === 'yellow' || w.status === 'red' ||
+        w.revealed || w.reds > 0 || w.yellowLabel).length;
+      const meaningfulSession = attemptedWords >= 5 || completedAyahs >= 1;
+      let saveWarning = '';
 
       let badgeText = 'بداية طيبة — واصل المراجعة';
       let badgeCls = 'summary-badge warn';
@@ -1137,19 +1423,32 @@
       }
       if (!worstAyah && forgotten.length) worstAyah = forgotten[0].ayah;
 
-      if (window.NoorTasmieStore && (accepted.length + reds.length + revealed.length + yellows.length > 0)) {
-        window.NoorTasmieStore.recordSession({
+      if (window.NoorTasmieStore && meaningfulSession) {
+        const saved = window.NoorTasmieStore.recordSession({
+          id: 'tasmie-' + runStartedAt + '-' + runId,
           kind: 'tasmie',
           surah: surah,
           surahName: surahTitle,
+          surahs: [surah],
           fromAyah: fromAyah,
           toAyah: toAyah,
           score: score,
           correct: firstTry.length,
           total: total,
           errors: reviewCount,
+          disputed: disputedWords.length,
+          uncertain: uncertainCount,
+          hints: revealed.length,
           mistakeItems: mistakeItems
         });
+        // حلقة الخطأ ← الجدولة: المؤكد يشدّ موعده، وغير المؤكد خفيف،
+        // والمعترَض عليه غير موجود في القائمة أصلًا.
+        if (window.NoorPlan && window.NoorPlan.noteMistakes) {
+          try { window.NoorPlan.noteMistakes(mistakeItems, { source: 'seed-mistake' }); } catch (e) {}
+        }
+        if (saved && saved._writeOk === false) {
+          saveWarning = 'تعذّر حفظ هذه الجلسة على الجهاز (مساحة التخزين ممتلئة غالبًا) — قد تضيع عند إغلاق التطبيق. صدّر نسخة احتياطية أو امسح بيانات قديمة.';
+        }
         renderHistoryAndStats();
       }
 
@@ -1159,21 +1458,92 @@
         '<div class="' + badgeCls + '">' + badgeText + '</div>' +
         '<h3 style="margin:0 0 6px">ملخص جلسة التسميع</h3>' +
         '<div class="summary-kpis">' +
-          '<div class="summary-kpi"><strong>' + arN(score) + '%</strong><span>نسبة الإتقان</span></div>' +
+          '<div class="summary-kpi"><strong id="eval-score">' + arN(score) + '%</strong><span>نسبة الإتقان</span></div>' +
           '<div class="summary-kpi"><strong>' + arN(firstTry.length) + ' / ' + arN(total) + '</strong><span>كلمات صحيحة</span></div>' +
-          '<div class="summary-kpi"><strong>' + arN(reviewCount) + '</strong><span>مواضع للمراجعة</span></div>' +
+          '<div class="summary-kpi"><strong id="eval-review-count">' + arN(reviewCount) + '</strong><span>مواضع للمراجعة</span></div>' +
         '</div>' +
         '<div class="mut" style="margin-top:8px;font-size:0.84rem">آيات مكتملة: ' + arN(completedAyahs) + ' / ' + arN(ayahEls.length) + ' · تصحيح ذاتي: ' + arN(corrected.length) + ' · مكشوف: ' + arN(revealed.length) + '</div>' +
         '<p style="margin:8px 0 0">' + verdict + '</p>' +
+        (!meaningfulSession
+          ? '<div class="mut" style="margin-top:8px;font-size:0.84rem">جلسة قصيرة جدًا — لم تُحسب في سجل الجلسات وسلسلة الأيام (الحد الأدنى ٥ كلمات أو آية مكتملة).</div>'
+          : '') +
+        (saveWarning
+          ? '<div class="t-alert" style="margin-top:10px"><span class="t-alert-ic">!</span><span>' + escapeHtml(saveWarning) + '</span></div>'
+          : '') +
         (worstAyah
           ? '<div class="actions-row"><button id="btn-retry-worst" class="btn btn-gold" type="button">إعادة تسميع أصعب موضع (الآية ' + arN(worstAyah) + ')</button></div>'
           : '') +
         '<div class="mut" style="margin-top:10px;font-size:0.8rem">ملاحظة: تتبّع الكلمات وملاحظات التشكيل والمد مساعدة تجريبية، ولا تقيّم أحكام التجويد ولا تغني عن التلقّي والمشافهة.</div>' +
-        evalList('كلمات أخطأت فيها واحتاجت تصحيحًا', reds.map(fmt)) +
+        (reds.length
+          ? '<div style="margin-top:12px"><b>كلمات أخطأت فيها واحتاجت تصحيحًا (' + arN(reds.length) + ')</b>' +
+            reds.slice(0, 20).map(w =>
+              '<div class="note-item"><span>' + fmt(w) + '</span>' +
+              '<button class="btn btn-outline dispute-btn js-dispute" type="button" data-ayah="' + w.ayah + '" data-word="' + w.word + '">كنت صحيحًا</button></div>'
+            ).join('') +
+            (reds.length > 20 ? '<div class="mut" style="margin-top:6px">وغيرها ' + arN(reds.length - 20) + '…</div>' : '') +
+            '<div class="mut" style="margin-top:6px;font-size:0.82rem">لو المحرك سمعك غلط دوس «كنت صحيحًا»: يُلغى أثر الخطأ من المراجعة والجدولة.</div></div>'
+          : '') +
+        evalList('مواضع اعترضت عليها (كنت صحيحًا)', disputedWords.map(fmt)) +
+        evalList('مواضع مشتبه فيها أو تجاوز (تحتاج مراجعة)', mistakeItems.filter(m => m.suspected || /تجاوز/.test(m.label)).map(m => 'آية ' + arN(m.ayah) + (m.wordText ? ': «' + escapeHtml(m.wordText) + '»' : '') + ' — ' + escapeHtml(m.label))) +
         evalList('ملاحظات التشكيل والمد (أصفر)', yellows.map(w => fmt(w) + ' — ' + escapeHtml(w.yellowLabel))) +
         evalList('كلمات مكشوفة (منسية)', revealed.map(fmt)) +
         evalList('كلمات لم تُكمل', forgotten.map(fmt));
       summaryEl.style.display = 'block';
+      if (window.NoorTasmieRec && window.NoorTasmieRec.supported()) {
+        const recId = lastRecordingId || ('tasmie-' + runStartedAt + '-' + runId);
+        window.NoorTasmieRec.list().then(rows => {
+          const row = rows.filter(r => r.id === recId)[0];
+          if (!row || summaryEl.style.display === 'none') return;
+          const url = URL.createObjectURL(row.blob);
+          recObjectUrls.push(url);
+          const box = document.createElement('div');
+          box.style.marginTop = '12px';
+          box.innerHTML = '<b>تسجيل صوت هذه الجلسة</b> <span class="mut">(' + fmtRecDur(row.durationSec) + ' · ' + fmtRecSize(row.size) + ' — محلي على جهازك)</span>';
+          const audioEl = document.createElement('audio');
+          audioEl.controls = true;
+          audioEl.preload = 'none';
+          audioEl.src = url;
+          audioEl.style.cssText = 'display:block;width:100%;margin-top:6px';
+          box.appendChild(audioEl);
+          summaryEl.appendChild(box);
+        }).catch(() => {});
+      }
+      summaryEl.querySelectorAll('.js-dispute').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const w = words.filter(x => x.ayah === Number(btn.dataset.ayah) && x.word === Number(btn.dataset.word))[0];
+          if (!w || w.disputed) return;
+          w.disputed = true;
+          if (w.status === 'red') w.status = w.yellowLabel ? 'yellow' : 'ok';
+          w.corrected = true;
+          paintWord(w);
+          sessionNotes.forEach(n => {
+            if (n.kind === 'red' && n.ayah === w.ayah && n.word === w.word) n.dismissed = true;
+          });
+          renderNotesLog();
+          if (window.NoorTasmieStore && window.NoorTasmieStore.disputeMistake) {
+            window.NoorTasmieStore.disputeMistake({
+              surah: surah, ayah: w.ayah, word: w.word,
+              sessionId: 'tasmie-' + runStartedAt + '-' + runId,
+              alreadyRecorded: meaningfulSession
+            });
+          }
+          if (meaningfulSession && window.NoorPlan && window.NoorPlan.disputeMistake) {
+            try { window.NoorPlan.disputeMistake({ surah: surah, ayah: w.ayah }); } catch (e) {}
+          }
+          reviewCount = Math.max(0, reviewCount - 1);
+          const rcEl = document.getElementById('eval-review-count');
+          if (rcEl) rcEl.textContent = arN(reviewCount);
+          // إعادة حساب النسبة: المعترَض عليه صحيح كامل لا نصف تصحيح.
+          const acc2 = words.filter(x => x.status === 'ok' || x.status === 'yellow');
+          const ft2 = acc2.filter(x => !x.revealed && (x.disputed || (x.reds === 0 && !x.corrected)));
+          const cor2 = acc2.filter(x => x.corrected && !x.disputed);
+          score = total ? Math.round(((ft2.length + cor2.length * 0.5) / total) * 100) : 0;
+          const scEl = document.getElementById('eval-score');
+          if (scEl) scEl.textContent = arN(score) + '%';
+          btn.outerHTML = '<span class="dispute-done">✓ كنت صحيحًا — أُلغي أثره</span>';
+          renderHistoryAndStats();
+        });
+      });
       const worstBtn = document.getElementById('btn-retry-worst');
       if (worstBtn && worstAyah) {
         worstBtn.addEventListener('click', function () {
@@ -1184,7 +1554,8 @@
 
       /* حفظ مواضع المراجعة محليًا: أخطاء مؤكدة + أصفر + مكشوف + تجاوز */
       const reviewNotes = sessionNotes.filter(n =>
-        !n.dismissed && ['red', 'yellow', 'reveal', 'skip', 'uncertain'].indexOf(n.kind) >= 0);
+        !n.dismissed && ['red', 'yellow', 'reveal', 'skip', 'uncertain'].indexOf(n.kind) >= 0 &&
+        !words.some(w => w.disputed && w.ayah === n.ayah && w.word === n.word));
       if (reviewNotes.length) {
         const list = readReviewList();
         const map = new Map(list.map(x => [x.key, x]));
@@ -1207,7 +1578,7 @@
       const { surah, fromAyah, toAyah } = getRange();
       btnListen.disabled = true;
       try {
-        await startTilawaRun(surah, fromAyah, toAyah);
+        await startTilawaRun(surah, fromAyah, toAyah, true);
       } catch (e) {
         console.error('MIC_ERR', e);
         await stopListening(false);
@@ -1246,19 +1617,20 @@
     });
 
     btnRetryAyah.addEventListener('click', async () => {
-      if (!tilawa || !isListening || !quran) return;
+      if (!tilawa || !isListening || !quran || stopInFlight) return;
       const { surah, fromAyah, toAyah } = getRange();
       const targetAyah = words[ptr]
         ? words[ptr].ayah
         : Math.max(fromAyah, Math.min(toAyah, lastConfirmedAyah || fromAyah));
-      await stopListening(false);
+      recKeepOnSilentStop = true;
+      try { await stopListening(false); } finally { recKeepOnSilentStop = false; }
+      /* إعادة الآية لا تمسح أخطاء المحاولة الأولى من الإحصائيات: reds والمكشوف
+         والأصفر والملاحظات تبقى، فيُحسب الصح بعد الإعادة تصحيحًا ذاتيًا
+         (نصف درجة) لا صحًا من أول مرة، وتبقى المواضع في الأخطاء المتكررة. */
       words.forEach(w => {
         if (w.ayah >= targetAyah) {
+          if (w.reds > 0 || w.revealed) w.corrected = true;
           w.status = 'pending';
-          w.revealed = false;
-          w.reds = 0;
-          w.corrected = false;
-          w.yellowLabel = '';
           paintWord(w);
         }
       });
@@ -1268,7 +1640,6 @@
       jumpNotedFor = -1;
       peekCount = words.filter(w => w.revealed).length;
       updatePeekBadge();
-      sessionNotes = sessionNotes.filter(n => n.ayah < targetAyah);
       renderNotesLog();
       hideAlert();
       markDueWord();
@@ -1405,7 +1776,7 @@
       }).join('');
 
       finderResultEl.innerHTML =
-        '<div class="card" style="border-right:4px solid var(--gold)"><b>آيات محتملة — توجد آيات متشابهة في القرآن:</b></div>' +
+        '<div class="card" style="border-inline-start:4px solid var(--gold)"><b>آيات محتملة — توجد آيات متشابهة في القرآن:</b></div>' +
         cards;
     }
 
@@ -1460,7 +1831,7 @@
       } catch (e) {
         await stopFinder(false);
         finderStatusEl.textContent = 'تعذّر بدء البحث الصوتي';
-        finderResultEl.innerHTML = '<div class="card mut">تعذّر تشغيل الميكروفون أو النموذج: ' + escapeHtml(e.message || e) + '</div>';
+        finderResultEl.innerHTML = '<div class="card mut">' + escapeHtml(tilawa ? 'تعذّر فتح الميكروفون — اتأكد من إذن الميكروفون وجرّب تاني.' : window.NoorModelLoader.describeError(e)) + '</div>';
       }
     }
 
@@ -1475,20 +1846,12 @@
 
         return;
       }
-      let isCached = false;
-      try {
-        if ('caches' in window) {
-          const keys = await caches.keys();
-          for (const k of keys) {
-            const c = await caches.open(k);
-            const hit = await c.match('https://tilawa.dev/v3/models/tilawa-v3-lite-c16-l256-int8/1/model.onnx');
-            if (hit) { isCached = true; break; }
-          }
-        }
-      } catch (e) {}
+      // The SDK caches under synthetic tilawa.models keys, never the
+      // download URL — checking the URL here always reported uncached.
+      const isCached = await window.NoorModelLoader.isModelCached();
       hintEl.textContent = isCached
-        ? 'جاهز للعمل دون إنترنت (محفوظ محليًا في المتصفح).'
-        : 'يُحفظ النموذج تلقائيًا في المتصفح عند التشغيل الأول للعمل لاحقًا دون إنترنت.';
+        ? 'النموذج محفوظ في المتصفح — التسميع يعمل دون إنترنت.'
+        : 'أول مرة على الويب: يُنزَّل النموذج مرة واحدة (حوالي ٣٣ ميجا) من tilawa.dev ويُحفظ في المتصفح ليعمل بعدها دون إنترنت. صوتك لا يغادر جهازك.';
     }
 
     /* ===== زر الرجوع: زي باقي صفحات التطبيق =====
@@ -1522,6 +1885,7 @@
       } catch (e) {}
     })();
     window.addEventListener('pagehide', () => {
+      try { if (window.NoorTasmieRec) window.NoorTasmieRec.stopAndSave(); } catch (e) {}
       try { if (activeMic) activeMic.stop(); } catch (e) {}
       try { if (finderMic) finderMic.stop(); } catch (e) {}
     });
@@ -1535,6 +1899,7 @@
 
     renderReviewList();
     renderHistoryAndStats();
+    initRecordingUi();
     updateOfflineModelHint();
     if (new URLSearchParams(location.search).get('mode') === 'finder') {
       switchMode('finder');

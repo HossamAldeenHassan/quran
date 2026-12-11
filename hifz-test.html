@@ -2,6 +2,15 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
+  <!-- Progressive CSP. 'unsafe-inline' (script+style) is required by
+       inline handlers/styles and the importmap/inline module script;
+       there is no Alpine. ONNX Runtime Web needs 'wasm-unsafe-eval'
+       to compile its WASM and may spawn pthread workers (worker-src
+       'self' blob:). Plain 'unsafe-eval' is NOT granted: no eval/
+       Function constructor exists in the bundled tilawa/ORT code
+       (verified by grep). Model fetch: bundled same-origin models/ when present
+       (APK), else one-time download from tilawa.dev (js/model-loader.js). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'self' https://tilawa.dev; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="google" content="notranslate">
   <meta name="theme-color" content="#0b3d2e">
@@ -9,6 +18,9 @@
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
   <script src="./js/tasmie-store.js"></script>
+  <script src="./js/model-loader.js"></script>
+  <script src="./js/hifz-plan.js"></script>
+  <script src="./js/muta-drills.js"></script>
   <style>
     .seg { display: grid; grid-auto-flow: column; gap: 8px; margin: 10px 0; }
     .seg button { min-height: 46px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-family: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer; padding: 6px 4px; -webkit-tap-highlight-color: transparent; }
@@ -16,7 +28,7 @@
     .q-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 0.9rem; }
     .q-bar { height: 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; margin-top: 10px; }
     .q-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #d4af37, #14604a); transition: width 0.3s ease; }
-    .q-ayah { font-family: 'DigitalKhatt', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; font-size: 1.45rem; line-height: 2.25; word-spacing: 0.12em; }
+    .q-ayah { font-family: 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; font-size: var(--fs); line-height: 2.25; word-spacing: 0.12em; }
     .q-word { display: inline-block; padding: 2px 5px; margin: 2px; border-radius: 6px; transition: all 0.15s ease; }
     .q-word.masked { filter: blur(7px); opacity: 0.3; user-select: none; }
     .q-word.ok { background: rgba(31,138,91,0.22); color: var(--primary); font-weight: 700; }
@@ -26,7 +38,7 @@
     body.dark .q-word.ok { color: #8af0bf; }
     body.dark .q-word.err { color: #ff8a80; background: rgba(224,90,74,0.28); }
     body.dark .q-word.err-h { color: #f6dc84; }
-    .opt { display: block; width: 100%; text-align: right; margin-top: 10px; min-height: 52px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-family: 'DigitalKhatt', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; font-size: 1.2rem; font-weight: 700; padding: 10px 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: all 0.15s ease; }
+    .opt { display: block; width: 100%; text-align: start; margin-top: 10px; min-height: 52px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-family: 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; font-size: calc(var(--fs) * 0.85); font-weight: 700; padding: 10px 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: all 0.15s ease; }
     .opt.correct { background: rgba(31,138,91,0.20); border-color: #1f8a5b; color: var(--primary); }
     .opt.wrong { background: rgba(192,57,43,0.18); border-color: #c0392b; color: #b3261e; }
     .opt:disabled { opacity: 0.85; }
@@ -34,14 +46,35 @@
     body.dark .opt.wrong { color: #ff8a80; }
     .res-big { direction: ltr; font-size: 2.6rem; font-weight: 800; color: var(--accent); text-align: center; margin: 6px 0; }
     .res-sub { text-align: center; color: var(--muted); margin-bottom: 10px; }
-    .rev-row { font-family: 'DigitalKhatt', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; border: 1px solid var(--border); background: var(--surface-2); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+    .rev-row { font-family: 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; border: 1px solid var(--border); background: var(--surface-2); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
     .rev-row b { color: #b3261e; }
     .rev-row s { color: var(--muted); }
     .hint-strip[hidden] { display: none !important; }
     .q-word.peek { filter: none; opacity: 1; background: rgba(212,175,55,0.35); outline: 1px dashed var(--gold); }
     .q-word.due { outline: 2px dashed var(--gold); outline-offset: 1px; }
     .q-word.revealed { outline: 1px dashed var(--gold); outline-offset: 1px; }
+    /* غير مؤكد: رمادي هادئ، لا أحمر ولا إيقاف للمؤشر */
+    .q-word.uncertain { background: rgba(120,120,120,0.28); color: var(--muted); outline: 1px dashed rgba(120,120,120,0.8); outline-offset: 1px; }
+    body.dark .q-word.uncertain { background: rgba(180,180,180,0.22); }
+    .dispute-btn { min-height: 44px; padding: 4px 12px; }
+    .dispute-done { color: var(--primary); font-weight: 700; font-size: 0.85rem; }
+    /* تدريبات المتشابهات والاسترجاع (js/muta-drills.js) */
+    .muta-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    @media (max-width: 600px) { .muta-cols { grid-template-columns: 1fr; } }
+    .muta-col { border: 1px solid var(--border); background: var(--surface-2); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+    .diff-hl { background: rgba(212,175,55,0.45); border-radius: 5px; padding: 0 3px; font-weight: 800; }
+    .hide-ayah { border: 1px solid var(--border); background: var(--surface-2); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+    .hide-ayah .q-ayah { font-size: calc(var(--fs) * 0.92); }
     .hint-strip { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; font-weight: 700; color: var(--accent); font-size: 0.88rem; }
+    /* 540px viewport right-edge clipping guard (same audit as
+       tarteel): grid/flex children and long selects must shrink
+       inside the card instead of pushing it past the edge. */
+    main, .card, .hint-strip, .rev-row { max-width: 100%; box-sizing: border-box; }
+    .seg > *, .q-head > * { min-width: 0; }
+    .seg button { width: 100%; overflow-wrap: anywhere; }
+    select { width: 100%; max-width: 100%; box-sizing: border-box; }
+    .opt, .q-ayah { overflow-wrap: anywhere; }
+    .topbar { flex-wrap: wrap; }
   </style>
   <script type="importmap">
   {
@@ -89,6 +122,25 @@
         <div class="actions-row">
           <button id="btn-start" class="btn btn-gold" type="button">ابدأ الاختبار</button>
         </div>
+        <p class="mut" id="model-status" style="font-size:0.84rem;margin:8px 0 0">جاري تجهيز نموذج التسميع…</p>
+        <div class="sec-head" style="margin-top:16px">تدريبات بلا ميكروفون</div>
+        <p class="mut" style="font-size:0.84rem;margin:0 0 4px">من أخطائك ومواضعك المستحقة أولًا: متشابهات تتلخبط فيها، واسترجاع متنوع وإخفاء تدريجي بتلميحات محسوبة.</p>
+        <div class="actions-row">
+          <button id="btn-muta" class="btn btn-outline" type="button">تدريبات المتشابهات</button>
+          <button id="btn-retrieval" class="btn btn-outline" type="button">اختبارات استرجاع متنوعة</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2 style="margin:0 0 6px;font-size:1.1rem">كيف يعمل الاختبار</h2>
+        <ul class="how-list">
+          <li>اختر المدى أولًا: سورة أو جزء أو حزب أو ربع، ثم طريقة الاختبار.</li>
+          <li>الاختبار ١٠ أسئلة من المدى الذي اخترته.</li>
+          <li><b>تسميع بالصوت:</b> يظهر أول كل آية وتكمّل الباقي بصوتك، والغلط يتعلّم بالأحمر ولا يتقدّم المؤشر حتى تصحّحه.</li>
+          <li><b>اختيار من متعدد:</b> اختر التكملة الصحيحة من الاختيارات المعروضة.</li>
+          <li>زر «ورّيني الكلمات» يكشف الكلمات، والكلمات المكشوفة تُحسب في النتيجة.</li>
+          <li>في النهاية تظهر نتيجتك ومواضع أخطائك لمراجعتها، وتُحفظ أخطاؤك لتظهر أولًا في تدريبات المتشابهات والاسترجاع.</li>
+          <li>حجم خط الآيات يتبع إعداد «حجم خط القرآن» في إعدادات التطبيق.</li>
+        </ul>
       </div>
       <div id="hifz-streak-box"></div>
     </section>
@@ -105,8 +157,16 @@
       <div id="q-stage" class="card"></div>
       <div class="actions-row">
         <button id="btn-peek" class="btn btn-outline" type="button">ورّيني الكلمات</button>
+        <button id="btn-dispute" class="btn btn-outline" type="button" hidden>كنت صحيحًا</button>
         <button id="btn-quit" class="btn btn-outline" type="button">إنهاء وعرض النتيجة</button>
       </div>
+    </section>
+
+    <section id="drills" hidden>
+      <div class="actions-row" style="margin-bottom:10px">
+        <button id="btn-drills-back" class="btn btn-outline" type="button">رجوع لاختبار الحفظ</button>
+      </div>
+      <div id="drills-stage"></div>
     </section>
 
     <section id="result" hidden></section>
@@ -123,12 +183,18 @@
     const btnStart = el('btn-start'), btnQuit = el('btn-quit');
     const stageEl = el('q-stage'), qCount = el('q-count'), qScore = el('q-score'), qBar = el('q-bar-fill');
     const qAlert = el('q-alert');
+    const modelStatusEl = el('model-status');
 
     let quran = null;
     let tilawa = null, tilawaLoading = null;
     let session = null, mic = null;
 
-    const S = { scope: 'surah', mode: 'voice', qs: [], i: 0, score: 0, wrong: [], errors: 0, running: false, notes: [], run: [], completed: 0 };
+    const S = { scope: 'surah', mode: 'voice', qs: [], i: 0, score: 0, wrong: [], errors: 0, running: false, notes: [], run: [], completed: 0, runId: 0, startedAt: 0, finished: false };
+    /* منع الازدواج: إنهاء واحد لكل اختبار (finished + runId)، ومؤقّتات
+       الإنهاء التلقائي والانتقال بين أسئلة الاختيار من متعدد قابلة للإلغاء
+       حتى لا يكمل الاختبار فوق شاشة النتيجة بعد إنهاء/رجوع أثناء التأخير. */
+    let mcqTimer = null;
+    let autoFinishTimer = null;
 
     const TOTAL_Q = 10;
 
@@ -170,7 +236,7 @@
           const txt = displayText(s.number, a);
           out.push({
             surah: s.number, surahName: s.name, ayah: a.numberInSurah,
-            juz: a.juz, hq: a.hizbQuarter, text: txt, words: splitWords(txt)
+            juz: a.juz, hq: a.hizbQuarter, page: a.page, text: txt, words: splitWords(txt)
           });
         });
       });
@@ -256,6 +322,7 @@
     }
 
     function renderMcq() {
+      if (S.finished) return;
       const q = S.qs[S.i];
       if (!q) return finish();
       qCount.textContent = 'سؤال ' + arN(S.i + 1) + ' من ' + arN(S.qs.length);
@@ -281,6 +348,7 @@
     }
 
     function answerMcq(k) {
+      if (S.finished) return;
       const q = S.qs[S.i];
       if (!q || q.answered) return;
       q.answered = true;
@@ -299,7 +367,14 @@
         S.wrong.push({ q, chosen });
       }
       qScore.textContent = arN(S.score) + ' صح';
-      setTimeout(() => { S.i++; renderMcq(); }, ok ? 550 : 1200);
+      const myRun = S.runId;
+      if (mcqTimer) clearTimeout(mcqTimer);
+      mcqTimer = setTimeout(() => {
+        mcqTimer = null;
+        if (S.finished || myRun !== S.runId) return;
+        S.i++;
+        renderMcq();
+      }, ok ? 550 : 1200);
     }
 
     /* ============ تسميع بالصوت ============ */
@@ -307,20 +382,40 @@
       if (tilawa) return Promise.resolve(tilawa);
       if (tilawaLoading) return tilawaLoading;
       tilawaLoading = (async () => {
-        const mod = await import('@tilawa/core/web');
-        tilawa = await mod.createTilawa({
-          tier: 'lite',
-          assetBase: new URL('./', location.href).href,
-          wasmPaths: new URL('./lib/tilawa/ort/', location.href).href,
-          providers: ['wasm'],
-          telemetry: false,
-          onProgress: p => {
-            const pct = Math.round((p.fraction || 0) * 100);
-            qAlert.hidden = false;
-            qAlert.textContent = 'جاري تجهيز النموذج ' + arN(pct) + '%';
-          }
-        });
-        return tilawa;
+        try {
+          const mod = await import('@tilawa/core/web');
+          // Local bundled model (APK) if present, else one-time
+          // download from tilawa.dev — see js/model-loader.js. Forcing
+          // same-origin here 404'd on GitHub Pages (no models/ in repo).
+          const src = await window.NoorModelLoader.resolveAssetBase();
+          tilawa = await mod.createTilawa({
+            tier: 'lite',
+            assetBase: src.base,
+            wasmPaths: new URL('./lib/tilawa/ort/', location.href).href,
+            providers: ['wasm'],
+            telemetry: false,
+            onProgress: p => {
+              const t = window.NoorModelLoader.progressText(p, src.source);
+              qAlert.hidden = false;
+              qAlert.textContent = t;
+              if (modelStatusEl) modelStatusEl.textContent = t;
+            }
+          });
+          qAlert.hidden = false;
+          qAlert.textContent = 'النموذج جاهز — دوس «ابدأ الاختبار»';
+          if (modelStatusEl) modelStatusEl.textContent = 'النموذج جاهز ويعمل محليًا على جهازك.';
+          return tilawa;
+        } catch (e) {
+          // Reset so the next attempt retries instead of re-throwing a
+          // cached rejection forever.
+          tilawaLoading = null;
+          console.error('TILAWA_ERR', e);
+          qAlert.hidden = false;
+          qAlert.textContent = window.NoorModelLoader.describeError(e) +
+            ' دوس «ابدأ الاختبار» تاني للمحاولة من جديد.';
+          if (modelStatusEl) modelStatusEl.textContent = qAlert.textContent;
+          throw e;
+        }
       })();
       return tilawaLoading;
     }
@@ -379,7 +474,7 @@
         return {
           ayah: Number(p[1]), word: Number(p[2]), el, text: el.textContent.trim(),
           prompt: Number(p[2]) === 1,
-          status: 'pending', revealed: false, reds: 0, corrected: false, yellowLabel: ''
+          status: 'pending', revealed: false, reds: 0, corrected: false, yellowLabel: '', uncertain: false, disputed: false
         };
       });
       ptr = 0;
@@ -397,7 +492,8 @@
 
     function paintWord(w) {
       const el = w.el;
-      el.classList.remove('ok', 'err', 'err-h', 'peek', 'due', 'revealed');
+      el.classList.remove('ok', 'err', 'err-h', 'peek', 'due', 'revealed', 'uncertain');
+      if (w.uncertain && w.status === 'pending') el.classList.add('uncertain');
       if (w.status === 'ok') { el.classList.remove('masked'); el.classList.add('ok'); }
       else if (w.status === 'yellow') { el.classList.remove('masked'); el.classList.add('err-h'); }
       else if (w.status === 'red') { el.classList.remove('masked'); el.classList.add('err'); }
@@ -444,6 +540,8 @@
     }
 
     function promptRepeat(w, cls) {
+      const bd = el('btn-dispute');
+      if (bd) bd.hidden = !(w.reds > 0 && !w.disputed);
       showQAlert(cls === 'omitted_word'
         ? 'نسيت كلمة في الآية ' + arN(w.ayah) + ' — قولها عشان تكمّل، أو دوس «ورّيني الكلمات»'
         : redLabel(cls) + ' في الآية ' + arN(w.ayah) + ' — أعِد الكلمة المعلّمة صح');
@@ -485,15 +583,21 @@
       }
       if (i > ptr) ptr = i;
       while (ptr < words.length && (words[ptr].status === 'ok' || words[ptr].status === 'yellow')) ptr++;
+      const bd2 = el('btn-dispute');
+      if (bd2 && (!words[ptr] || words[ptr].status !== 'red')) bd2.hidden = true;
       furthestHeard = Math.max(furthestHeard, ptr - 1);
       markDueWord();
       refreshProgress();
     }
 
     function maybeAutoFinish() {
-      if (S.running && words.length && ptr >= words.length && !autoFinishing) {
+      if (S.running && words.length && ptr >= words.length && !autoFinishing && !S.finished) {
         autoFinishing = true;
-        setTimeout(() => { finish(); }, 500);
+        const myRun = S.runId;
+        autoFinishTimer = setTimeout(() => {
+          autoFinishTimer = null;
+          if (!S.finished && myRun === S.runId) finish();
+        }, 500);
       }
     }
 
@@ -543,6 +647,41 @@
       maybeAutoFinish();
     }
 
+    /* منخفض الثقة (suspected/uncertain): رمادي «غير مؤكد»، لا يوقف
+       المؤشر أبدًا ولا يُحسب خطأً مؤكدًا؛ يُسجَّل للمراجعة فقط. */
+    function markUncertain(idx) {
+      if (idx < 0 || idx > ptr + SPAN_LOOKAHEAD) return;
+      const w = words[idx];
+      if (!w || w.disputed) return;
+      w.uncertain = true;
+      w.el.title = 'غير مؤكد — راجعه';
+      paintWord(w);
+      markDueWord();
+      addNote('uncertain', w, 'موضع غير مؤكد — راجعه');
+    }
+
+    /* «كنت صحيحًا» أثناء الاختبار: اعتراض على أحمر مؤكد عند المؤشر. */
+    function disputeCurrentRed() {
+      const w = words[ptr];
+      if (!w || w.status !== 'red' || w.reds === 0 || w.disputed) return;
+      w.disputed = true;
+      w.corrected = true;
+      w.status = w.yellowLabel ? 'yellow' : 'ok';
+      paintWord(w);
+      S.notes = S.notes.filter(n => !(n.kind === 'red' && n.ayah === w.ayah && n.word === w.word));
+      if (window.NoorTasmieStore && window.NoorTasmieStore.disputeMistake) {
+        window.NoorTasmieStore.disputeMistake({ alreadyRecorded: false });
+      }
+      const bd = el('btn-dispute');
+      if (bd) bd.hidden = true;
+      showQAlert('تمام — حُسبت صحيحة، كمّل');
+      ptr++;
+      acceptThrough(furthestHeard);
+      markDueWord();
+      refreshProgress();
+      maybeAutoFinish();
+    }
+
     function onChecker(ev, surah) {
       const loc = ev.location || {};
       if (loc.surah && loc.surah !== surah) return;
@@ -550,6 +689,7 @@
       const idx = loc.word ? wordIndex(loc.ayah, loc.word) : -1;
 
       if (isYellowCls(cls)) {
+        if (ev.state === 'uncertain' || ev.state === 'suspected') { markUncertain(idx); return; }
         if (ev.state !== 'confirmed' || idx < 0 || idx > ptr + SPAN_LOOKAHEAD) return;
         const w = words[idx];
         if (!w.yellowLabel) {
@@ -583,6 +723,8 @@
             ptr++;
             acceptThrough(furthestHeard);
           }
+          const bd3 = el('btn-dispute');
+          if (bd3) bd3.hidden = true;
           showQAlert('✓ رجعت صح — كمّل');
           markDueWord();
           maybeAutoFinish();
@@ -590,10 +732,11 @@
         return;
       }
 
-      if (ev.state === 'uncertain') {
-        if (idx >= 0 && idx <= ptr + SPAN_LOOKAHEAD) addNote('uncertain', words[idx], 'موضع غير مؤكد — راجعه');
+      if (ev.state === 'uncertain' || ev.state === 'suspected') {
+        markUncertain(idx);
         return;
       }
+      if (ev.state !== 'confirmed') return;
 
       if (idx < 0) {
         if (cls === 'skipped_passage' && ev.state === 'confirmed' && words[ptr]) {
@@ -606,11 +749,10 @@
       }
       if (idx > ptr + SPAN_LOOKAHEAD) return;
       const w = words[idx];
-      if (ev.state === 'confirmed') {
-        w.reds++;
-        S.errors++;
-        addNote('red', w, redLabel(cls));
-      }
+      if (w.disputed) return; // اعترض عليها المستخدم: لا تُعاد حمراء
+      w.reds++;
+      S.errors++;
+      addNote('red', w, redLabel(cls));
       if (w.status !== 'red') {
         w.status = 'red';
         paintWord(w);
@@ -622,7 +764,7 @@
       markDueWord();
       w.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       promptRepeat(w, cls);
-      buzz(ev.state === 'confirmed' ? [90, 70, 90] : [60]);
+      buzz([90, 70, 90]);
     }
 
     async function startVoice() {
@@ -663,8 +805,14 @@
     /* ============ التحكم ============ */
     async function startQuiz() {
       setupEl.hidden = true; resEl.hidden = true; quizEl.hidden = false;
+      if (mcqTimer) { clearTimeout(mcqTimer); mcqTimer = null; }
+      if (autoFinishTimer) { clearTimeout(autoFinishTimer); autoFinishTimer = null; }
+      S.runId++;
+      S.startedAt = Date.now();
+      S.finished = false;
       S.i = 0; S.score = 0; S.wrong = []; S.errors = 0; S.completed = 0; S.notes = [];
       el('btn-peek').style.display = S.mode === 'voice' ? '' : 'none';
+      el('btn-dispute').hidden = true;
       if (S.mode === 'mcq') {
         S.qs = buildMcq();
         if (!S.qs.length) { finish(); return; }
@@ -703,31 +851,43 @@
           (top
             ? '<div class="rec-err-item">' +
                 '<div><b>أكثر موضع للمراجعة: ' + esc(top.surahName) + ' · آية ' + arN(top.ayah) + '</b>' +
-                  '<div class="mut" style="font-size:0.82rem"><span class="rec-count-badge">' + (top.count > 1 ? ('تكرر ' + arN(top.count) + ' مرات') : 'مرة واحدة') + '</span></div>' +
+                  '<div class="mut" style="font-size:0.82rem">' + esc(top.label || 'يحتاج مراجعة') + (top.suspected ? ' · <span class="rec-count-badge">مشتبه فيه — غير مؤكد</span>' : '') + ' · <span class="rec-count-badge">' + (top.count > 1 ? ('تكرر ' + arN(top.count) + ' مرات') : 'مرة واحدة') + '</span></div>' +
                 '</div>' +
-                '<a class="btn btn-outline" style="min-height:38px;padding:4px 10px" href="./tarteel-test.html?surah=' + top.surah + '&from=' + top.ayah + '&to=' + top.ayah + '">سمّع الموضع</a>' +
+                '<a class="btn btn-outline" style="min-height:44px;padding:4px 10px" href="./tarteel-test.html?surah=' + top.surah + '&from=' + top.ayah + '&to=' + top.ayah + '">سمّع الموضع</a>' +
               '</div>'
             : '') +
         '</div>';
     }
 
     async function finish() {
+      // إنهاء وتسجيل مرة واحدة فقط: الإنهاء التلقائي واليدوي والرجوع
+      // داخل نفس النافذة لا يصنعون إلا نتيجة وجلسة واحدة.
+      if (S.finished) return;
+      S.finished = true;
+      if (mcqTimer) { clearTimeout(mcqTimer); mcqTimer = null; }
+      if (autoFinishTimer) { clearTimeout(autoFinishTimer); autoFinishTimer = null; }
+      autoFinishing = false;
       await stopVoice();
       quizEl.hidden = true; resEl.hidden = false;
-      const total = S.mode === 'mcq' ? S.qs.length : S.run.length;
+      /* مقام الاختيار من متعدد = الأسئلة التي أُجيب عنها فعلًا، لا العشرة كلها:
+         الخروج المبكر بعد ٣ إجابات صحيحة نتيجة ٣/٣ لا ٣/١٠. */
+      const answeredQs = S.mode === 'mcq' ? S.qs.filter(q => q.answered) : [];
+      const total = S.mode === 'mcq' ? answeredQs.length : S.run.length;
       const right = S.mode === 'mcq' ? S.score : S.completed;
       const pct = total ? Math.round((right / total) * 100) : 0;
+      let saveWarning = '';
 
       if (S.mode === 'voice' && words.length) {
         const totalW = words.length;
         const accepted = words.filter(w => w.status === 'ok' || w.status === 'yellow');
-        const firstTry = accepted.filter(w => !w.revealed && w.reds === 0 && !w.corrected);
-        const corrected = accepted.filter(w => w.corrected);
+        const firstTry = accepted.filter(w => !w.revealed && (w.disputed || (w.reds === 0 && !w.corrected)));
+        const corrected = accepted.filter(w => w.corrected && !w.disputed);
         const revealed = words.filter(w => w.revealed);
         const yellows = words.filter(w => w.yellowLabel);
-        const reds = words.filter(w => w.reds > 0);
-        const forgotten = words.filter(w => w.status === 'pending' || w.status === 'red');
-        const score = totalW ? Math.round(((firstTry.length + corrected.length * 0.5) / totalW) * 100) : 0;
+        const reds = words.filter(w => w.reds > 0 && !w.disputed);
+        const forgotten = words.filter(w => (w.status === 'pending' || w.status === 'red') && !w.disputed);
+        const disputedWords = words.filter(w => w.disputed);
+        let score = totalW ? Math.round(((firstTry.length + corrected.length * 0.5) / totalW) * 100) : 0;
 
         let badgeText = 'بداية طيبة — واصل المراجعة';
         let badgeCls = 'summary-badge warn';
@@ -779,21 +939,59 @@
             mistakeItems.push({ surah: surahNum, surahName: surahTitle, ayah: w.ayah, word: w.word, wordText: w.text, label: w.yellowLabel || 'ملاحظة تشكيل/مد' });
           }
         });
-        const reviewTotal = mistakeItems.length;
+        /* المشتبه فيه والتجاوز في الأخطاء المتكررة بعلم suspected للمشتبه/
+           غير المؤكد، لا كخطأ مؤكد (نفس سياسة صفحة التسميع). */
+        words.filter(w => w.status === 'red' && w.reds === 0).forEach(function (w) {
+          const k = surahNum + ':' + w.ayah + ':' + w.word;
+          if (!mistakeMap[k]) {
+            mistakeMap[k] = true;
+            mistakeItems.push({ surah: surahNum, surahName: surahTitle, ayah: w.ayah, word: w.word, wordText: w.text, label: 'موضع مشتبه فيه — راجعه', suspected: true });
+          }
+        });
+        (S.notes || []).filter(n => ['skip', 'uncertain', 'added'].indexOf(n.kind) >= 0).forEach(function (n) {
+          const k = surahNum + ':' + n.ayah + ':' + (n.word || 0);
+          if (!mistakeMap[k]) {
+            mistakeMap[k] = true;
+            mistakeItems.push({
+              surah: surahNum, surahName: surahTitle, ayah: n.ayah, word: n.word || 0,
+              wordText: n.wordText || '', label: n.label || 'موضع يحتاج تثبيتًا',
+              suspected: n.kind === 'uncertain'
+            });
+          }
+        });
+        let reviewTotal = mistakeItems.length;
+        const uncertainCount = mistakeItems.filter(m => m.suspected).length;
+        /* حد أدنى لجلسة ذات معنى: ٥ كلمات حاولها أو آية مكتملة واحدة؛
+           أقل من ذلك لا يُحسب جلسة ولا يصنع سلسلة أيام. */
+        const attemptedWords = words.filter(w =>
+          w.status === 'ok' || w.status === 'yellow' || w.status === 'red' ||
+          w.revealed || w.reds > 0 || w.yellowLabel).length;
+        const meaningfulSession = attemptedWords >= 5 || S.completed >= 1;
 
-        if (window.NoorTasmieStore && (accepted.length + reds.length + revealed.length + yellows.length > 0)) {
-          window.NoorTasmieStore.recordSession({
+        if (window.NoorTasmieStore && meaningfulSession) {
+          const saved = window.NoorTasmieStore.recordSession({
+            id: 'hifz-' + S.startedAt + '-' + S.runId,
             kind: 'hifz-voice',
             surah: surahNum,
             surahName: surahTitle,
+            surahs: [surahNum],
             fromAyah: S.run[0].ayah,
             toAyah: S.run[S.run.length - 1].ayah,
             score: score,
             correct: firstTry.length,
             total: totalW,
             errors: reviewTotal,
+            disputed: disputedWords.length,
+            uncertain: uncertainCount,
+            hints: revealed.length,
             mistakeItems: mistakeItems
           });
+          if (window.NoorPlan && window.NoorPlan.noteMistakes) {
+            try { window.NoorPlan.noteMistakes(mistakeItems, { source: 'seed-mistake' }); } catch (e) {}
+          }
+          if (saved && saved._writeOk === false) {
+            saveWarning = 'تعذّر حفظ هذه الجلسة على الجهاز (مساحة التخزين ممتلئة غالبًا) — قد تضيع عند إغلاق التطبيق. صدّر نسخة احتياطية أو امسح بيانات قديمة.';
+          }
         }
 
         const fmt = w => 'الآية ' + arN(w.ayah) + ': <b>«' + esc(w.text) + '»</b>';
@@ -801,12 +999,14 @@
           '<div class="' + badgeCls + '">' + badgeText + '</div>' +
           '<h2 style="margin:0 0 6px;font-size:1.15rem">ملخص اختبار الحفظ</h2>' +
           '<div class="summary-kpis">' +
-            '<div class="summary-kpi"><strong>' + arN(score) + '%</strong><span>نسبة الإتقان</span></div>' +
+            '<div class="summary-kpi"><strong id="eval-score">' + arN(score) + '%</strong><span>نسبة الإتقان</span></div>' +
             '<div class="summary-kpi"><strong>' + arN(firstTry.length) + ' / ' + arN(totalW) + '</strong><span>كلمات صحيحة</span></div>' +
-            '<div class="summary-kpi"><strong>' + arN(reviewTotal) + '</strong><span>مواضع للمراجعة</span></div>' +
+            '<div class="summary-kpi"><strong id="eval-review-count">' + arN(reviewTotal) + '</strong><span>مواضع للمراجعة</span></div>' +
           '</div>' +
           '<div class="mut" style="margin-top:8px;font-size:0.84rem">آيات مكتملة: ' + arN(right) + ' / ' + arN(total) + ' · تصحيح ذاتي: ' + arN(corrected.length) + ' · مكشوف: ' + arN(revealed.length) + '</div>' +
           '<p style="margin:8px 0">' + verdict + '</p>' +
+          (!meaningfulSession ? '<div class="mut" style="margin:8px 0;font-size:0.84rem">جلسة قصيرة جدًا — لم تُحسب في سجل الجلسات وسلسلة الأيام (الحد الأدنى ٥ كلمات أو آية مكتملة).</div>' : '') +
+          (saveWarning ? '<div class="rev-row" style="border-color:#c0392b;margin:8px 0">' + esc(saveWarning) + '</div>' : '') +
           '<div class="actions-row">' +
             (worstAyah ? '<a class="btn btn-gold" href="./tarteel-test.html?surah=' + surahNum + '&from=' + worstAyah + '&to=' + worstAyah + '">إعادة تسميع أصعب موضع (الآية ' + arN(worstAyah) + ')</a>' : '') +
             '<button class="btn ' + (worstAyah ? 'btn-outline' : 'btn-gold') + '" type="button" id="btn-again">اختبار تاني</button>' +
@@ -814,16 +1014,72 @@
           '</div>' +
           '<div class="mut" style="margin-top:10px;font-size:0.8rem">ملاحظة: تتبّع الكلمات وملاحظات التشكيل والمد مساعدة تجريبية، ولا تقيّم أحكام التجويد ولا تغني عن التلقّي والمشافهة.</div>' +
         '</div>';
-        html += evalRows('كلمات أخطأت فيها واحتاجت تصحيحًا', reds.map(fmt));
+        if (reds.length) {
+          html += '<div class="card"><h3 style="margin-top:0">كلمات أخطأت فيها واحتاجت تصحيحًا (' + arN(reds.length) + ')</h3>' +
+            reds.slice(0, 20).map(w =>
+              '<div class="rev-row" style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><span>' + fmt(w) + '</span>' +
+              '<button class="btn btn-outline dispute-btn js-dispute" type="button" data-ayah="' + w.ayah + '" data-word="' + w.word + '">كنت صحيحًا</button></div>'
+            ).join('') +
+            '<div class="mut" style="margin-top:6px;font-size:0.82rem">لو المحرك سمعك غلط دوس «كنت صحيحًا»: يُلغى أثر الخطأ من المراجعة والجدولة.</div></div>';
+        }
+        html += evalRows('مواضع اعترضت عليها (كنت صحيحًا)', disputedWords.map(fmt));
         html += evalRows('ملاحظات التشكيل والمد (أصفر)', yellows.map(w => fmt(w) + ' — ' + esc(w.yellowLabel)));
         html += evalRows('كلمات مكشوفة (منسية)', revealed.map(fmt));
         html += evalRows('كلمات لم تُكمل', forgotten.map(fmt));
         resEl.innerHTML = html;
+        resEl.querySelectorAll('.js-dispute').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const w = words.filter(x => x.ayah === Number(btn.dataset.ayah) && x.word === Number(btn.dataset.word))[0];
+            if (!w || w.disputed) return;
+            w.disputed = true;
+            if (w.status === 'red') w.status = w.yellowLabel ? 'yellow' : 'ok';
+            w.corrected = true;
+            paintWord(w);
+            if (window.NoorTasmieStore && window.NoorTasmieStore.disputeMistake) {
+              window.NoorTasmieStore.disputeMistake({
+                surah: surahNum, ayah: w.ayah, word: w.word,
+                sessionId: 'hifz-' + S.startedAt + '-' + S.runId,
+                alreadyRecorded: meaningfulSession
+              });
+            }
+            if (meaningfulSession && window.NoorPlan && window.NoorPlan.disputeMistake) {
+              try { window.NoorPlan.disputeMistake({ surah: surahNum, ayah: w.ayah }); } catch (e) {}
+            }
+            reviewTotal = Math.max(0, reviewTotal - 1);
+            const rcEl = el('eval-review-count');
+            if (rcEl) rcEl.textContent = arN(reviewTotal);
+            const acc2 = words.filter(x => x.status === 'ok' || x.status === 'yellow');
+            const ft2 = acc2.filter(x => !x.revealed && (x.disputed || (x.reds === 0 && !x.corrected)));
+            const cor2 = acc2.filter(x => x.corrected && !x.disputed);
+            score = totalW ? Math.round(((ft2.length + cor2.length * 0.5) / totalW) * 100) : 0;
+            const scEl = el('eval-score');
+            if (scEl) scEl.textContent = arN(score) + '%';
+            btn.outerHTML = '<span class="dispute-done">✓ كنت صحيحًا — أُلغي أثره</span>';
+            renderSetupStats();
+          });
+        });
       } else {
-        const attemptedMcq = S.i > 0 || S.score > 0 || S.wrong.length > 0;
         const firstWrong = S.wrong && S.wrong[0] ? S.wrong[0].q.a : null;
-        const firstQ = S.qs && S.qs[0] ? S.qs[0].a : null;
-        if (window.NoorTasmieStore && S.mode === 'mcq' && attemptedMcq && firstQ) {
+        /* نسبة الجلسة لما غطّته فعلًا: السورة الأساسية = الأكثر أسئلةً بين
+           المُجاب عنها (ومداها من أصغر لأكبر آية فيها)، وsurahs/rangeLabel
+           يحفظان كل السور المغطاة بدل نسبة الجلسة كلها لأول سؤال. */
+        const surahCounts = {};
+        answeredQs.forEach(q => { surahCounts[q.a.surah] = (surahCounts[q.a.surah] || 0) + 1; });
+        const coveredSurahs = Object.keys(surahCounts).map(Number)
+          .sort((a, b) => surahCounts[b] - surahCounts[a] || a - b);
+        const primarySurah = coveredSurahs[0] || 0;
+        const primaryQs = answeredQs.filter(q => q.a.surah === primarySurah);
+        const primaryName = primaryQs.length ? primaryQs[0].a.surahName : '';
+        const coveredNames = [];
+        answeredQs.forEach(q => { if (coveredNames.indexOf(q.a.surahName) < 0) coveredNames.push(q.a.surahName); });
+        const rangeLabel = answeredQs.length
+          ? 'اختيار من متعدد · ' + coveredNames.join('، ') + ' (' + answeredQs.length + ' أسئلة)'
+          : '';
+        /* حد أدنى: ٣ أسئلة مُجاب عنها على الأقل (أو إكمال اختبار أقصر من ٣
+           أصلًا) حتى لا يصنع سؤال واحد جلسة وسلسلة أيام. */
+        const meaningfulMcq = answeredQs.length >= 3 ||
+          (answeredQs.length > 0 && answeredQs.length === S.qs.length);
+        if (window.NoorTasmieStore && S.mode === 'mcq' && meaningfulMcq && primaryQs.length) {
           const mcqMistakes = (S.wrong || []).map(function (w) {
             return {
               surah: w.q.a.surah,
@@ -834,18 +1090,27 @@
               label: 'اختيار من متعدد'
             };
           });
-          window.NoorTasmieStore.recordSession({
+          const saved = window.NoorTasmieStore.recordSession({
+            id: 'hifz-' + S.startedAt + '-' + S.runId,
             kind: 'hifz-mcq',
-            surah: firstQ.surah,
-            surahName: firstQ.surahName,
-            fromAyah: firstQ.ayah,
-            toAyah: firstQ.ayah,
+            surah: primarySurah,
+            surahName: primaryName,
+            surahs: coveredSurahs,
+            rangeLabel: rangeLabel,
+            fromAyah: Math.min.apply(null, primaryQs.map(q => q.a.ayah)),
+            toAyah: Math.max.apply(null, primaryQs.map(q => q.a.ayah)),
             score: pct,
             correct: right,
             total: total,
             errors: S.wrong.length,
             mistakeItems: mcqMistakes
           });
+          if (window.NoorPlan && window.NoorPlan.noteMistakes) {
+            try { window.NoorPlan.noteMistakes(mcqMistakes, { source: 'seed-mistake' }); } catch (e) {}
+          }
+          if (saved && saved._writeOk === false) {
+            saveWarning = 'تعذّر حفظ هذه الجلسة على الجهاز (مساحة التخزين ممتلئة غالبًا) — قد تضيع عند إغلاق التطبيق. صدّر نسخة احتياطية أو امسح بيانات قديمة.';
+          }
         }
 
         let badgeText = pct >= 85 ? 'ممتاز! حفظ متقن ✓' : (pct >= 55 ? 'أحسنت! تقدّم طيّب' : 'بداية طيبة — واصل المراجعة');
@@ -858,6 +1123,13 @@
             '<div class="summary-kpi"><strong>' + arN(right) + ' / ' + arN(total) + '</strong><span>إجابات صحيحة</span></div>' +
             '<div class="summary-kpi"><strong>' + arN(S.wrong.length) + '</strong><span>مواضع للمراجعة</span></div>' +
           '</div>' +
+          (S.mode === 'mcq' && total < S.qs.length
+            ? '<div class="mut" style="margin:8px 0;font-size:0.84rem">أنهيت الاختبار مبكرًا: النتيجة من ' + arN(total) + ' أسئلة أجبت عنها من أصل ' + arN(S.qs.length) + '.</div>'
+            : '') +
+          (S.mode === 'mcq' && !meaningfulMcq
+            ? '<div class="mut" style="margin:8px 0;font-size:0.84rem">جلسة قصيرة جدًا — لم تُحسب في سجل الجلسات وسلسلة الأيام (الحد الأدنى ٣ أسئلة).</div>'
+            : '') +
+          (saveWarning ? '<div class="rev-row" style="border-color:#c0392b;margin:8px 0">' + esc(saveWarning) + '</div>' : '') +
           '<div class="actions-row">' +
             (firstWrong ? '<a class="btn btn-gold" href="./tarteel-test.html?surah=' + firstWrong.surah + '&from=' + firstWrong.ayah + '&to=' + firstWrong.ayah + '">إعادة تسميع أصعب موضع (الآية ' + arN(firstWrong.ayah) + ')</a>' : '') +
             '<button class="btn ' + (firstWrong ? 'btn-outline' : 'btn-gold') + '" type="button" id="btn-again">اختبار تاني</button>' +
@@ -874,12 +1146,39 @@
         }
         resEl.innerHTML = html;
       }
-      el('btn-again').addEventListener('click', () => { resEl.hidden = true; setupEl.hidden = false; renderSetupStats(); });
+      el('btn-again').addEventListener('click', () => { resEl.hidden = true; el('drills').hidden = true; setupEl.hidden = false; renderSetupStats(); });
       renderSetupStats();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     btnStart.addEventListener('click', startQuiz);
+    el('btn-dispute').addEventListener('click', disputeCurrentRed);
+
+    /* تدريبات بلا ميكروفون (js/muta-drills.js): متشابهات من أخطاء
+       المستخدم، واسترجاع متنوع/إخفاء تدريجي على مدى الاختبار. */
+    function openDrills(kind) {
+      if (!AY.length) { alert('لسه بيحمّل القرآن — استنى لحظة وجرّب تاني'); return; }
+      setupEl.hidden = true; quizEl.hidden = true; resEl.hidden = true;
+      el('drills').hidden = false;
+      const ctx = {
+        ayahs: AY,
+        scopeAyahs: scopeAyahs,
+        onDone: renderSetupStats
+      };
+      if (kind === 'muta' && window.NoorMutaDrills) {
+        window.NoorMutaDrills.mount(el('drills-stage'), ctx);
+      } else if (window.NoorRetrievalTests) {
+        window.NoorRetrievalTests.mount(el('drills-stage'), ctx);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    el('btn-muta').addEventListener('click', () => openDrills('muta'));
+    el('btn-retrieval').addEventListener('click', () => openDrills('retrieval'));
+    el('btn-drills-back').addEventListener('click', () => {
+      el('drills').hidden = true;
+      setupEl.hidden = false;
+      renderSetupStats();
+    });
     btnQuit.addEventListener('click', () => finish());
 
     /* كشف ٣ كلمات مرة واحدة وتسجيلها كمنسية في التقييم */
@@ -906,6 +1205,12 @@
     /* ===== زر الرجوع: زي باقي صفحات التطبيق =====
        أول رجوع أثناء الاختبار يعرض النتيجة، والرجوع اللي بعده يرجع للتطبيق. */
     function handleBackIntent() {
+      if (!el('drills').hidden) {
+        el('drills').hidden = true;
+        setupEl.hidden = false;
+        renderSetupStats();
+        return true;
+      }
       if (S.running || (!quizEl.hidden && resEl.hidden)) { finish(); return true; }
       return false;
     }

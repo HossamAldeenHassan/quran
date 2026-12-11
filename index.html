@@ -2,10 +2,20 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
+  <!-- Progressive CSP. 'unsafe-inline' (script+style) is required by
+       the app's inline event handlers (onclick=...) and inline style
+       attributes in templates; there is no Alpine/eval usage. Removing
+       it needs a template refactor to addEventListener + classes.
+       External hosts are exactly the documented content sources:
+       jsDelivr (tafsir/hadith), everyayah (recitation), the align
+       fallback on GitHub Pages, and Nominatim (opt-in city naming), and raw.githubusercontent.com
+       (the once-a-day update check fetching version.json, no identifiers).
+       No 'unsafe-eval' anywhere. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' https://everyayah.com blob:; connect-src 'self' https://cdn.jsdelivr.net https://everyayah.com https://hossamaldeenhassan.github.io https://nominatim.openstreetmap.org https://raw.githubusercontent.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="google" content="notranslate">
   <meta name="theme-color" content="#0b3d2e">
-  <meta name="description" content="نور الإسلام – تطبيق إسلامي متكامل يعمل دون إنترنت: القرآن الكريم، المصحف الشريف، التفسير الميسر، مواقيت الصلاة، الأذكار، والأحاديث النبوية الصحيحة.">
+  <meta name="description" content="نور الإسلام – تطبيق إسلامي يعمل دون إنترنت أولًا: القرآن الكريم، المصحف الشريف، التفسير الميسر، مواقيت الصلاة، الأذكار، والأحاديث النبوية؛ وبعض المحتوى يُنزَّل عند أول استخدام.">
   <title>نور الإسلام – Noor Al Islam</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
@@ -20,6 +30,13 @@
   <script src="./js/prayer.js" defer></script>
   <script src="./js/reminders.js" defer></script>
   <script src="./js/tasmie-store.js" defer></script>
+  <script src="./js/athar.js" defer></script>
+  <script src="./js/worship.js" defer></script>
+  <script src="./js/khalwa.js" defer></script>
+  <script src="./js/update-check.js" defer></script>
+  <script src="./js/hifz-plan.js" defer></script>
+  <script src="./js/seasons-zakat.js" defer></script>
+  <script src="./js/modes.js" defer></script>
   <script src="./js/app.js" defer></script>
 </head>
 <body>

@@ -16,6 +16,23 @@ function writeOut(filePath, content) {
   fs.writeFileSync(filePath, content, 'utf8');
 }
 
+// Playback policy (documented choice):
+// - While playing: foreground service + media notification + bounded WakeLock.
+// - On pause: WakeLock is released immediately and audio focus is abandoned
+//   (unless the pause was caused by a transient focus loss, e.g. a call, in
+//   which case focus is kept so playback can resume on AUDIOFOCUS_GAIN).
+//   The paused notification with controls stays for a bounded grace period
+//   (PAUSE_GRACE_MS in the service) so the user can resume from the
+//   notification/lockscreen, then the service stops itself even if the
+//   WebView/JS is dead. It can therefore never linger overnight.
+// - On ended (last ayah), stop, error, or sleep-timer expiry the JS side
+//   stops the service immediately instead of using the grace period.
+// - Audio focus is owned by QuranMediaPlugin (same process as the WebView
+//   that actually plays the audio): requested before playback starts,
+//   ducked on LOSS_TRANSIENT_CAN_DUCK, paused on LOSS_TRANSIENT/LOSS,
+//   resumed on GAIN after a transient loss, abandoned on stop/intentional
+//   pause. This covers calls and other apps; an in-app adhan sound played
+//   by the same WebView does not generate a focus event for itself.
 const serviceJava = `package com.nooralislam.app;
 
 import android.app.Notification;
@@ -23,21 +40,29 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
+import android.util.Log;
 
 public class QuranAudioService extends Service {
+    private static final String TAG = "NoorAudioService";
     public static final String CHANNEL_ID = "noor_quran_playback";
     public static final int NOTIF_ID = 4401;
 
     public static final String ACTION_UPDATE = "com.nooralislam.app.AUDIO_UPDATE";
+    public static final String ACTION_UPDATE_INTERNAL = "com.nooralislam.app.AUDIO_UPDATE_INTERNAL";
+    public static final String ACTION_SHUTDOWN_INTERNAL = "com.nooralislam.app.AUDIO_SHUTDOWN_INTERNAL";
     public static final String ACTION_MEDIA_EVENT = "com.nooralislam.app.MEDIA_EVENT";
 
     public static final String CMD_PREV = "prev";
@@ -46,55 +71,154 @@ public class QuranAudioService extends Service {
     public static final String CMD_PAUSE = "pause";
     public static final String CMD_NEXT = "next";
     public static final String CMD_STOP = "stop";
+    public static final String CMD_FGS_FAILED = "fgsFailed";
 
     private static final String ACTION_BTN_PREV = "com.nooralislam.app.BTN_PREV";
     private static final String ACTION_BTN_TOGGLE = "com.nooralislam.app.BTN_TOGGLE";
     private static final String ACTION_BTN_NEXT = "com.nooralislam.app.BTN_NEXT";
     private static final String ACTION_BTN_STOP = "com.nooralislam.app.BTN_STOP";
 
+    // Paused notification/controls survive at most this long, then the
+    // service stops itself. Bounded on purpose: a forgotten pause (or a
+    // sleep-timer pause) must not keep a foreground service overnight.
+    private static final long PAUSE_GRACE_MS = 5L * 60L * 1000L;
+    // Safety-net timeout only. The lock is acquired once when playback
+    // starts (never renewed per ayah while held) and released explicitly
+    // on pause/ended/stop/error/destroy; the timeout only covers a dead
+    // WebView that can no longer tell us playback stopped.
+    private static final long WAKELOCK_TIMEOUT_MS = 30L * 60L * 1000L;
+
+    private static volatile boolean running = false;
+
+    public static boolean isRunning() {
+        return running;
+    }
+
     private MediaSession mediaSession;
     private PowerManager.WakeLock wakeLock;
+    private BroadcastReceiver updateReceiver;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable pauseShutdownRunnable = new Runnable() {
+        @Override
+        public void run() {
+            Log.i(TAG, "Pause grace period expired; stopping foreground service");
+            shutdownSelf();
+        }
+    };
     private String currentTitle = "القرآن الكريم";
     private String currentArtist = "نور الإسلام";
     private boolean currentPlaying = false;
+    private boolean foregroundStarted = false;
 
     @Override
     public void onCreate() {
         super.onCreate();
+        running = true;
         ensureChannel();
         initMediaSession();
+        registerUpdateReceiver();
+    }
+
+    private void registerUpdateReceiver() {
+        updateReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent == null) return;
+                String act = intent.getAction();
+                if (ACTION_SHUTDOWN_INTERNAL.equals(act)) {
+                    shutdownSelf();
+                } else if (ACTION_UPDATE_INTERNAL.equals(act)) {
+                    // Updates to an already-running service arrive by
+                    // broadcast, never by startForegroundService: starting
+                    // a foreground service from the background (e.g. a
+                    // sleep-timer pause with the screen off) is rejected
+                    // on Android 12+ and previously left a false
+                    // "playing" notification plus a held WakeLock.
+                    handleUpdate(intent);
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(ACTION_UPDATE_INTERNAL);
+        filter.addAction(ACTION_SHUTDOWN_INTERNAL);
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(updateReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(updateReceiver, filter);
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to register internal update receiver", t);
+            updateReceiver = null;
+        }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null) {
-            String act = intent.getAction();
-            if (ACTION_BTN_PREV.equals(act)) {
-                emitAction(CMD_PREV);
-                return START_NOT_STICKY;
-            } else if (ACTION_BTN_TOGGLE.equals(act)) {
-                emitAction(CMD_TOGGLE);
-                return START_NOT_STICKY;
-            } else if (ACTION_BTN_NEXT.equals(act)) {
-                emitAction(CMD_NEXT);
-                return START_NOT_STICKY;
-            } else if (ACTION_BTN_STOP.equals(act)) {
-                emitAction(CMD_STOP);
-                shutdownSelf();
-                return START_NOT_STICKY;
-            } else {
-                String t = intent.getStringExtra("title");
-                String a = intent.getStringExtra("artist");
-                if (t != null && !t.isEmpty()) currentTitle = t;
-                if (a != null && !a.isEmpty()) currentArtist = a;
-                currentPlaying = intent.getBooleanExtra("playing", true);
-            }
+        if (intent == null) {
+            // START_NOT_STICKY: a null-intent restart has no playback to
+            // represent; do not resurrect a stale notification.
+            shutdownSelf();
+            return START_NOT_STICKY;
         }
-
-        updateSessionState();
-        updateWakeLock(currentPlaying);
-        showForegroundSafely();
+        String act = intent.getAction();
+        if (ACTION_BTN_PREV.equals(act)) {
+            emitAction(CMD_PREV);
+            ensureForegroundOrShutdown();
+        } else if (ACTION_BTN_NEXT.equals(act)) {
+            emitAction(CMD_NEXT);
+            ensureForegroundOrShutdown();
+        } else if (ACTION_BTN_TOGGLE.equals(act)) {
+            // Optimistically reflect the tap locally so WakeLock/grace
+            // handling is correct even if the WebView is dead; the JS
+            // side reconciles with an explicit update if playback
+            // actually fails (e.g. audio focus denied).
+            applyPlayingState(!currentPlaying);
+            emitAction(CMD_TOGGLE);
+        } else if (ACTION_BTN_STOP.equals(act)) {
+            emitAction(CMD_STOP);
+            shutdownSelf();
+        } else {
+            // ACTION_UPDATE via startForegroundService: handleUpdate
+            // calls startForeground immediately, or stops the service
+            // at once on failure, so we never sit in the
+            // ForegroundServiceDidNotStartInTime window.
+            handleUpdate(intent);
+        }
         return START_NOT_STICKY;
+    }
+
+    private void handleUpdate(Intent intent) {
+        String t = intent.getStringExtra("title");
+        String a = intent.getStringExtra("artist");
+        if (t != null && !t.isEmpty()) currentTitle = t;
+        if (a != null && !a.isEmpty()) currentArtist = a;
+        applyPlayingState(intent.getBooleanExtra("playing", true));
+    }
+
+    private void applyPlayingState(boolean playing) {
+        currentPlaying = playing;
+        updateSessionState();
+        if (playing) {
+            mainHandler.removeCallbacks(pauseShutdownRunnable);
+            updateWakeLock(true);
+        } else {
+            updateWakeLock(false);
+            mainHandler.removeCallbacks(pauseShutdownRunnable);
+            mainHandler.postDelayed(pauseShutdownRunnable, PAUSE_GRACE_MS);
+        }
+        ensureForegroundOrShutdown();
+    }
+
+    private void ensureForegroundOrShutdown() {
+        if (!showForeground()) {
+            // Never swallow this: log it, tell the JS side so it pauses
+            // and surfaces the problem instead of claiming background
+            // playback, and stop now rather than crash later with
+            // ForegroundServiceDidNotStartInTimeException.
+            emitAction(CMD_FGS_FAILED);
+            shutdownSelf();
+        }
     }
 
     private void ensureChannel() {
@@ -111,7 +235,9 @@ public class QuranAudioService extends Service {
                     ch.setSound(null, null);
                     nm.createNotificationChannel(ch);
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                Log.e(TAG, "Failed to create notification channel", t);
+            }
         }
     }
 
@@ -120,10 +246,16 @@ public class QuranAudioService extends Service {
             mediaSession = new MediaSession(this, "NoorQuranMedia");
             mediaSession.setCallback(new MediaSession.Callback() {
                 @Override
-                public void onPlay() { emitAction(CMD_PLAY); }
+                public void onPlay() {
+                    applyPlayingState(true);
+                    emitAction(CMD_PLAY);
+                }
 
                 @Override
-                public void onPause() { emitAction(CMD_PAUSE); }
+                public void onPause() {
+                    applyPlayingState(false);
+                    emitAction(CMD_PAUSE);
+                }
 
                 @Override
                 public void onSkipToNext() { emitAction(CMD_NEXT); }
@@ -138,7 +270,10 @@ public class QuranAudioService extends Service {
                 }
             });
             mediaSession.setActive(true);
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to init MediaSession", t);
+            mediaSession = null;
+        }
     }
 
     private void updateSessionState() {
@@ -159,10 +294,12 @@ public class QuranAudioService extends Service {
             int st = currentPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
             PlaybackState pb = new PlaybackState.Builder()
                 .setActions(actions)
-                .setState(st, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1.0f)
+                .setState(st, PlaybackState.PLAYBACK_POSITION_UNKNOWN, currentPlaying ? 1.0f : 0.0f)
                 .build();
             mediaSession.setPlaybackState(pb);
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to update MediaSession state", t);
+        }
     }
 
     private PendingIntent serviceActionPi(String action, int reqCode) {
@@ -209,7 +346,7 @@ public class QuranAudioService extends Service {
         return b.build();
     }
 
-    private void showForegroundSafely() {
+    private boolean showForeground() {
         try {
             Notification notif = buildNotification();
             if (Build.VERSION.SDK_INT >= 29) {
@@ -217,8 +354,16 @@ public class QuranAudioService extends Service {
             } else {
                 startForeground(NOTIF_ID, notif);
             }
-        } catch (Throwable ignored) {
-            // Do not crash if POST_NOTIFICATIONS is denied on Android 13+ or foreground start is restricted
+            foregroundStarted = true;
+            return true;
+        } catch (Throwable t) {
+            // e.g. ForegroundServiceStartNotAllowedException, missing
+            // FOREGROUND_SERVICE_MEDIA_PLAYBACK permission on Android 14,
+            // or a denied notification permission path. Logged and
+            // surfaced to JS by the caller; never silently ignored.
+            Log.e(TAG, "startForeground failed (playing=" + currentPlaying + ")", t);
+            foregroundStarted = false;
+            return false;
         }
     }
 
@@ -232,15 +377,19 @@ public class QuranAudioService extends Service {
                         wakeLock.setReferenceCounted(false);
                     }
                 }
+                // Acquire only when not held: per-ayah updates while
+                // playing must not keep extending the lock.
                 if (wakeLock != null && !wakeLock.isHeld()) {
-                    wakeLock.acquire(2L * 60L * 60L * 1000L);
+                    wakeLock.acquire(WAKELOCK_TIMEOUT_MS);
                 }
             } else {
                 if (wakeLock != null && wakeLock.isHeld()) {
                     wakeLock.release();
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            Log.e(TAG, "WakeLock update failed (active=" + active + ")", t);
+        }
     }
 
     private void emitAction(String cmd) {
@@ -249,28 +398,59 @@ public class QuranAudioService extends Service {
             i.setPackage(getPackageName());
             i.putExtra("action", cmd);
             sendBroadcast(i);
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to emit media action " + cmd, t);
+        }
     }
 
     private void shutdownSelf() {
+        mainHandler.removeCallbacks(pauseShutdownRunnable);
+        currentPlaying = false;
         updateWakeLock(false);
+        updateSessionState();
         try {
             stopForeground(true);
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            Log.e(TAG, "stopForeground failed during shutdown", t);
+        }
+        foregroundStarted = false;
         stopSelf();
     }
 
     @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        // The actual player is the WebView audio element; if the task is
+        // swiped away it is gone, so a lingering "playing" foreground
+        // service would be false state.
+        emitAction(CMD_STOP);
+        shutdownSelf();
+        super.onTaskRemoved(rootIntent);
+    }
+
+    @Override
     public void onDestroy() {
+        running = false;
+        mainHandler.removeCallbacks(pauseShutdownRunnable);
+        if (updateReceiver != null) {
+            try { unregisterReceiver(updateReceiver); } catch (Throwable t) {
+                Log.e(TAG, "Failed to unregister update receiver", t);
+            }
+            updateReceiver = null;
+        }
         updateWakeLock(false);
         if (mediaSession != null) {
             try {
                 mediaSession.setActive(false);
                 mediaSession.release();
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                Log.e(TAG, "MediaSession release failed", t);
+            }
             mediaSession = null;
         }
-        try { stopForeground(true); } catch (Throwable ignored) {}
+        try { stopForeground(true); } catch (Throwable t) {
+            Log.e(TAG, "stopForeground failed in onDestroy", t);
+        }
+        foregroundStarted = false;
         super.onDestroy();
     }
 
@@ -287,7 +467,13 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -297,7 +483,35 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name = "QuranMedia")
 public class QuranMediaPlugin extends Plugin {
+    private static final String TAG = "NoorQuranMedia";
+
     private BroadcastReceiver receiver;
+    private AudioManager audioManager;
+    private AudioFocusRequest focusRequest;
+    private boolean focusHeld = false;
+
+    private final AudioManager.OnAudioFocusChangeListener focusListener =
+        new AudioManager.OnAudioFocusChangeListener() {
+            @Override
+            public void onAudioFocusChange(int focusChange) {
+                // Forwarded to JS, which owns the actual <audio> element:
+                // duck on CAN_DUCK, pause on transient/permanent loss
+                // (call, adhan from another app, other media), resume on
+                // GAIN only after a transient loss.
+                if (focusChange == AudioManager.AUDIOFOCUS_GAIN) {
+                    focusHeld = true;
+                    emitToJs("focusGain");
+                } else if (focusChange == AudioManager.AUDIOFOCUS_LOSS) {
+                    focusHeld = false;
+                    abandonAudioFocus();
+                    emitToJs("focusLoss");
+                } else if (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                    emitToJs("focusLossTransient");
+                } else if (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+                    emitToJs("focusDuck");
+                }
+            }
+        };
 
     @Override
     public void load() {
@@ -308,9 +522,13 @@ public class QuranMediaPlugin extends Plugin {
                 if (intent == null) return;
                 String action = intent.getStringExtra("action");
                 if (action == null) return;
-                JSObject ret = new JSObject();
-                ret.put("action", action);
-                notifyListeners("mediaAction", ret);
+                if (QuranAudioService.CMD_STOP.equals(action)
+                        || QuranAudioService.CMD_FGS_FAILED.equals(action)) {
+                    // Reconcile focus natively too, in case the WebView
+                    // is dead and JS never handles the event.
+                    abandonAudioFocus();
+                }
+                emitToJs(action);
             }
         };
         IntentFilter filter = new IntentFilter(QuranAudioService.ACTION_MEDIA_EVENT);
@@ -320,16 +538,97 @@ public class QuranMediaPlugin extends Plugin {
             } else {
                 getContext().registerReceiver(receiver, filter);
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to register media action receiver", t);
+        }
     }
 
     @Override
     protected void handleOnDestroy() {
         if (receiver != null) {
-            try { getContext().unregisterReceiver(receiver); } catch (Throwable ignored) {}
+            try { getContext().unregisterReceiver(receiver); } catch (Throwable t) {
+                Log.e(TAG, "Failed to unregister media action receiver", t);
+            }
             receiver = null;
         }
         super.handleOnDestroy();
+    }
+
+    private void emitToJs(String action) {
+        try {
+            JSObject ret = new JSObject();
+            ret.put("action", action);
+            notifyListeners("mediaAction", ret);
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to emit media action to JS: " + action, t);
+        }
+    }
+
+    private AudioManager audioManager() {
+        if (audioManager == null) {
+            audioManager = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        }
+        return audioManager;
+    }
+
+    // Returns AudioManager.AUDIOFOCUS_REQUEST_GRANTED / _DELAYED / _FAILED.
+    private int requestAudioFocus() {
+        if (focusHeld) return AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        AudioManager am = audioManager();
+        if (am == null) return AudioManager.AUDIOFOCUS_REQUEST_FAILED;
+        try {
+            int result;
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (focusRequest == null) {
+                    AudioAttributes attrs = new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build();
+                    focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                        .setAudioAttributes(attrs)
+                        .setAcceptsDelayedFocusGain(true)
+                        .setWillPauseWhenDucked(false)
+                        .setOnAudioFocusChangeListener(focusListener, new Handler(Looper.getMainLooper()))
+                        .build();
+                }
+                result = am.requestAudioFocus(focusRequest);
+            } else {
+                result = am.requestAudioFocus(
+                    focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+            }
+            if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) focusHeld = true;
+            return result;
+        } catch (Throwable t) {
+            Log.e(TAG, "requestAudioFocus failed", t);
+            return AudioManager.AUDIOFOCUS_REQUEST_FAILED;
+        }
+    }
+
+    private void abandonAudioFocus() {
+        AudioManager am = audioManager();
+        if (am == null) {
+            focusHeld = false;
+            return;
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (focusRequest != null) am.abandonAudioFocusRequest(focusRequest);
+            } else {
+                am.abandonAudioFocus(focusListener);
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "abandonAudioFocus failed", t);
+        }
+        focusHeld = false;
+    }
+
+    private void broadcastUpdate(String title, String artist, boolean playing) {
+        Intent i = new Intent(QuranAudioService.ACTION_UPDATE_INTERNAL);
+        i.setPackage(getContext().getPackageName());
+        i.putExtra("title", title);
+        i.putExtra("artist", artist);
+        i.putExtra("playing", playing);
+        getContext().sendBroadcast(i);
     }
 
     @PluginMethod
@@ -337,31 +636,95 @@ public class QuranMediaPlugin extends Plugin {
         String title = call.getString("title", "القرآن الكريم");
         String artist = call.getString("artist", "نور الإسلام");
         boolean playing = Boolean.TRUE.equals(call.getBoolean("playing", true));
+        boolean keepFocus = Boolean.TRUE.equals(call.getBoolean("keepFocus", false));
+        JSObject ret = new JSObject();
+
+        if (!playing) {
+            // Paused: abandon focus unless this pause was caused by a
+            // transient focus loss and JS is waiting for AUDIOFOCUS_GAIN.
+            if (!keepFocus) abandonAudioFocus();
+            if (QuranAudioService.isRunning()) {
+                // Broadcast to the running service only. Never call
+                // startForegroundService just to report a pause: from
+                // the background that throws on Android 12+ and used to
+                // be swallowed, leaving a false "playing" notification.
+                broadcastUpdate(title, artist, false);
+                ret.put("ok", true);
+                ret.put("via", "broadcast");
+            } else {
+                ret.put("ok", true);
+                ret.put("via", "noop");
+            }
+            call.resolve(ret);
+            return;
+        }
+
+        int focusResult = requestAudioFocus();
+        if (focusResult == AudioManager.AUDIOFOCUS_REQUEST_FAILED) {
+            Log.w(TAG, "Audio focus denied; not starting playback service");
+            ret.put("ok", false);
+            ret.put("reason", "audio-focus-denied");
+            call.resolve(ret);
+            return;
+        }
+        if (focusResult == AudioManager.AUDIOFOCUS_REQUEST_DELAYED) {
+            // e.g. a call is in progress: JS waits for focusGain instead
+            // of playing over it.
+            Log.i(TAG, "Audio focus delayed; playback will start on gain");
+            ret.put("ok", false);
+            ret.put("reason", "audio-focus-delayed");
+            call.resolve(ret);
+            return;
+        }
 
         try {
-            Context ctx = getContext();
-            Intent i = new Intent(ctx, QuranAudioService.class);
-            i.setAction(QuranAudioService.ACTION_UPDATE);
-            i.putExtra("title", title);
-            i.putExtra("artist", artist);
-            i.putExtra("playing", playing);
-            if (Build.VERSION.SDK_INT >= 26) {
-                ctx.startForegroundService(i);
+            if (QuranAudioService.isRunning()) {
+                broadcastUpdate(title, artist, true);
+                ret.put("ok", true);
+                ret.put("via", "broadcast");
             } else {
-                ctx.startService(i);
+                Context ctx = getContext();
+                Intent i = new Intent(ctx, QuranAudioService.class);
+                i.setAction(QuranAudioService.ACTION_UPDATE);
+                i.putExtra("title", title);
+                i.putExtra("artist", artist);
+                i.putExtra("playing", true);
+                if (Build.VERSION.SDK_INT >= 26) {
+                    ctx.startForegroundService(i);
+                } else {
+                    ctx.startService(i);
+                }
+                ret.put("ok", true);
+                ret.put("via", "start");
             }
-        } catch (Throwable ignored) {}
-
-        call.resolve();
+        } catch (Throwable t) {
+            // Background startForegroundService rejection etc.: log,
+            // give focus back, and tell JS explicitly so it pauses and
+            // reconciles instead of showing a false playing state.
+            Log.e(TAG, "Failed to start foreground audio service", t);
+            abandonAudioFocus();
+            ret.put("ok", false);
+            ret.put("reason", "fgs-start-denied");
+            ret.put("message", String.valueOf(t.getMessage()));
+        }
+        call.resolve(ret);
     }
 
     @PluginMethod
     public void stopService(PluginCall call) {
+        abandonAudioFocus();
+        JSObject ret = new JSObject();
         try {
             Context ctx = getContext();
             ctx.stopService(new Intent(ctx, QuranAudioService.class));
-        } catch (Throwable ignored) {}
-        call.resolve();
+            ret.put("ok", true);
+        } catch (Throwable t) {
+            Log.e(TAG, "stopService failed", t);
+            ret.put("ok", false);
+            ret.put("reason", "stop-failed");
+            ret.put("message", String.valueOf(t.getMessage()));
+        }
+        call.resolve(ret);
     }
 }
 `;
@@ -401,7 +764,14 @@ if (!manifestXml.includes('</application>') || !manifestXml.includes('<applicati
 const neededPerms = [
   'android.permission.FOREGROUND_SERVICE',
   'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
-  'android.permission.WAKE_LOCK'
+  'android.permission.WAKE_LOCK',
+  // Adhan reliability: declare explicitly even though the Capacitor
+  // local-notifications plugin also declares them, so a plugin change
+  // cannot silently drop boot rescheduling / exact alarms. The
+  // injection below is idempotent and manifest merge dedupes.
+  'android.permission.POST_NOTIFICATIONS',
+  'android.permission.RECEIVE_BOOT_COMPLETED',
+  'android.permission.SCHEDULE_EXACT_ALARM'
 ];
 for (const perm of neededPerms) {
   if (manifestXml.indexOf(perm) === -1) {

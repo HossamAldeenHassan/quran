@@ -42,6 +42,32 @@
       .replace(/"/g, '&quot;');
   }
 
+  /* Display-only punctuation tidy (#2): source data (hadith CDN,
+     adhkar/names JSON) often has a space before ، . ؛ ؟ ! : which
+     lets the mark wrap alone onto the next line. Strip that space
+     at render time only — never edit data files, never apply to
+     Quran text. Apply BEFORE highlightArabic so highlight offsets
+     stay correct. */
+  function tidyPunct(t) {
+    return String(t === undefined || t === null ? '' : t)
+      .replace(/[ \t\u00A0]+([،؛؟!.…:])/g, '$1');
+  }
+
+  /* ﷺ (U+FDFA) is missing from Cairo, so the browser falls back to
+     a system font at a mismatched size (#3). Wrap it in .salla
+     (Scheherazade/AmiriQuran, which contain the glyph) at render
+     time. Input must already be escaped HTML; never use on
+     attribute values or raw notification text. */
+  function wrapSalla(html) {
+    return String(html === undefined || html === null ? '' : html)
+      .replace(/\uFDFA/g, '<span class="salla">\uFDFA</span>');
+  }
+
+  /* Plain non-Quran text -> safe display HTML (tidy + escape + ﷺ). */
+  function displayHtml(t) {
+    return wrapSalla(escapeHtml(tidyPunct(t)));
+  }
+
   function highlightArabic(originalText, query) {
     const text = String(originalText || '');
     const qNorm = normalizeArabic(query);
@@ -121,18 +147,22 @@
     const data = await window.NoorQuran.loadQuran();
     const idx = buildQuranIndex(data);
     const hits = [];
+    let total = 0;
     for (let i = 0; i < idx.length; i++) {
       if (idx[i].norm.includes(qNorm)) {
-        hits.push({
-          surah: idx[i].surah,
-          surahName: idx[i].surahName,
-          ayah: idx[i].ayah,
-          text: idx[i].text,
-          highlighted: highlightArabic(idx[i].text, query)
-        });
-        if (hits.length >= limit) break;
+        total++;
+        if (hits.length < limit) {
+          hits.push({
+            surah: idx[i].surah,
+            surahName: idx[i].surahName,
+            ayah: idx[i].ayah,
+            text: idx[i].text,
+            highlighted: highlightArabic(idx[i].text, query)
+          });
+        }
       }
     }
+    hits.total = total;
     return hits;
   }
 
@@ -151,7 +181,8 @@
     let html = '';
     try {
       const qHits = await searchQuran(query, 30);
-      html += `<h3>القرآن الكريم (${window.NoorApp.N(qHits.length)}${qHits.length === 30 ? '+' : ''})</h3>`;
+      const qTotal = typeof qHits.total === 'number' ? qHits.total : qHits.length;
+      html += `<h3>القرآن الكريم (${window.NoorApp.N(qTotal)} نتيجة${qTotal > qHits.length ? ' — تُعرض أول ' + window.NoorApp.N(qHits.length) : ''})</h3>`;
       html += qHits.length
         ? qHits.map(m => `
             <div class="card surah-row" onclick="NoorApp.go('quran','${m.surah}-${m.ayah}')">
@@ -181,7 +212,7 @@
       html += dHits.length
         ? dHits.map(d => `
             <div class="card" onclick="NoorApp.go('adhkar','${d.id}')" style="cursor:pointer">
-              <div>${highlightArabic(d.text, query)}</div>
+              <div>${wrapSalla(highlightArabic(tidyPunct(d.text), query))}</div>
               <div class="mut">${escapeHtml(d.cat)}</div>
             </div>`).join('')
         : '<div class="card mut">لا توجد نتائج مطابقة في الأذكار.</div>';
@@ -195,8 +226,8 @@
       html += hHits.length
         ? hHits.map(h => `
             <div class="card">
-              <div>${highlightArabic(h.text, query)}</div>
-              <div class="mut">${escapeHtml(h.sourceAr)} · ${escapeHtml(h.bookAr || '')} · حديث رقم ${window.NoorApp.N(h.hadithnumber)}</div>
+              <div>${wrapSalla(highlightArabic(tidyPunct(h.text), query))}</div>
+              <div class="mut">${escapeHtml(h.sourceAr)} · ${escapeHtml(h.bookAr || '')} · حديث رقم ${window.NoorApp.N(window.NoorHadith && window.NoorHadith.formatHadithNumber ? window.NoorHadith.formatHadithNumber(h.hadithnumber) : h.hadithnumber)}</div>
             </div>`).join('')
         : '<div class="card mut">لا توجد نتائج مطابقة في الكتب المحفوظة حاليًا (افتح أي كتاب من قسم الأحاديث لحفظه والبحث فيه دون إنترنت).</div>';
     } catch (e) {
@@ -211,7 +242,7 @@
     app.innerHTML = `
       <h1 class="page-title">بحث شامل (دون تشكيل)</h1>
       <div class="card row">
-        <input id="global-q" type="search" value="${escapeHtml(initialQuery)}" placeholder="ابحث مثل: الرحمن، موسى، الاستغفار…" style="flex:1;min-width:200px" onkeydown="if(event.key==='Enter')NoorSearch.runGlobalSearch()">
+        <input id="global-q" type="search" aria-label="بحث شامل في القرآن والأذكار والأحاديث المحفوظة" value="${escapeHtml(initialQuery)}" placeholder="ابحث مثل: الرحمن، موسى، الاستغفار…" style="flex:1;min-width:200px" onkeydown="if(event.key==='Enter')NoorSearch.runGlobalSearch()">
         <div class="actions-row" style="margin-top:0">
           <button class="btn" type="button" onclick="NoorSearch.runGlobalSearch()">بحث</button>
           <a class="btn btn-outline" href="./tarteel-test.html?mode=finder">البحث بالصوت</a>
@@ -226,6 +257,9 @@
     normalizeArabic,
     highlightArabic,
     escapeHtml,
+    tidyPunct,
+    wrapSalla,
+    displayHtml,
     buildQuranIndex,
     searchQuran,
     renderGlobalSearch,

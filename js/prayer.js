@@ -225,7 +225,7 @@
   function formatTime12(hh, mm) {
     const period = hh >= 12 ? 'م' : 'ص';
     const h12 = hh % 12 || 12;
-    return String(h12).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ' ' + period;
+    return String(h12).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + '\u00A0' + period;
   }
 
   function findCity(val) {
@@ -407,7 +407,103 @@
       default: params = lib.CalculationMethod.Egyptian(); break;
     }
     params.madhab = S.madhab === 'hanafi' ? lib.Madhab.Hanafi : lib.Madhab.Shafi;
+    // Single rounding source for hero, list, widget and notifications:
+    // adhan-js nearest-minute, pinned explicitly (not left to the
+    // library default) and re-applied in calculateForOffset below.
+    if (lib.Rounding) params.rounding = lib.Rounding.Nearest;
     return params;
+  }
+
+  /* شفافية الحساب: كل قيمة معروضة هنا مقروءة من كائن الإعدادات
+     الفعلي الذي يحسب به التطبيق (getParams → مكتبة Adhan.js)،
+     لا أرقام مكتوبة يدويًا قد تنفصل عن الحساب. عامل ظل العصر هو
+     تعريف المذهب نفسه في المكتبة: الجمهور = طول الظل مرة واحدة،
+     الحنفي = مرتين. قاعدة خطوط العرض العليا هي قيمة المكتبة
+     الافتراضية في الإعدادات، ولا تعمل إلا حيث لا تبلغ الشمس
+     زاوية الشفق صيفًا. */
+  const HIGH_LAT_LABEL = {
+    middleofthenight: 'منتصف الليل (يُقسَّم الليل نصفين)',
+    seventhofthenight: 'سُبع الليل',
+    twilightangle: 'زاوية الشفق (نسبة من الليل بقدر الزاوية)'
+  };
+  const ADJ_LABEL = {
+    fajr: 'الفجر', sunrise: 'الشروق', dhuhr: 'الظهر',
+    asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء'
+  };
+
+  function calcInfo() {
+    const S = window.NoorApp.S;
+    if (typeof window.adhan === 'undefined') return null;
+    let params;
+    try { params = getParams(); } catch (e) { return null; }
+    const loc = getCoords();
+    const adjustments = [];
+    const adj = params.methodAdjustments || {};
+    Object.keys(ADJ_LABEL).forEach(function (k) {
+      const v = Number(adj[k]);
+      if (Number.isFinite(v) && v !== 0) adjustments.push({ name: ADJ_LABEL[k], minutes: v });
+    });
+    return {
+      methodId: Number(S.m || 5),
+      methodLabel: getMethodLabel(S.m || 5),
+      methodAuto: !S.mManual,
+      fajrAngle: Number(params.fajrAngle),
+      ishaAngle: Number(params.ishaAngle),
+      ishaInterval: Number(params.ishaInterval) || 0,
+      madhab: params.madhab === 'hanafi' ? 'hanafi' : 'shafi',
+      asrFactor: params.madhab === 'hanafi' ? 2 : 1,
+      highLatitudeRule: String(params.highLatitudeRule || ''),
+      latitude: loc.lat,
+      highLatApplies: Math.abs(loc.lat) >= 48,
+      adjustments: adjustments,
+      rounding: String(params.rounding || '')
+    };
+  }
+
+  function transparencyHtml() {
+    const info = calcInfo();
+    const N = window.NoorApp.N;
+    if (!info) {
+      return '<div class="card prayer-calc-card"><b>كيف تُحسب المواقيت؟</b>' +
+        '<p class="mut" style="margin-bottom:0">مكتبة الحساب لم تُحمَّل بعد على هذا الجهاز، فلا نعرض أرقامًا غير مؤكدة. ' +
+        'الأوقات تقريبية، راجع مسجدك/دار الإفتاء.</p></div>';
+    }
+    const deg = function (v) { return '<bdi dir="ltr">' + N(String(v)) + '°</bdi>'; };
+    const ishaText = info.ishaInterval > 0
+      ? 'العشاء: بعد المغرب بـ <bdi dir="ltr">' + N(info.ishaInterval) + '</bdi> دقيقة (لا زاوية في هذه الطريقة)'
+      : 'زاوية العشاء: ' + deg(info.ishaAngle) + ' تحت الأفق';
+    const adjText = info.adjustments.length
+      ? info.adjustments.map(function (a) {
+          return a.name + ' <bdi dir="ltr">' + (a.minutes > 0 ? '+' : '') + N(a.minutes) + '</bdi> دقيقة';
+        }).join('، ')
+      : 'لا تعديلات دقائق إضافية في هذه الطريقة';
+    const hlrLabel = HIGH_LAT_LABEL[info.highLatitudeRule] || info.highLatitudeRule;
+    return '<div class="card prayer-calc-card">' +
+      '<b>' + window.NoorApp.icon('clock', 18) + ' كيف تُحسب مواقيتك؟ (شفافية الحساب)</b>' +
+      '<p class="mut" style="margin:4px 0 8px">الأرقام التالية مقروءة من إعدادات الحساب الفعلية في التطبيق ' +
+      '(مكتبة Adhan.js على جهازك، دون إنترنت)، وتتغير فورًا إذا غيّرت الطريقة أو مذهب العصر.</p>' +
+      '<div class="prayer-calc-rows">' +
+        '<div class="row prayer-calc-row"><span>طريقة الحساب الحالية</span><b>' + escHtml(info.methodLabel) +
+          (info.methodAuto ? ' (تلقائي حسب الدولة)' : ' (اخترتها يدويًا)') + '</b></div>' +
+        '<div class="row prayer-calc-row"><span>زاوية الفجر</span><b>' + deg(info.fajrAngle) + ' تحت الأفق</b></div>' +
+        '<div class="row prayer-calc-row"><span>العشاء</span><b>' + ishaText + '</b></div>' +
+        '<div class="row prayer-calc-row"><span>العصر</span><b>' +
+          (info.madhab === 'hanafi' ? 'الحنفي' : 'الجمهور (الشافعي/المالكي/الحنبلي)') +
+          ' — عامل الظل <bdi dir="ltr">' + N(info.asrFactor) + '</bdi>' +
+          (info.asrFactor === 2 ? ' (ظل الشيء مثليه)' : ' (ظل الشيء مثله)') + '</b></div>' +
+        '<div class="row prayer-calc-row"><span>تعديلات الدقائق في الطريقة</span><b>' + adjText + '</b></div>' +
+        '<div class="row prayer-calc-row"><span>خطوط العرض العليا</span><b>' +
+          (info.highLatApplies
+            ? 'قاعدة «' + escHtml(hlrLabel) + '» — موقعك الحالي على خط عرض <bdi dir="ltr">' +
+              N(Math.abs(info.latitude).toFixed(1)) + '°</bdi>، فقد تعمل صيفًا حين لا تبلغ الشمس زاوية الشفق'
+            : 'قاعدة «' + escHtml(hlrLabel) + '» مضبوطة في الحساب، ولا تلزم في موقعك الحالي ' +
+              '(خط عرض <bdi dir="ltr">' + N(Math.abs(info.latitude).toFixed(1)) + '°</bdi>)؛ تلزم فقط قرب القطبين صيفًا') +
+          '</b></div>' +
+      '</div>' +
+      '<p class="mut" style="margin-bottom:0">ببساطة: الفجر والعشاء يُحسبان من زاوية الشمس تحت الأفق، ' +
+      'والظهر من زوال الشمس، والعصر من طول الظل، والمغرب من الغروب؛ وتُقرَّب النتائج لأقرب دقيقة. ' +
+      '<b>الأوقات تقريبية، راجع مسجدك/دار الإفتاء</b> — خاصة للصيام، فإعلان دار الإفتاء هو المعتمد لا حساب التطبيق.</p>' +
+    '</div>';
   }
 
   function calculateForOffset(dayOffset) {
@@ -430,23 +526,32 @@
       ['العشاء', pt.isha]
     ];
     return pairs.map(function (pair) {
-      const p = getParts(pair[1], tz);
-      return { name: pair[0], time: p.time12, time24: p.hhmm, sec: p.sec, date: pair[1] };
+      // Derive EVERY field from one nearest-minute Date so the hero,
+      // the list, the widget and scheduled notifications can never
+      // disagree by a minute through separate truncation/rounding.
+      const rounded = new Date(Math.round(pair[1].getTime() / 60000) * 60000);
+      const p = getParts(rounded, tz);
+      return { name: pair[0], time: p.time12, time24: p.hhmm, sec: p.sec, date: rounded };
     });
   }
 
   function getWidgetDateStr(date, N) {
     try {
-      const h = new Intl.DateTimeFormat('ar-EG-u-ca-islamic-umalqura-nu-latn', {
+      const tz = getTz();
+      const hFmt = new Intl.DateTimeFormat('ar-EG-u-ca-islamic-umalqura-nu-latn', {
         month: 'short',
-        day: 'numeric'
-      }).format(date);
+        day: 'numeric',
+        timeZone: tz
+      });
       const g = new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
         weekday: 'short',
         month: 'short',
-        day: 'numeric'
+        day: 'numeric',
+        timeZone: tz
       }).format(date);
-      return h + ' · ' + g;
+      // Omit the Hijri part rather than show a substituted calendar.
+      if (hFmt.resolvedOptions().calendar !== 'islamic-umalqura') return g;
+      return hFmt.format(date) + ' · ' + g;
     } catch (e) {
       return N(calcDate);
     }
@@ -509,6 +614,18 @@
     return arDigits(+m[3]) + ' ث';
   }
 
+  // «العشاء قبل 5 دقائق» — نفس قاعدة الودجت: أول 30 دقيقة بعد الصلاة
+  // تحلّ محل كبسولة «باقي …» فقط، واسم/وقت الصلاة القادمة يبقيان البطل.
+  // الشروق ليس صلاة فلا يدخل. قبل الفجر لا توجد صلاة سابقة في قائمة اليوم
+  // (عشاء أمس غير محسوب هنا ولا في الودجت) فلا تظهر العبارة.
+  function elapsedText(name, mins) {
+    if (mins <= 0) return name + ' الآن';
+    if (mins === 1) return name + ' قبل دقيقة';
+    if (mins === 2) return name + ' قبل دقيقتين';
+    if (mins <= 10) return name + ' قبل ' + mins + ' دقائق';
+    return name + ' قبل ' + mins + ' دقيقة';
+  }
+
   function getNextPrayerInfo() {
     if (!times.length) calculateToday();
     if (!times.length) return null;
@@ -519,11 +636,28 @@
 
     const nowMs = nowDate.getTime();
     let next = times.find(function (p) { return p.name !== 'الشروق' && p.date.getTime() > nowMs; });
+    let isTomorrow = false;
     if (!next) {
+      // After Isha the next prayer is tomorrow's Fajr, which can differ
+      // by a minute from today's Fajr in the list below — label it
+      // «غدًا» instead of looking like a rounding inconsistency. Both
+      // values come from the same calculateForOffset/adhan rounding.
       const tomorrow = calculateForOffset(1);
-      if (tomorrow && tomorrow.length) next = tomorrow[0];
+      if (tomorrow && tomorrow.length) { next = tomorrow[0]; isTomorrow = true; }
     }
     if (!next) next = times[0];
+
+    let prev = null;
+    for (let i = 0; i < times.length; i++) {
+      const p = times[i];
+      if (p.name !== 'الشروق' && p.date.getTime() <= nowMs &&
+          (!prev || p.date.getTime() >= prev.date.getTime())) prev = p;
+    }
+    let elapsed = null;
+    if (prev && nowMs - prev.date.getTime() < 30 * 60000) {
+      const mins = Math.floor((nowMs - prev.date.getTime()) / 60000);
+      elapsed = { name: prev.name, minutes: mins, text: elapsedText(prev.name, mins) };
+    }
 
     let remSec = Math.round((next.date.getTime() - nowMs) / 1000);
     if (remSec < 1) remSec = Math.max(1, next.sec + 86400 - now.sec);
@@ -534,11 +668,129 @@
     const pad = function (x) { return String(x).padStart(2, '0'); };
     return {
       name: next.name,
+      displayName: isTomorrow ? next.name + ' (غدًا)' : next.name,
+      isTomorrow: isTomorrow,
       time: next.time,
       countdown: pad(h) + ':' + pad(m) + ':' + pad(s),
       countdownShort: h > 0 ? (arDigits(h) + ' س ' + arDigits(m) + ' د') : (m > 0 ? arDigits(m) + ' د' : arDigits(s) + ' ث'),
+      elapsed: elapsed,
       nowParts: now
     };
+  }
+
+
+  /* ===== موثوقية الأذان: أوضاع لكل صلاة + سجل إطلاق محلي =====
+     الوضع لكل صلاة: adhan (أذان كامل) / notify (تنبيه فقط) /
+     silent (صامت). السجل محلي فقط (noor_adhan_log_v1)، لا يدخل
+     النسخة الاحتياطية لأنه خاص بهذا الجهاز، وتمسحه إعادة الضبط. */
+  const PRAYER_NAMES = ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء'];
+  const ADHAN_LOG_KEY = 'noor_adhan_log_v1';
+
+  function prayerMode(name) {
+    const S = window.NoorApp.S;
+    const v = S.n && S.n.modes ? S.n.modes[name] : null;
+    return (v === 'notify' || v === 'silent') ? v : 'adhan';
+  }
+
+  function setPrayerMode(name, mode) {
+    const S = window.NoorApp.S;
+    if (PRAYER_NAMES.indexOf(name) === -1) return;
+    if (mode !== 'adhan' && mode !== 'notify' && mode !== 'silent') return;
+    if (!S.n) S.n = { on: false, adhan: true, pre: 0, vol: 1, sound: 'adhan1' };
+    if (!S.n.modes || typeof S.n.modes !== 'object') S.n.modes = {};
+    S.n.modes[name] = mode;
+    window.NoorApp.sv();
+    scheduleNativeNotifications();
+    const labels = { adhan: 'أذان كامل', notify: 'تنبيه فقط', silent: 'صامت' };
+    window.NoorApp.toast(name + ': ' + labels[mode]);
+    refreshReliabilityUi();
+  }
+
+  function readAdhanLog() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(ADHAN_LOG_KEY) || 'null');
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        return {
+          scheduledAt: Number(raw.scheduledAt) || 0,
+          scheduledCount: Number(raw.scheduledCount) || 0,
+          nextName: String(raw.nextName || '').slice(0, 20),
+          nextAt: Number(raw.nextAt) || 0,
+          tz: String(raw.tz || '').slice(0, 60),
+          lastTestAt: Number(raw.lastTestAt) || 0,
+          fired: Array.isArray(raw.fired) ? raw.fired.slice(0, 20) : []
+        };
+      }
+    } catch (e) {}
+    return { scheduledAt: 0, scheduledCount: 0, nextName: '', nextAt: 0, tz: '', lastTestAt: 0, fired: [] };
+  }
+
+  function writeAdhanLog(log) {
+    try { localStorage.setItem(ADHAN_LOG_KEY, JSON.stringify(log)); } catch (e) {}
+  }
+
+  function deviceTzName() {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; }
+  }
+
+  function logScheduled(count, nextName, nextAtMs) {
+    const log = readAdhanLog();
+    log.scheduledAt = Date.now();
+    log.scheduledCount = count || 0;
+    log.nextName = nextName || '';
+    log.nextAt = nextAtMs || 0;
+    log.tz = deviceTzName();
+    writeAdhanLog(log);
+  }
+
+  // تسجيل إطلاق/ملاحظة مرور وقت صلاة، بلا تكرار لنفس الصلاة والدقيقة.
+  function logFired(name, atMs, src) {
+    if (!name || !atMs) return;
+    const log = readAdhanLog();
+    const minute = Math.round(atMs / 60000);
+    const dup = log.fired.some(function (f) {
+      return f && f.name === name && Math.round((Number(f.at) || 0) / 60000) === minute;
+    });
+    if (dup) return;
+    log.fired.unshift({ name: String(name).slice(0, 20), at: atMs, observedAt: Date.now(), src: String(src || '').slice(0, 30) });
+    log.fired = log.fired.slice(0, 20);
+    writeAdhanLog(log);
+  }
+
+  // عند فتح التطبيق/عودته للمقدمة: إن مرّ وقت صلاة اليوم نلاحظه
+  // في السجل (حتى لو لم نكن حاضرين لحظة الإطلاق).
+  function observePassedPrayers() {
+    try {
+      if (!times.length) calculateToday();
+      const nowMs = Date.now();
+      for (let i = 0; i < times.length; i++) {
+        const p = times[i];
+        if (p.name === 'الشروق') continue;
+        const at = p.date.getTime();
+        if (at <= nowMs && nowMs - at <= 12 * 3600000) logFired(p.name, at, 'observed');
+      }
+    } catch (e) {}
+  }
+
+  // قناة أندرويد صوتها ثابت بعد إنشائها، لذا قناة لكل صوت/وضع:
+  // تبديل الصوت أو إيقافه أو «تنبيه فقط» لا يرث صوت قناة قديمة.
+  function adhanChannelId() {
+    const S = window.NoorApp.S;
+    if (!S.n || S.n.adhan === false) return 'noor-prayer-quiet';
+    return S.n.sound === 'adhan2' ? 'noor-prayer-adhan2' : 'noor-prayer-adhan1';
+  }
+
+  async function ensureChannels(ln) {
+    if (!ln.createChannel) return;
+    const S = window.NoorApp.S;
+    const soundFile = S.n && S.n.adhan !== false
+      ? (S.n.sound === 'adhan2' ? 'adhan2.mp3' : 'adhan1.mp3') : undefined;
+    const defs = [
+      { id: adhanChannelId(), name: 'مواقيت الصلاة والأذان', importance: 5, visibility: 1, vibration: true, sound: soundFile },
+      { id: 'noor-prayer-alert', name: 'تنبيهات الصلاة (بدون أذان)', importance: 4, visibility: 1, vibration: true }
+    ];
+    for (let i = 0; i < defs.length; i++) {
+      try { await ln.createChannel(defs[i]); } catch (e) {}
+    }
   }
 
   function getNativeNotif() {
@@ -551,8 +803,13 @@
 
   async function scheduleNativeNotifications() {
     const ln = getNativeNotif();
-    if (!ln) return;
     const S = window.NoorApp.S;
+    if (!ln) {
+      // ويب: لا جدولة نظام؛ المراقبة داخل الصفحة فقط. نسجّل الفحص
+      // بصراحة (0 مجدول) حتى لا يبدو السجل وكأن شيئًا جُدوِل.
+      logScheduled(0, '', 0);
+      return;
+    }
     const N = window.NoorApp.N;
     try {
       const cancelList = [];
@@ -561,21 +818,10 @@
       // النطاق الجديد: 14 يومًا × 5 صلوات × (الوقت + تنبيه مسبق) = 140 معرّفًا
       for (let id = 1000; id < 1140; id++) cancelList.push({ id: id });
       await ln.cancel({ notifications: cancelList });
-      if (!S.n || !S.n.on) return;
+      if (!S.n || !S.n.on) { logScheduled(0, '', 0); return; }
 
       const soundFile = S.n.adhan ? (S.n.sound === 'adhan2' ? 'adhan2.mp3' : 'adhan1.mp3') : undefined;
-      if (ln.createChannel) {
-        try {
-          await ln.createChannel({
-            id: 'noor-prayer',
-            name: 'مواقيت الصلاة والأذان',
-            importance: 5,
-            visibility: 1,
-            vibration: true,
-            sound: soundFile
-          });
-        } catch (e) {}
-      }
+      await ensureChannels(ln);
 
       const loc = getCoords();
       const items = [];
@@ -594,14 +840,17 @@
           // معرّف ثابت لكل صلاة: الأساس للوقت، والأساس+1 للتنبيه المسبق
           const baseId = 1000 + dayOff * 10 + prayerIndex * 2;
           prayerIndex++;
+          const mode = prayerMode(p.name);
+          if (mode === 'silent') continue;
           const tMs = p.date.getTime();
           if (tMs > nowMs + 5000) {
             items.push({
               id: baseId,
               title: 'حان الآن موعد ' + p.name,
               body: p.name + ' (' + N(p.time) + ') – ' + loc.name,
-              channelId: 'noor-prayer',
-              sound: soundFile,
+              channelId: mode === 'notify' ? 'noor-prayer-alert' : adhanChannelId(),
+              sound: mode === 'notify' ? undefined : soundFile,
+              extra: { noorAdhan: 1, prayer: p.name, time: p.time, mode: mode },
               schedule: { at: p.date, allowWhileIdle: true }
             });
           }
@@ -612,7 +861,8 @@
                 id: baseId + 1,
                 title: 'بقي ' + N(S.n.pre) + ' دقيقة على ' + p.name,
                 body: p.name + ' الساعة ' + N(p.time) + ' – ' + loc.name,
-                channelId: 'noor-prayer',
+                channelId: 'noor-prayer-alert',
+                extra: { noorPre: 1, prayer: p.name, time: p.time },
                 schedule: { at: new Date(preMs), allowWhileIdle: true }
               });
             }
@@ -622,6 +872,10 @@
       if (items.length) {
         await ln.schedule({ notifications: items });
       }
+      const first = items.length ? items[0] : null;
+      logScheduled(items.length,
+        first && first.extra ? (first.extra.prayer || '') : '',
+        first && first.schedule && first.schedule.at ? new Date(first.schedule.at).getTime() : 0);
     } catch (e) {}
   }
 
@@ -634,7 +888,7 @@
             id: 99,
             title: title,
             body: body,
-            channelId: 'noor-prayer',
+            channelId: 'noor-prayer-alert',
             schedule: { at: new Date(Date.now() + 800) }
           }]
         });
@@ -657,20 +911,41 @@
     try { new Notification(title, { body: body, icon: './assets/icon-192.png' }); } catch (e) {}
   }
 
+  /* ===== شاشة الأذان كاملة الشاشة =====
+     تظهر عند دخول الوقت والتطبيق مفتوح، أو عند لمس إشعار الأذان
+     (extra.noorAdhan)، أو فتح التطبيق خلال دقيقتين من دخول الوقت،
+     أو المعاينة من الإعدادات. الصوت من الملفين المدمجين فقط
+     (ترخيصهما غير موثّق — انظر صفحة المصادر؛ لم نجد بديلًا حرًا
+     موثّقًا بمؤذن واحد نظيف فلم نضف صوتًا جديدًا).
+     التلاوة الجارية تُوقف مؤقتًا وتُستأنف بعد الإغلاق (مسار A2 نفسه
+     لخدمة المقدمة/تركيز الصوت). لا نبدأ خدمة مقدمة لصوت الأذان داخل
+     التطبيق: إن أُغلق التطبيق فصوت الإشعار نفسه (قناة أندرويد) هو
+     الذي يعمل، وشاشة الأذان تظهر عند لمسه. */
+  let adhanScreenEl = null;
+  let adhanShownKey = '';
+  let adhanSnoozeTimer = null;
+  let adhanReturnFocus = null;
+
+  function adhanSoundLabel() {
+    const S = window.NoorApp.S;
+    return S.n && S.n.sound === 'adhan2' ? 'أذان الشيخ محمد رفعت' : 'أذان الحرم المكي';
+  }
+
   function playAdhan() {
     const S = window.NoorApp.S;
-    stopAdhan();
+    stopAdhanAudioOnly();
     const file = S.n && S.n.sound === 'adhan2' ? './audio/adhan2.mp3' : './audio/adhan1.mp3';
     try {
       adhanAudio = new Audio(file);
       adhanAudio.volume = S.n && S.n.vol !== undefined ? S.n.vol : 1;
+      adhanAudio.addEventListener('ended', function () { closeAdhanScreen(true); });
       adhanAudio.play().catch(function () {
-        window.NoorApp.toast('تعذّر تشغيل الأذان تلقائيًا — اضغط اختبار أو اسمح بالصوت.');
+        window.NoorApp.toast('تعذّر تشغيل الأذان تلقائيًا — اسمح بالصوت ثم جرّب المعاينة.');
       });
     } catch (e) {}
   }
 
-  function stopAdhan() {
+  function stopAdhanAudioOnly() {
     if (adhanAudio) {
       try {
         adhanAudio.pause();
@@ -678,6 +953,115 @@
       } catch (e) {}
       adhanAudio = null;
     }
+  }
+
+  function closeAdhanScreen(resumeRecitation) {
+    stopAdhanAudioOnly();
+    if (adhanScreenEl) {
+      adhanScreenEl.remove();
+      adhanScreenEl = null;
+    }
+    document.removeEventListener('keydown', adhanKeyHandler, true);
+    if (resumeRecitation !== false && window.NoorAudio && window.NoorAudio.resumeAfterAdhan) {
+      window.NoorAudio.resumeAfterAdhan();
+    }
+    if (adhanReturnFocus && adhanReturnFocus.focus) {
+      try { adhanReturnFocus.focus(); } catch (e) {}
+    }
+    adhanReturnFocus = null;
+  }
+
+  function adhanKeyHandler(e) {
+    if (e.key === 'Escape') { e.preventDefault(); closeAdhanScreen(true); }
+  }
+
+  function snoozeAdhan(minutes) {
+    const mins = Math.max(1, Math.min(30, Number(minutes) || 5));
+    const nameEl = adhanScreenEl ? adhanScreenEl.querySelector('.adhan-prayer-name') : null;
+    const prayerName = nameEl ? nameEl.textContent : 'الصلاة';
+    closeAdhanScreen(true);
+    if (adhanSnoozeTimer) clearTimeout(adhanSnoozeTimer);
+    // غفوة محلية: إشعار نظام بعد المدة + إعادة الشاشة إن بقي التطبيق مفتوحًا.
+    const ln = getNativeNotif();
+    if (ln && ln.schedule) {
+      ln.schedule({
+        notifications: [{
+          id: 98,
+          title: 'تذكير: ' + prayerName,
+          body: 'مرّت ' + window.NoorApp.N(mins) + ' دقائق منذ الأذان — حيّ على الصلاة',
+          channelId: 'noor-prayer-alert',
+          extra: { noorAdhan: 1, prayer: prayerName, time: '' },
+          schedule: { at: new Date(Date.now() + mins * 60000), allowWhileIdle: true }
+        }]
+      }).catch(function () {});
+    }
+    adhanSnoozeTimer = setTimeout(function () {
+      adhanSnoozeTimer = null;
+      notify('تذكير: ' + prayerName, 'حيّ على الصلاة');
+      showAdhanScreen({ name: prayerName, time: '', preview: false, snoozed: true });
+    }, mins * 60000);
+    window.NoorApp.toast('سنذكّرك بعد ' + window.NoorApp.N(mins) + ' دقائق');
+  }
+
+  function showAdhanScreen(opts) {
+    opts = opts || {};
+    const S = window.NoorApp.S;
+    const N = window.NoorApp.N;
+    const loc = getCoords();
+    const prayerName = sanitizeLabel(opts.name || 'الصلاة', 30);
+    const prayerTime = sanitizeLabel(opts.time || '', 20);
+    // منع الازدواج: تنبيه الوقت + لمس الإشعار + فتح التطبيق قد تتزامن.
+    const key = prayerName + ':' + (opts.preview ? 'preview' : new Date().toDateString() + ':' + new Date().getHours());
+    if (!opts.preview && !opts.snoozed && adhanShownKey === key && adhanScreenEl) return;
+    adhanShownKey = key;
+    closeAdhanScreen(false);
+    if (window.NoorAudio && window.NoorAudio.pauseForAdhan) window.NoorAudio.pauseForAdhan();
+    adhanReturnFocus = document.activeElement;
+    const el = document.createElement('div');
+    el.className = 'adhan-screen';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-label', 'شاشة الأذان: ' + prayerName);
+    el.innerHTML =
+      '<div class="adhan-sky" aria-hidden="true"></div>' +
+      '<div class="adhan-in">' +
+        '<div class="adhan-kicker">' + (opts.preview ? 'معاينة شاشة الأذان' : 'حان الآن موعد') + '</div>' +
+        '<div class="adhan-prayer-name">' + escHtml(prayerName) + '</div>' +
+        (prayerTime ? '<div class="adhan-time"><bdi dir="ltr">' + N(prayerTime) + '</bdi></div>' : '') +
+        '<div class="adhan-city">' + escHtml(loc.name) + '</div>' +
+        '<div class="adhan-sound">' + escHtml(adhanSoundLabel()) + (S.n && S.n.adhan === false && !opts.preview ? ' · صوت الأذان موقوف في الإعدادات' : '') + '</div>' +
+        '<div class="adhan-actions">' +
+          '<button class="btn btn-gold adhan-stop" type="button">إيقاف الأذان</button>' +
+          '<button class="btn btn-outline adhan-snooze" type="button" data-min="5">غفوة 5 دقائق</button>' +
+          '<button class="btn btn-outline adhan-snooze" type="button" data-min="10">غفوة 10 دقائق</button>' +
+        '</div>' +
+        '<div class="adhan-note">تُستأنف تلاوتك بعد الإغلاق إن كانت تعمل. إن أغلقت التطبيق يعمل صوت إشعار النظام، ولمسه يفتح هذه الشاشة.</div>' +
+      '</div>';
+    document.body.appendChild(el);
+    adhanScreenEl = el;
+    document.addEventListener('keydown', adhanKeyHandler, true);
+    el.querySelector('.adhan-stop').addEventListener('click', function () { closeAdhanScreen(true); });
+    el.querySelectorAll('.adhan-snooze').forEach(function (b) {
+      b.addEventListener('click', function () { snoozeAdhan(Number(b.dataset.min)); });
+    });
+    const stopBtn = el.querySelector('.adhan-stop');
+    if (stopBtn) stopBtn.focus();
+    if (navigator.vibrate && S.haptics !== false) { try { navigator.vibrate([200, 100, 200]); } catch (e) {} }
+    if (opts.preview || !S.n || S.n.adhan !== false) playAdhan();
+  }
+
+  function previewAdhan() {
+    if (!times.length) calculateToday();
+    const info = getNextPrayerInfo();
+    showAdhanScreen({
+      name: info ? info.name : 'الظهر',
+      time: info ? info.time : '',
+      preview: true
+    });
+  }
+
+  function stopAdhan() {
+    closeAdhanScreen(true);
   }
 
   function checkNotifications(nowParts) {
@@ -692,6 +1076,7 @@
     for (let i = 0; i < times.length; i++) {
       const p = times[i];
       if (p.name === 'الشروق') continue;
+      const mode = prayerMode(p.name);
       const triggers = [['n', p.sec]];
       if (S.n.pre) triggers.push(['p', p.sec - S.n.pre * 60]);
       for (let j = 0; j < triggers.length; j++) {
@@ -702,9 +1087,12 @@
           S.nf.k.push(id);
           window.NoorApp.sv();
           if (kind === 'n') {
-            notify('حان الآن موعد ' + p.name, p.name + ' (' + N(p.time) + ') – ' + loc.name);
-            if (S.n.adhan && p.name !== 'الشروق') playAdhan();
-          } else {
+            logFired(p.name, p.date.getTime(), 'app');
+            if (mode !== 'silent') {
+              notify('حان الآن موعد ' + p.name, p.name + ' (' + N(p.time) + ') – ' + loc.name);
+              if (mode === 'adhan') showAdhanScreen({ name: p.name, time: p.time });
+            }
+          } else if (mode !== 'silent') {
             notify('بقي ' + N(S.n.pre) + ' دقيقة على ' + p.name, p.name + ' الساعة ' + N(p.time));
           }
         }
@@ -712,7 +1100,14 @@
     }
   }
 
+  let lastTzOffset = null;
   function tick() {
+    const off = new Date().getTimezoneOffset();
+    if (lastTzOffset !== null && off !== lastTzOffset) {
+      calculateToday();
+      scheduleNativeNotifications();
+    }
+    lastTzOffset = off;
     const info = getNextPrayerInfo();
     if (!info) return;
     const cdEl = document.getElementById('prayer-countdown');
@@ -723,14 +1118,39 @@
     const homeNpCd = document.getElementById('home-np-cd');
     const N = window.NoorApp.N;
     const tmEl = document.getElementById('prayer-next-time');
-    if (cdEl) cdEl.innerHTML = '<bdi>' + (info.countdownShort || N(info.countdown)) + '</bdi>';
-    if (nmEl) nmEl.textContent = info.name;
+    if (cdEl) cdEl.innerHTML = info.elapsed
+      ? '<bdi>' + N(info.elapsed.text) + '</bdi>'
+      : 'باقي <bdi>' + info.countdownShort + '</bdi>';
+    if (nmEl) nmEl.textContent = info.displayName || info.name;
     if (tmEl) tmEl.innerHTML = '<bdi dir="ltr">' + N(info.time) + '</bdi>';
-    if (homeEl) homeEl.textContent = 'الصلاة القادمة: ' + info.name + ' (' + N(info.time) + ') · بعد ' + N(info.countdown);
-    if (homeNpName) homeNpName.textContent = info.name;
+    if (homeEl) homeEl.textContent = 'الصلاة القادمة: ' + (info.displayName || info.name) + ' (' + N(info.time) + ') · ' +
+      (info.elapsed ? N(info.elapsed.text) : 'باقي ' + info.countdownShort);
+    if (homeNpName) homeNpName.textContent = info.displayName || info.name;
     if (homeNpTime) homeNpTime.innerHTML = '<bdi dir="ltr">' + N(info.time) + '</bdi>';
-    if (homeNpCd) homeNpCd.innerHTML = 'باقي <bdi dir="ltr">' + N(info.countdown) + '</bdi>';
+    if (homeNpCd) homeNpCd.innerHTML = info.elapsed
+      ? '<bdi>' + N(info.elapsed.text) + '</bdi>'
+      : 'باقي <bdi>' + info.countdownShort + '</bdi>';
     checkNotifications(info.nowParts);
+  }
+
+  // One-time migration (mAutoV 2): users who picked a Gulf city/GPS
+  // before the coordinate boxes were fixed may still carry a stale
+  // auto method (e.g. Egyptian for Dubai) because init only filled
+  // S.m when it was empty. If the method was never chosen manually,
+  // recompute it once from the stored city/coords on update. A manual
+  // choice (mManual) is never touched.
+  function migrateAutoMethod() {
+    const S = window.NoorApp.S;
+    if (S.mAutoV === 2) return false;
+    if (!S.mManual) {
+      const loc = getCoords();
+      S.m = loc.countryCode
+        ? getDefaultMethodForCountry(loc.countryCode)
+        : inferMethodByCoords(loc.lat, loc.lng);
+    }
+    S.mAutoV = 2;
+    window.NoorApp.sv();
+    return true;
   }
 
   function init() {
@@ -738,20 +1158,87 @@
     const matched = findCity(S.city);
     S.city = matched.id;
     if (!S.n) S.n = { on: false, adhan: true, pre: 0, vol: 1, sound: 'adhan1' };
+    if (!S.n.modes || typeof S.n.modes !== 'object' || Array.isArray(S.n.modes)) S.n.modes = {};
     if (!S.nf) S.nf = { d: '', k: [] };
     if (!S.m) S.m = getDefaultMethodForCountry(matched.countryCode);
+    migrateAutoMethod();
     calculateToday();
     if (!timerStarted) {
       timerStarted = true;
       setInterval(tick, 1000);
       if (typeof document !== 'undefined' && document.addEventListener) {
         document.addEventListener('visibilitychange', function () {
+          if (document.hidden) return;
           calculateToday();
+          observePassedPrayers();
+          // عودة للمقدمة: أعد الجدولة إن تغيّرت المنطقة الزمنية أو
+          // مرّ أكثر من 12 ساعة على آخر جدولة (سفر/توقيت صيفي/يوم جديد).
+          const log = readAdhanLog();
+          if (log.tz !== deviceTzName() || Date.now() - log.scheduledAt > 12 * 3600000) {
+            scheduleNativeNotifications();
+          }
+          refreshReliabilityUi();
         });
       }
     }
     tick();
+    // تغيّر المنطقة الزمنية منذ آخر جدولة (سفر) => إعادة جدولة كاملة
+    // بالمواقيت الجديدة؛ الجدولة عند الإقلاع نفسه يقوم بها نظام
+    // أندرويد عبر مستقبِل إضافة الإشعارات (RECEIVE_BOOT_COMPLETED).
     scheduleNativeNotifications();
+    bindNotificationTap();
+    observePassedPrayers();
+    maybeShowAdhanOnOpen();
+  }
+
+  let notifTapBound = false;
+  function bindNotificationTap() {
+    if (notifTapBound) return;
+    const ln = getNativeNotif();
+    if (!ln || !ln.addListener) return;
+    notifTapBound = true;
+    try {
+      ln.addListener('localNotificationActionPerformed', function (ev) {
+        const extra = ev && ev.notification && ev.notification.extra;
+        if (extra && extra.noorAdhan) {
+          logFired(extra.prayer || 'الصلاة', Date.now(), 'notification-tap');
+          if (extra.mode !== 'notify' && prayerMode(extra.prayer) === 'adhan') {
+            showAdhanScreen({ name: extra.prayer || 'الصلاة', time: extra.time || '' });
+          }
+        }
+      });
+      if (ln.addListener) {
+        ln.addListener('localNotificationReceived', function (ev) {
+          const extra = ev && ev.extra;
+          if (extra && extra.noorAdhan) logFired(extra.prayer || 'الصلاة', Date.now(), 'notification-received');
+        });
+      }
+    } catch (e) {}
+  }
+
+  // فتح التطبيق خلال دقيقتين بعد دخول الوقت (ولم تُعرض الشاشة لهذه
+  // الصلاة اليوم) يعرض شاشة الأذان — بشرط تفعيل التنبيهات أصلًا.
+  function maybeShowAdhanOnOpen() {
+    try {
+      const S = window.NoorApp.S;
+      if (!S.n || !S.n.on || !times.length) return;
+      const nowMs = Date.now();
+      for (let i = 0; i < times.length; i++) {
+        const p = times[i];
+        if (p.name === 'الشروق') continue;
+        const diff = nowMs - p.date.getTime();
+        if (diff >= 0 && diff <= 120000 && prayerMode(p.name) === 'adhan') {
+          const dayKey = 'noor_adhan_shown:' + new Date().toDateString() + ':' + p.name;
+          let shown = false;
+          try { shown = localStorage.getItem(dayKey) === '1'; } catch (e) {}
+          if (!shown) {
+            try { localStorage.setItem(dayKey, '1'); } catch (e) {}
+            showAdhanScreen({ name: p.name, time: p.time });
+          }
+          return;
+        }
+      }
+    } catch (e) {}
   }
 
   function selectCity(cityIdOrName) {
@@ -761,6 +1248,7 @@
     cityListOpen = false;
     S.city = c.id;
     S.useGps = false;
+    S.mAutoV = 2;
     if (!S.mManual) S.m = getDefaultMethodForCountry(c.countryCode);
     if (!S.madhabManual) {
       S.madhab = (c.countryCode === 'PK' || c.countryCode === 'IN') ? 'hanafi' : 'shafi';
@@ -781,6 +1269,7 @@
       S.m = Number(methodId) || 5;
       S.mManual = true;
     }
+    S.mAutoV = 2;
     window.NoorApp.sv();
     calculateToday();
     scheduleNativeNotifications();
@@ -797,9 +1286,28 @@
     if (location.hash === '#prayer') renderPrayer();
   }
 
+  // GPS coordinates leave the device for Nominatim ONLY with explicit
+  // consent (settings toggle, default off, or this one-time prompt).
+  // Declining keeps prayer times fully local with a generic label.
+  function ensureReverseGeocodeConsent() {
+    const S = window.NoorApp.S;
+    if (S.geoNameConsent === true) return true;
+    if (typeof window.confirm !== 'function') return false;
+    const ok = window.confirm(
+      'لجلب اسم مدينتك بالعربية سنرسل إحداثيات موقعك (GPS) إلى خدمة OpenStreetMap Nominatim (nominatim.openstreetmap.org).\n' +
+      'موافقتك تُحفظ ويمكن إيقافها من الإعدادات. بدونها تعمل المواقيت بالإحداثيات نفسها محليًا ويظهر اسم عام للموقع.\n\nالسماح؟'
+    );
+    if (ok) {
+      S.geoNameConsent = true;
+      window.NoorApp.sv();
+    }
+    return ok;
+  }
+
   function tryOnlineReverseGeocode(lat, lng, genToken) {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     if (typeof fetch === 'undefined') return;
+    if (!ensureReverseGeocodeConsent()) return;
     try {
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 3000) : null;
@@ -908,7 +1416,8 @@
       S.n.on = false;
       window.NoorApp.sv();
       await scheduleNativeNotifications();
-      return renderPrayer();
+      if (location.hash === '#prayer') return renderPrayer();
+      return refreshReliabilityUi();
     }
     const ln = getNativeNotif();
     if (ln) {
@@ -921,7 +1430,8 @@
         window.NoorApp.sv();
         await scheduleNativeNotifications();
         window.NoorApp.toast('تم تفعيل تنبيهات الصلاة والأذان');
-        return renderPrayer();
+        if (location.hash === '#prayer') return renderPrayer();
+        return refreshReliabilityUi();
       } catch (e) {
         return window.NoorApp.toast('تعذّر تفعيل الإشعارات');
       }
@@ -933,16 +1443,46 @@
       S.n.on = true;
       window.NoorApp.sv();
       window.NoorApp.toast('تم تفعيل تنبيهات الصلاة');
-      renderPrayer();
+      if (location.hash === '#prayer') renderPrayer(); else refreshReliabilityUi();
     } catch (e) {
       window.NoorApp.toast('تعذّر تفعيل الإشعارات في هذا المتصفح');
     }
   }
 
-  function testAlert() {
+  // «اختبر الأذان»: على أندرويد إشعار مجدول بعد 5 ثوانٍ بقناة الأذان
+  // نفسها (اقفل الشاشة للتجربة الحقيقية)، وعلى الويب إشعار فوري +
+  // معاينة شاشة الأذان بصوتها.
+  async function testAdhan() {
+    const log = readAdhanLog();
+    log.lastTestAt = Date.now();
+    writeAdhanLog(log);
+    const ln = getNativeNotif();
+    if (ln) {
+      try {
+        await ensureChannels(ln);
+        const S = window.NoorApp.S;
+        await ln.schedule({
+          notifications: [{
+            id: 98,
+            title: 'اختبار الأذان — نور الإسلام',
+            body: 'إن وصلك هذا بصوت الأذان والشاشة مقفلة فالتنبيهات تعمل كما ينبغي',
+            channelId: adhanChannelId(),
+            sound: S.n && S.n.adhan !== false ? (S.n.sound === 'adhan2' ? 'adhan2.mp3' : 'adhan1.mp3') : undefined,
+            extra: { noorTest: 1 },
+            schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true }
+          }]
+        });
+        window.NoorApp.toast('سيصلك إشعار الاختبار بعد 5 ثوانٍ — اقفل الشاشة الآن للتجربة', 4500);
+        refreshReliabilityUi();
+        return;
+      } catch (e) {}
+    }
     notify('اختبار تنبيه الصلاة', 'هكذا يظهر إشعار مواقيت الصلاة في نور الإسلام');
-    if (window.NoorApp.S.n && window.NoorApp.S.n.adhan) playAdhan();
+    previewAdhan();
+    refreshReliabilityUi();
   }
+
+  function testAlert() { testAdhan(); }
 
   // تبسيط عربي محلي — يشتغل حتى لو NoorSearch مش متحمّل
   function normAr(x) {
@@ -1142,13 +1682,22 @@
 
   function hijriFull(d) {
     try {
-      return new Intl.DateTimeFormat('ar-EG-u-ca-islamic-umalqura-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+      const fmt = new Intl.DateTimeFormat('ar-EG-u-ca-islamic-umalqura-nu-latn', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+        timeZone: getTz()
+      });
+      // Some devices silently substitute another calendar; never
+      // present that as Umm al-Qura.
+      if (fmt.resolvedOptions().calendar !== 'islamic-umalqura') return '';
+      return fmt.format(d);
     } catch (e) { return ''; }
   }
 
   function gregFull(d) {
     try {
-      return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+      return new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
+        day: 'numeric', month: 'long', year: 'numeric', timeZone: getTz()
+      }).format(d);
     } catch (e) { return ''; }
   }
 
@@ -1166,22 +1715,24 @@
 
   function getHijriNumericParts(d) {
     const dt = d || new Date();
-    const calendars = ['en-u-ca-islamic-umalqura', 'en-u-ca-islamic'];
-    for (let i = 0; i < calendars.length; i++) {
-      try {
-        const fmt = new Intl.DateTimeFormat(calendars[i], { day: 'numeric', month: 'numeric', year: 'numeric' });
-        const parts = fmt.formatToParts(dt);
-        let day = 0, month = 0, year = 0;
-        for (let j = 0; j < parts.length; j++) {
-          if (parts[j].type === 'day') day = Number(normAsciiDigits(parts[j].value));
-          else if (parts[j].type === 'month') month = Number(normAsciiDigits(parts[j].value));
-          else if (parts[j].type === 'year') year = Number(normAsciiDigits(parts[j].value));
-        }
-        if (month >= 1 && month <= 12 && day >= 1 && day <= 30) {
-          return { day: day, month: month, year: year || 1448, monthName: HIJRI_MONTHS_AR[month] || '' };
-        }
-      } catch (e) {}
-    }
+    try {
+      const fmt = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', {
+        day: 'numeric', month: 'numeric', year: 'numeric',
+        // The Hijri day follows the selected city, not the device zone.
+        timeZone: getTz()
+      });
+      if (fmt.resolvedOptions().calendar !== 'islamic-umalqura') return null;
+      const parts = fmt.formatToParts(dt);
+      let day = 0, month = 0, year = 0;
+      for (let j = 0; j < parts.length; j++) {
+        if (parts[j].type === 'day') day = Number(normAsciiDigits(parts[j].value));
+        else if (parts[j].type === 'month') month = Number(normAsciiDigits(parts[j].value));
+        else if (parts[j].type === 'year') year = Number(normAsciiDigits(parts[j].value));
+      }
+      if (month >= 1 && month <= 12 && day >= 1 && day <= 30 && year > 0) {
+        return { day: day, month: month, year: year, monthName: HIJRI_MONTHS_AR[month] || '' };
+      }
+    } catch (e) {}
     return null;
   }
 
@@ -1211,7 +1762,7 @@
       occasionNote = 'يُستحب صيامه؛ وصيام عاشوراء يكفّر السنة الماضية.';
     } else if (p.month === 8) {
       occasionTitle = 'شهر شعبان المبارك';
-      occasionNote = 'كان النبي ﷺ يكثر الصيام في شعبان استعدادًا لرمضان.';
+      occasionNote = 'كان النبي <span class="salla">ﷺ</span> يكثر الصيام في شعبان استعدادًا لرمضان.';
     } else if (p.month === 9 && p.day <= 20) {
       occasionTitle = 'شهر رمضان المبارك';
       occasionNote = 'اغتنم أيامه بالصيام وتلاوة القرآن والذكر.';
@@ -1249,16 +1800,51 @@
     };
   }
 
-  function openNearestMosque() {
-    const loc = getCoords();
+  function openMosqueSearch(lat, lng, label) {
     const q = encodeURIComponent('مسجد');
     const isMobile = (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) ||
       (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || ''));
+    if (window.NoorApp && window.NoorApp.toast) window.NoorApp.toast(label);
     if (isMobile) {
-      window.location.href = 'geo:' + loc.lat.toFixed(4) + ',' + loc.lng.toFixed(4) + '?q=' + q;
+      window.location.href = 'geo:' + lat.toFixed(4) + ',' + lng.toFixed(4) + '?q=' + q;
     } else {
-      window.open('https://www.openstreetmap.org/search?query=' + q + '#map=15/' + loc.lat.toFixed(4) + '/' + loc.lng.toFixed(4), '_blank', 'noopener');
+      const url = 'https://www.openstreetmap.org/search?query=' + q + '#map=15/' + lat.toFixed(4) + '/' + lng.toFixed(4);
+      const win = window.open(url, '_blank', 'noopener');
+      if (!win) window.location.href = url;
     }
+  }
+
+  // Coordinates are disclosed BEFORE anything opens: stored GPS when the
+  // user already chose automatic location, a fresh GPS fix when they
+  // permit it now, otherwise the selected city's coordinates — labelled
+  // as city coordinates, never passed off as the user's position.
+  function openNearestMosque() {
+    const loc = getCoords();
+    const dest = 'تطبيق الخرائط على جهازك أو موقع openstreetmap.org';
+    if (loc.isGps) {
+      if (typeof window.confirm !== 'function' || !window.confirm(
+        'فتح بحث «أقرب مسجد» حول موقعك الحالي؟\n' +
+        'ستُرسل إحداثيات موقعك (GPS) إلى ' + dest + ' لعرض النتائج حولك.'
+      )) return;
+      openMosqueSearch(loc.lat, loc.lng, 'بحث حول موقعك الحالي (GPS)');
+      return;
+    }
+    if (typeof window.confirm !== 'function' || !window.confirm(
+      'فتح بحث «أقرب مسجد»؟\n' +
+      'سنطلب إذن الموقع: إن وافقت تُرسل إحداثيات موقعك الحالي (GPS) إلى ' + dest + ' ولا تُحفظ في التطبيق. ' +
+      'إن رفضت أو تعذّر التحديد، تُرسل بدلًا منها إحداثيات مدينتك المختارة (' + loc.name + ') — وهي ليست موقعك الفعلي.'
+    )) return;
+    const cityFallback = function () {
+      openMosqueSearch(loc.lat, loc.lng, 'بحث حول إحداثيات مدينة ' + loc.name + ' المختارة (ليست موقعك)');
+    };
+    if (!navigator.geolocation) return cityFallback();
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        openMosqueSearch(pos.coords.latitude, pos.coords.longitude, 'بحث حول موقعك الحالي (GPS)');
+      },
+      function () { cityFallback(); },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+    );
   }
 
   function renderPrayer() {
@@ -1297,11 +1883,16 @@
           (hijOcc.occasionTitle
             ? '<div class="mut" style="margin-top:6px"><b>' + hijOcc.occasionTitle + ':</b> ' + hijOcc.occasionNote + '</div>'
             : '') +
+          '<div class="mut" style="margin-top:6px;font-size:0.82rem">محسوب بتقويم أم القرى حسب المنطقة الزمنية لمدينتك المختارة، وقد يختلف ± يوم عن رؤية دار الإفتاء المصرية؛ للصيام والعيد اعتمد إعلان دار الإفتاء.</div>' +
         '</div>'
-      : '';
+      : '<div class="card hijri-occ-card">' +
+          '<div class="hijri-occ-head"><b>' + window.NoorApp.icon('sparkles', 18) + ' المناسبات الهجرية والأيام البيض</b></div>' +
+          '<div class="mut" style="margin-top:6px">غير متاحة على هذا الجهاز/المتصفح لأنه لا يدعم تقويم أم القرى (islamic-umalqura)، فأخفيناها بدل عرض تاريخ بتقويم آخر.</div>' +
+        '</div>';
 
     app.innerHTML =
-      '<h1 class="page-title">مواقيت الصلاة العالمية (دون إنترنت)</h1>' +
+      '<h1 class="page-title">مواقيت الصلاة والقبلة</h1>' +
+      '<p class="mut" style="margin:-4px 0 10px">حساب فلكي محلي يعمل دون إنترنت لأي مدينة في العالم.</p>' +
       '<div class="ph" data-sky="' + skyState() + '" data-night="' + (skyIsNight() ? '1' : '0') + '">' +
         '<div class="ph-sky"></div>' +
         '<div class="ph-stars">' + SKY_STARS + '</div>' +
@@ -1315,8 +1906,8 @@
           '</div>' +
           '<div class="ph-mid">' +
             '<div><div class="ph-lbl">الصلاة القادمة</div>' +
-              '<div class="ph-nm" id="prayer-next-name">' + (info ? info.name : '—') + '</div>' +
-              '<div class="ph-pill">باقي <span id="prayer-countdown"><bdi>' + (info ? (info.countdownShort || N(info.countdown)) : '—') + '</bdi></span></div></div>' +
+              '<div class="ph-nm" id="prayer-next-name">' + (info ? (info.displayName || info.name) : '—') + '</div>' +
+              '<div class="ph-pill"><span id="prayer-countdown">' + (info ? (info.elapsed ? '<bdi>' + N(info.elapsed.text) + '</bdi>' : 'باقي <bdi>' + info.countdownShort + '</bdi>') : '—') + '</span></div></div>' +
             '<div class="ph-time" id="prayer-next-time"><bdi dir="ltr">' + (info ? N(info.time) : '—') + '</bdi></div>' +
           '</div>' +
         '</div>' +
@@ -1356,13 +1947,15 @@
       '</div>' +
 
       '<div class="mut">الحساب الحالي: ' + methodLabel + ' · حساب فلكي محلي 100% عبر مكتبة Adhan.js لأي نقطة على وجه الأرض.</div>' +
+      transparencyHtml() +
       '<div class="card">' +
         '<b>' + window.NoorApp.icon('bell', 18) + ' التنبيهات والأذان</b>' +
         '<div class="actions-row">' +
           '<button class="btn ' + (S.n.on ? 'btn-gold' : '') + '" type="button" onclick="NoorPrayer.toggleNotifications()">' + (S.n.on ? 'إيقاف التنبيهات' : 'تفعيل التنبيهات') + '</button>' +
           '<button class="btn btn-outline" type="button" onclick="NoorApp.S.n.adhan=!NoorApp.S.n.adhan;NoorApp.sv();NoorPrayer.scheduleNativeNotifications();NoorPrayer.renderPrayer()">صوت الأذان: ' + (S.n.adhan ? 'مفعّل' : 'موقوف') + '</button>' +
-          '<button class="btn btn-outline" type="button" onclick="NoorPrayer.testAlert()">اختبار</button>' +
+          '<button class="btn btn-outline" type="button" onclick="NoorPrayer.testAdhan()">اختبر الأذان</button>' +
           '<button class="btn btn-outline" type="button" onclick="NoorPrayer.stopAdhan()">إيقاف الصوت</button>' +
+          '<button class="btn btn-outline" type="button" onclick="NoorPrayer.previewAdhan()">معاينة شاشة الأذان</button>' +
         '</div>' +
         '<div class="row" style="margin-top:8px">' +
           '<select aria-label="صوت الأذان" onchange="NoorApp.S.n.sound=this.value;NoorApp.sv();NoorPrayer.scheduleNativeNotifications()">' +
@@ -1377,10 +1970,239 @@
         '</div>' +
         '<p class="mut" style="margin-bottom:0">تبدأ مراقبة المواقيت فور فتح التطبيق. في تطبيق أندرويد (APK) تُجدوَل تنبيهات الأذان محليًا في الخلفية تلقائيًا.</p>' +
       '</div>' +
+      reliabilityCardHtml() +
       '<div class="card">' +
         '<b>' + window.NoorApp.icon('clock', 18) + ' أداة الشاشة الرئيسية (Widget)</b>' +
         '<p class="mut" style="margin-bottom:0">أداة الشاشة الرئيسية (Widget): يمكنك إضافة أداة مواقيت الصلاة والعدّ التنازلي لشاشة هاتفك الرئيسية من قائمة Widgets في الأندرويد.</p>' +
       '</div>';
+    refreshReliabilityUi();
+  }
+
+
+  /* ===== قسم «موثوقية الأذان» (الإعدادات وصفحة المواقيت) =====
+     يعرض ما يمكن التحقق منه فعلًا فقط: إذن الإشعارات وإذن التنبيهات
+     الدقيقة عبر إضافة Capacitor إن وُجدت، وإذن إشعارات المتصفح على
+     الويب. إعدادات البطارية/التشغيل التلقائي الخاصة بالشركات لا
+     يمكن قراءتها من التطبيق/المتصفح، فنعرض خطواتها يدويًا بصدق. */
+  const OEM_GUIDE = [
+    ['xiaomi', 'Xiaomi / Redmi / POCO (MIUI/HyperOS)', [
+      'الإعدادات ← التطبيقات ← نور الإسلام ← البطارية: اختر «بدون قيود».',
+      'الإعدادات ← التطبيقات ← نور الإسلام ← فعّل «التشغيل التلقائي» (Autostart).',
+      'افتح التطبيقات الأخيرة، واسحب بطاقة نور الإسلام لأسفل/اضغط مطولًا وفعّل القفل حتى لا يُغلق من الذاكرة.',
+      'الإعدادات ← الإشعارات ← نور الإسلام: فعّل الإشعارات و«إظهار على شاشة القفل».'
+    ]],
+    ['samsung', 'Samsung (One UI)', [
+      'الإعدادات ← العناية بالجهاز ← البطارية ← حدود الاستخدام في الخلفية: أزل نور الإسلام من «التطبيقات النائمة» و«النائمة بعمق».',
+      'الإعدادات ← التطبيقات ← نور الإسلام ← البطارية: اختر «غير مقيّد».',
+      'الإعدادات ← الإشعارات ← نور الإسلام: فعّل الإشعارات وإظهارها على شاشة القفل.'
+    ]],
+    ['oppo', 'Oppo / Realme (ColorOS)', [
+      'الإعدادات ← البطارية ← إدارة البطارية/إعدادات متقدمة: اسمح لنور الإسلام بالعمل في الخلفية.',
+      'الإعدادات ← التطبيقات ← نور الإسلام: فعّل «التشغيل التلقائي» و«السماح بالنشاط في الخلفية».',
+      'في التطبيقات الأخيرة اقفل بطاقة نور الإسلام من زر القفل.'
+    ]],
+    ['vivo', 'Vivo / iQOO (Funtouch/OriginOS)', [
+      'الإعدادات ← البطارية ← إدارة استهلاك الخلفية: اسمح لنور الإسلام باستهلاك عالٍ في الخلفية.',
+      'الإعدادات ← التطبيقات ← نور الإسلام ← الأذونات: فعّل «التشغيل التلقائي».',
+      'الإعدادات ← الإشعارات ← نور الإسلام: فعّل الإشعارات وشاشة القفل.'
+    ]],
+    ['huawei', 'Huawei / Honor (EMUI/MagicOS)', [
+      'الإعدادات ← البطارية ← تشغيل التطبيقات: أوقف «الإدارة التلقائية» عن نور الإسلام وفعّل يدويًا: التشغيل التلقائي + التشغيل الثانوي + العمل في الخلفية.',
+      'الإعدادات ← الإشعارات ← نور الإسلام: فعّل «السماح بالإشعارات» و«شاشة القفل».'
+    ]],
+    ['generic', 'هواتف أخرى (عام)', [
+      'الإعدادات ← التطبيقات ← نور الإسلام ← البطارية: اختر «بدون قيود/غير مقيّد».',
+      'ابحث في إعدادات هاتفك عن «التشغيل التلقائي» وفعّله لنور الإسلام إن وُجد.',
+      'الإعدادات ← الإشعارات ← نور الإسلام: فعّل الإشعارات وإظهارها على شاشة القفل، واسمح بـ«التنبيهات الدقيقة/المنبهات» إن طلبها النظام.'
+    ]]
+  ];
+
+  function detectOem() {
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent.toLowerCase() : '';
+    if (/xiaomi|redmi|poco|miui/.test(ua)) return 'xiaomi';
+    if (/samsung|sm-/.test(ua)) return 'samsung';
+    if (/oppo|realme|cph|rmx/.test(ua)) return 'oppo';
+    if (/vivo|iqoo/.test(ua)) return 'vivo';
+    if (/huawei|honor|emui/.test(ua)) return 'huawei';
+    return 'generic';
+  }
+
+  function fmtLogTime(ms) {
+    if (!ms) return '—';
+    try {
+      return new Date(ms).toLocaleString('ar-EG-u-nu-latn', {
+        day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'
+      });
+    } catch (e) { return new Date(ms).toLocaleString(); }
+  }
+
+  function adhanLogHtml() {
+    const N = window.NoorApp.N;
+    const log = readAdhanLog();
+    const native = !!getNativeNotif();
+    let html = '<div class="mut" style="margin-top:8px;line-height:1.9">';
+    html += (native ? 'آخر جدولة: <b>' : 'آخر فحص للجدولة: <b>') + escHtml(fmtLogTime(log.scheduledAt)) + '</b>';
+    if (native) {
+      html += ' · إشعارات مجدولة مقدمًا: <b>' + N(log.scheduledCount) + '</b>';
+      if (log.nextName) html += ' · التالي: <b>' + escHtml(log.nextName) + '</b> (' + escHtml(fmtLogTime(log.nextAt)) + ')';
+    } else {
+      html += ' · على الويب لا توجد جدولة نظام: التنبيه يعمل والتطبيق/الصفحة مفتوحة فقط.';
+    }
+    if (log.tz) html += '<br>المنطقة الزمنية عند الجدولة: <bdi dir="ltr">' + escHtml(log.tz) + '</bdi>';
+    if (log.lastTestAt) html += '<br>آخر اختبار أذان: <b>' + escHtml(fmtLogTime(log.lastTestAt)) + '</b>';
+    if (log.fired.length) {
+      const srcLabels = { app: 'داخل التطبيق', observed: 'لوحظ مرور الوقت عند الفتح', 'notification-received': 'وصل إشعار النظام', 'notification-tap': 'فُتح من الإشعار' };
+      html += '<br>آخر أوقات صلاة مسجلة: ' + log.fired.slice(0, 5).map(function (f) {
+        return '<b>' + escHtml(f.name) + '</b> ' + escHtml(fmtLogTime(f.at)) +
+          ' <span style="opacity:.75">(' + escHtml(srcLabels[f.src] || f.src || '') + ')</span>';
+      }).join(' · ');
+    } else {
+      html += '<br>لا أوقات صلاة مسجلة بعد في السجل.';
+    }
+    html += '<br><span style="font-size:0.82rem">السجل محلي على هذا الجهاز فقط، لا يدخل النسخة الاحتياطية، وتمسحه إعادة ضبط التطبيق.</span></div>';
+    return html;
+  }
+
+  function reliabilityCardHtml() {
+    const S = window.NoorApp.S;
+    const icon = window.NoorApp.icon;
+    const detected = detectOem();
+    const modeOpts = [['adhan', 'أذان كامل'], ['notify', 'تنبيه فقط'], ['silent', 'صامت']];
+    const modesHtml = PRAYER_NAMES.map(function (pn) {
+      const cur = prayerMode(pn);
+      return '<div class="row adhan-mode-row"><span>' + pn + '</span>' +
+        '<select aria-label="وضع تنبيه ' + pn + '" onchange="NoorPrayer.setPrayerMode(\'' + pn + '\',this.value)">' +
+        modeOpts.map(function (o) {
+          return '<option value="' + o[0] + '" ' + (cur === o[0] ? 'selected' : '') + '>' + o[1] + '</option>';
+        }).join('') + '</select></div>';
+    }).join('');
+    const oemHtml = OEM_GUIDE.map(function (g) {
+      const open = g[0] === detected ? ' open' : '';
+      const tag = g[0] === detected && detected !== 'generic' ? ' — يبدو أن هذا هاتفك' : '';
+      return '<details class="oem-guide"' + open + '><summary>' + escHtml(g[1]) + tag + '</summary>' +
+        '<ol style="margin:6px 0 4px;padding-inline-start:20px;line-height:1.9">' +
+        g[2].map(function (step) { return '<li>' + escHtml(step) + '</li>'; }).join('') +
+        '</ol></details>';
+    }).join('');
+    return '<div class="card" data-adhan-reliability>' +
+      '<b>' + icon('bell', 18) + ' موثوقية الأذان</b>' +
+      '<div data-adhan-perm class="mut" style="margin-top:8px;line-height:1.9">جاري فحص الأذونات…</div>' +
+      '<div class="actions-row">' +
+        '<button class="btn btn-gold" type="button" onclick="NoorPrayer.testAdhan()">' + icon('bell', 16) + ' اختبر الأذان</button>' +
+        '<button class="btn btn-outline" type="button" onclick="NoorPrayer.scheduleNativeNotifications().then(function(){NoorPrayer.refreshReliabilityUi()});NoorApp.toast(\'أُعيدت جدولة تنبيهات الصلاة\')">إعادة جدولة الآن</button>' +
+        (S.n && S.n.on ? '' : '<button class="btn btn-outline" type="button" onclick="NoorPrayer.toggleNotifications()">تفعيل التنبيهات</button>') +
+      '</div>' +
+      '<div style="margin-top:10px;font-weight:700">وضع التنبيه لكل صلاة</div>' +
+      '<p class="mut" style="margin:4px 0 8px">«أذان كامل»: إشعار بصوت الأذان وشاشة الأذان داخل التطبيق. «تنبيه فقط»: إشعار واهتزاز بلا أذان. «صامت»: لا تنبيه لهذه الصلاة (ولا تنبيهها المسبق).</p>' +
+      modesHtml +
+      '<div data-adhan-log>' + adhanLogHtml() + '</div>' +
+      '<div style="margin-top:12px;font-weight:700">إن تأخر الأذان أو لم يصل (إعدادات الشركة المصنّعة)</div>' +
+      '<p class="mut" style="margin:4px 0 8px">بعض الشركات توقف التطبيقات في الخلفية توفيرًا للبطارية. لا يمكن للتطبيق قراءة هذه الإعدادات أو تغييرها، فطبّق خطوات هاتفك مرة واحدة:</p>' +
+      oemHtml +
+      '<p class="mut" style="margin-bottom:0;font-size:0.84rem">تُجدوَل التنبيهات 14 يومًا مقدمًا في تطبيق أندرويد، وتُعاد جدولتها عند فتح التطبيق وعند تغيّر المنطقة الزمنية، ويعيدها نظام أندرويد بعد إعادة تشغيل الهاتف. على الويب يعمل التنبيه والصفحة مفتوحة فقط.</p>' +
+      '</div>';
+  }
+
+  async function refreshReliabilityUi() {
+    const holders = document.querySelectorAll('[data-adhan-perm]');
+    const logHolders = document.querySelectorAll('[data-adhan-log]');
+    logHolders.forEach(function (h) { h.innerHTML = adhanLogHtml(); });
+    if (!holders.length) return;
+    const icon = window.NoorApp.icon;
+    const S = window.NoorApp.S;
+    const ln = getNativeNotif();
+    let html = '';
+    if (ln) {
+      let permState = 'unknown';
+      try {
+        if (typeof ln.checkPermissions === 'function') {
+          const res = await ln.checkPermissions();
+          permState = res && res.display ? res.display : 'unknown';
+        }
+      } catch (e) {}
+      html += permState === 'granted'
+        ? icon('check', 16) + ' إذن الإشعارات: <b>ممنوح</b><br>'
+        : permState === 'denied'
+          ? icon('alert', 16) + ' إذن الإشعارات: <b>مرفوض</b> — فعّله من إعدادات أندرويد ← التطبيقات ← نور الإسلام ← الإشعارات.<br>'
+          : icon('alert', 16) + ' إذن الإشعارات: لا يمكن التحقق منه من إضافة الإشعارات الحالية.<br>';
+      if (typeof ln.checkExactNotificationSetting === 'function') {
+        try {
+          const ex = await ln.checkExactNotificationSetting();
+          const st = ex && ex.exact_alarm;
+          if (st === 'granted') html += icon('check', 16) + ' إذن «التنبيهات الدقيقة»: <b>مفعّل</b> — يصل الأذان في وقته بالضبط.<br>';
+          else if (st === 'denied') {
+            html += icon('alert', 16) + ' إذن «التنبيهات الدقيقة»: <b>غير مفعّل</b> — قد يتأخر الأذان دقائق. ' +
+              '<button class="btn btn-gold hm-sm-btn" type="button" onclick="NoorPrayer.openExactAlarmSettings()">تفعيل من إعدادات أندرويد</button><br>';
+          }
+        } catch (e) {}
+      } else {
+        html += 'إذن «التنبيهات الدقيقة»: لا يمكن التحقق منه من إضافة الإشعارات الحالية.<br>';
+      }
+      html += 'إعدادات البطارية والتشغيل التلقائي الخاصة بالشركة: لا يمكن التحقق منها من داخل التطبيق — راجع الخطوات بالأسفل.';
+    } else if (typeof Notification !== 'undefined') {
+      const p = Notification.permission;
+      html += p === 'granted'
+        ? icon('check', 16) + ' إذن إشعارات المتصفح: <b>ممنوح</b> (يعمل والصفحة مفتوحة).<br>'
+        : p === 'denied'
+          ? icon('alert', 16) + ' إذن إشعارات المتصفح: <b>مرفوض</b> — فعّله من إعدادات المتصفح لهذا الموقع.<br>'
+          : icon('alert', 16) + ' إذن إشعارات المتصفح: <b>لم يُطلب بعد</b> — فعّل التنبيهات من زر التفعيل.<br>';
+      html += 'التنبيهات الدقيقة وإعدادات البطارية/التشغيل التلقائي: لا يمكن التحقق منها من المتصفح.';
+    } else {
+      html += 'هذا المتصفح لا يدعم الإشعارات، ولا يمكن التحقق من إعدادات البطارية/التشغيل التلقائي منه.';
+    }
+    html += '<br>التنبيهات في التطبيق: <b>' + (S.n && S.n.on ? 'مفعّلة' : 'موقوفة') + '</b>' +
+      ' · صوت الأذان: <b>' + (S.n && S.n.adhan === false ? 'موقوف' : 'مفعّل') + '</b>';
+    document.querySelectorAll('[data-adhan-perm]').forEach(function (h) { h.innerHTML = html; });
+  }
+
+  // Android 12+ exact-alarm permission: without it adhan notifications
+  // may arrive minutes late. Native only — the holder stays empty on
+  // web, and when the plugin lacks the API nothing is shown (no
+  // invented state).
+  async function refreshExactAlarmUi() {
+    refreshReliabilityUi();
+    const holder = document.getElementById('exact-alarm-ui');
+    if (!holder) return;
+    const ln = getNativeNotif();
+    if (!ln || typeof ln.checkExactNotificationSetting !== 'function') {
+      holder.innerHTML = '';
+      return;
+    }
+    try {
+      const res = await ln.checkExactNotificationSetting();
+      const state = res && res.exact_alarm;
+      if (!document.getElementById('exact-alarm-ui')) return;
+      if (state === 'granted') {
+        holder.innerHTML = '<p class="mut" style="margin:8px 0 0">' + window.NoorApp.icon('check', 16) +
+          ' إذن «التنبيهات الدقيقة» مفعّل — يصل الأذان في وقته بالضبط.</p>';
+      } else if (state === 'denied') {
+        holder.innerHTML = '<div class="row" style="margin-top:10px">' +
+          '<span>إذن «التنبيهات الدقيقة» غير مفعّل — قد يتأخر الأذان دقائق عن وقته.</span>' +
+          '<button class="btn btn-gold" type="button" onclick="NoorPrayer.openExactAlarmSettings()">تفعيل من إعدادات أندرويد</button></div>';
+      } else {
+        holder.innerHTML = '';
+      }
+    } catch (e) {
+      holder.innerHTML = '';
+    }
+  }
+
+  async function openExactAlarmSettings() {
+    const ln = getNativeNotif();
+    if (!ln || typeof ln.changeExactNotificationSetting !== 'function') return;
+    try {
+      await ln.changeExactNotificationSetting();
+    } catch (e) {}
+    // Re-check after returning from system settings (also on focus).
+    setTimeout(refreshExactAlarmUi, 800);
+    const onVis = function () {
+      if (!document.hidden) {
+        document.removeEventListener('visibilitychange', onVis);
+        refreshExactAlarmUi();
+        scheduleNativeNotifications();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
   }
 
   let alignedVibrated = false;
@@ -1475,10 +2297,7 @@
       }
     } catch (e) {}
 
-    if (orientationHandler) {
-      window.removeEventListener('deviceorientationabsolute', orientationHandler, true);
-      window.removeEventListener('deviceorientation', orientationHandler, true);
-    }
+    stopCompassSensor();
 
     const hasAbs = 'ondeviceorientationabsolute' in window;
     const headingSamples = [];
@@ -1486,13 +2305,20 @@
     const isEgypt = loc.lat >= 22 && loc.lat <= 32 && loc.lng >= 24 && loc.lng <= 37;
     const declination = isEgypt ? 4 : 0;
     const noteEl = document.getElementById('qibla-sensor-note');
+    const likelyIos = typeof DeviceOrientationEvent !== 'undefined' &&
+      typeof DeviceOrientationEvent.requestPermission === 'function';
     if (noteEl) {
-      noteEl.textContent = hasAbs
-        ? (isEgypt ? 'البوصلة مصحّحة للانحراف المغناطيسي (~4° شرقًا في مصر) والاتجاه نحو الشمال الحقيقي.' : '')
-        : 'البوصلة تستخدم المستشعر النسبي — قد تكون الدقة أقل';
+      noteEl.textContent = likelyIos
+        ? 'اتجاه الجهاز من مستشعر iOS مرجعه الشمال الحقيقي مباشرة.'
+        : hasAbs
+          ? (isEgypt ? 'البوصلة مصحّحة للانحراف المغناطيسي (~4° شرقًا في مصر) والاتجاه نحو الشمال الحقيقي.' : '')
+          : 'البوصلة تستخدم المستشعر النسبي — قد تكون الدقة أقل';
     }
 
     orientationHandler = function (e) {
+      // Route-leave cleanup: if the qibla page is gone, unregister
+      // instead of running (and vibrating) forever in the background.
+      if (!document.getElementById('qibla-needle')) { stopCompassSensor(); return; }
       const hasWebkit = e.webkitCompassHeading !== undefined && e.webkitCompassHeading !== null;
       const baseHeading = hasWebkit
         ? e.webkitCompassHeading
@@ -1506,6 +2332,8 @@
         if (nEl) {
           if (!hasAbs && !hasWebkit) {
             nEl.textContent = 'البوصلة تستخدم المستشعر النسبي — قد تكون الدقة أقل';
+          } else if (hasWebkit) {
+            nEl.textContent = 'اتجاه الجهاز من مستشعر iOS مرجعه الشمال الحقيقي مباشرة.';
           } else {
             nEl.textContent = isEgypt ? 'البوصلة مصحّحة للانحراف المغناطيسي (~4° شرقًا في مصر) والاتجاه نحو الشمال الحقيقي.' : '';
           }
@@ -1513,7 +2341,11 @@
         const screenAngle = (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number')
           ? window.screen.orientation.angle
           : (typeof window.orientation === 'number' ? window.orientation : 0);
-        const rawHeading = ((baseHeading - screenAngle + declination) % 360 + 360) % 360;
+        // iOS webkitCompassHeading is already referenced to true
+        // north; adding magnetic declination again double-applies
+        // it (~4° error in Egypt). Declination only corrects the
+        // Android alpha (magnetic) path.
+        const rawHeading = ((baseHeading - screenAngle + (hasWebkit ? 0 : declination)) % 360 + 360) % 360;
         headingSamples.push(rawHeading);
         if (headingSamples.length > 5) headingSamples.shift();
         let sumSin = 0;
@@ -1555,6 +2387,14 @@
     }, 2200);
   }
 
+  function stopCompassSensor() {
+    if (orientationHandler) {
+      window.removeEventListener('deviceorientationabsolute', orientationHandler, true);
+      window.removeEventListener('deviceorientation', orientationHandler, true);
+      orientationHandler = null;
+    }
+  }
+
   function calibrateQibla() {
     window.NoorApp.toast('حرّك الجهاز على شكل رقم 8 في الهواء وابتعد عن المعادن');
     startCompassSensor();
@@ -1569,6 +2409,7 @@
     inferMethodByCoords: inferMethodByCoords,
     nightBounds: nightBounds,
     getHijriOccasionInfo: getHijriOccasionInfo,
+    getHijriNumericParts: getHijriNumericParts,
     openNearestMosque: openNearestMosque,
     syncWidgetData: syncWidgetData,
     getNextPrayerInfo: getNextPrayerInfo,
@@ -1577,12 +2418,24 @@
     filterCityList: filterCityList,
     toggleCityList: toggleCityList,
     setManualMethod: setManualMethod,
+    migrateAutoMethod: migrateAutoMethod,
+    getMethodLabel: getMethodLabel,
+    calcInfo: calcInfo,
+    transparencyHtml: transparencyHtml,
     setMadhab: setMadhab,
     useMyGps: useMyGps,
     toggleNotifications: toggleNotifications,
     testAlert: testAlert,
+    testAdhan: testAdhan,
+    setPrayerMode: setPrayerMode,
+    prayerMode: prayerMode,
+    reliabilityCardHtml: reliabilityCardHtml,
+    refreshReliabilityUi: refreshReliabilityUi,
     playAdhan: playAdhan,
     stopAdhan: stopAdhan,
+    previewAdhan: previewAdhan,
+    showAdhanScreen: showAdhanScreen,
+    timeZone: getTz,
     cityName: function () { try { return getCoords().name; } catch (e) { return ''; } },
     qiblaDeg: function () { try { const l = getCoords(); return (typeof window.adhan !== 'undefined') ? Math.round(window.adhan.Qibla(new window.adhan.Coordinates(l.lat, l.lng))) : null; } catch (e) { return null; } },
     skyStars: function () { return SKY_STARS; },
@@ -1599,6 +2452,9 @@
     renderPrayer: renderPrayer,
     renderQibla: renderQibla,
     detectQibla: detectQibla,
-    calibrateQibla: calibrateQibla
+    calibrateQibla: calibrateQibla,
+    stopCompassSensor: stopCompassSensor,
+    refreshExactAlarmUi: refreshExactAlarmUi,
+    openExactAlarmSettings: openExactAlarmSettings
   };
 })();

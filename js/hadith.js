@@ -1,7 +1,10 @@
 (() => {
   'use strict';
 
-  const HD_CDN = 'https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/';
+  // Pinned to an exact upstream commit (branch "1" head, 2026-06-03):
+  // "@1" is a moving branch name, so the same URL could silently serve
+  // different hadith text later. jsDelivr serves GitHub repos by commit.
+  const HD_CDN = 'https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@df57907be35291c91ad6a6691180e22ca9920784/editions/';
   const DB_NAME = 'noor-al-islam-db';
   const STORE_NAME = 'hadith_sections';
 
@@ -12,6 +15,22 @@
   let loadGen = 0;
   let dlAborted = false;
   let dlActive = false;
+  let dlController = null;
+
+  // A cached/downloaded section is only "loaded" when it is a non-empty
+  // list of hadiths with real text. Empty or malformed payloads must
+  // never be stored or counted as available offline.
+  function cleanHadithList(raw) {
+    if (!Array.isArray(raw)) return null;
+    const clean = raw.filter(function (h) {
+      return h && typeof h.text === 'string' && h.text.trim().length > 0;
+    });
+    return clean.length ? clean : null;
+  }
+
+  function isAbortError(e) {
+    return !!e && (e.name === 'AbortError' || e.code === 20);
+  }
 
   function openDb() {
     return new Promise(function (resolve, reject) {
@@ -42,17 +61,19 @@
     }
   }
 
+  // Errors propagate to the caller: a quota/IDB failure must never be
+  // reported to the user as "saved offline". cachedKeys is only marked
+  // after the transaction actually commits.
   async function idbSet(key, val) {
-    try {
-      const db = await openDb();
-      await new Promise(function (resolve, reject) {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).put(val, key);
-        tx.oncomplete = function () { resolve(); };
-        tx.onerror = function () { reject(tx.error); };
-      });
-      cachedKeys.add(key);
-    } catch (e) {}
+    const db = await openDb();
+    await new Promise(function (resolve, reject) {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).put(val, key);
+      tx.oncomplete = function () { resolve(); };
+      tx.onerror = function () { reject(tx.error || new Error('IndexedDB write failed')); };
+      tx.onabort = function () { reject(tx.error || new Error('IndexedDB write aborted')); };
+    });
+    cachedKeys.add(key);
   }
 
   async function idbAllEntries() {
@@ -66,8 +87,13 @@
         req.onsuccess = function (e) {
           const cursor = e.target.result;
           if (cursor) {
-            cachedKeys.add(cursor.key);
-            res.push({ key: cursor.key, items: cursor.value });
+            // Skip empty/invalid leftovers: they are not offline books
+            // and must not inflate the cached count or the ✓ marks.
+            const items = cleanHadithList(cursor.value);
+            if (items) {
+              cachedKeys.add(cursor.key);
+              res.push({ key: cursor.key, items: items });
+            }
             cursor.continue();
           } else {
             resolve(res);
@@ -96,11 +122,66 @@
     return offlineData;
   }
 
+  // Decimal source numbers (402.2, 690.2, ...) are the upstream
+  // numbering for repeated/extra narrations sharing one integer.
+  // Display them as «402 مكرر»; the exact source value is kept in
+  // keys/copies so the narration stays uniquely identifiable.
+  function formatHadithNumber(num) {
+    const n = Number(num);
+    if (!Number.isFinite(n)) return String(num === undefined || num === null ? '' : num);
+    if (Number.isInteger(n)) return String(n);
+    return String(Math.floor(n)) + ' مكرر';
+  }
+
   async function getDailyHadith(dayIdx) {
-    const off = await loadOfflineBundle();
+    const results = await Promise.all([loadOfflineBundle(), loadMeta().catch(function () { return null; })]);
+    const off = results[0];
+    const meta = results[1];
     const list = off.daily || [];
     if (!list.length) return null;
-    return list[Math.abs(dayIdx) % list.length];
+    const h = list[Math.abs(dayIdx) % list.length];
+    // Attribution is derived from the bundled section that actually
+    // contains this hadithnumber, not trusted from the daily entry:
+    // a stale/wrong bookAr in the bundle must not misattribute it.
+    let bookAr = h.bookAr || '';
+    let sourceAr = h.sourceAr || '';
+    const sections = off.sections || {};
+    const keys = Object.keys(sections);
+    for (let i = 0; i < keys.length; i++) {
+      const parts = keys[i].split(':');
+      if (parts[0] !== h.ed) continue;
+      const items = sections[keys[i]] || [];
+      const found = items.some(function (x) { return x && x.hadithnumber === h.hadithnumber; });
+      if (found) {
+        const edMeta = meta && meta[h.ed];
+        const book = edMeta && edMeta.books
+          ? edMeta.books.find(function (b) { return b.id === Number(parts[1]); })
+          : null;
+        if (book) bookAr = book.ar;
+        if (edMeta && edMeta.nameAr) sourceAr = edMeta.nameAr;
+        break;
+      }
+    }
+    return Object.assign({}, h, { bookAr: bookAr, sourceAr: sourceAr });
+  }
+
+  // Honest range label: real hadithnumber range only where meta was
+  // verified from bundled data (rangeKind 'hadithnumber'); otherwise
+  // first/last are cumulative counts and are labelled as such, never
+  // presented as hadith numbers.
+  function bookRangeLabel(bookMeta) {
+    if (!bookMeta) return '';
+    const N = window.NoorApp && window.NoorApp.N ? window.NoorApp.N : String;
+    if (bookMeta.rangeKind === 'hadithnumber') {
+      return 'أرقام أحاديثه في المصدر: من ' + N(formatHadithNumber(bookMeta.first)) +
+        ' إلى ' + N(formatHadithNumber(bookMeta.last)) +
+        (bookMeta.bundledCount ? ' · ' + N(bookMeta.bundledCount) + ' حديثًا مدمجًا في التطبيق' : '') +
+        ' (قد تتخلل النطاق أرقام محذوفة أو مكررة في ترقيم المصدر)';
+    }
+    return 'عدد أحاديثه: ' + N(bookMeta.count || (bookMeta.last - bookMeta.first + 1)) +
+      ' حديثًا · ترتيبه التراكمي بين أحاديث الكتاب الجامع: ' + N(bookMeta.cumFirst || bookMeta.first) +
+      '–' + N(bookMeta.cumLast || bookMeta.last) +
+      ' (ترتيب تراكمي لا أرقام أحاديث؛ أرقام المصدر الفعلية غير مُتحققة محليًا لهذا الباب بعد)';
   }
 
   function formatGrade(h) {
@@ -110,27 +191,51 @@
     return 'الدرجة غير مذكورة في المصدر';
   }
 
-  async function loadSection(ed, bookId) {
+  // Returns { items, saved, saveError }. `saved` is true only when the
+  // book is really on the device (bundled, already in IndexedDB, or the
+  // IndexedDB write just committed). A failed write is surfaced via
+  // saveError instead of a fake "saved offline" claim; the fetched text
+  // is still returned so the user can read it now.
+  async function loadSection(ed, bookId, opts) {
     const key = ed + ':' + bookId;
     const off = await loadOfflineBundle();
-    if (off.sections && off.sections[key]) {
-      return off.sections[key];
+    const bundled = off.sections ? cleanHadithList(off.sections[key]) : null;
+    if (bundled) {
+      return { items: bundled, saved: true, saveError: null };
     }
-    const fromIdb = await idbGet(key);
+    const fromIdb = cleanHadithList(await idbGet(key));
     if (fromIdb) {
-      return fromIdb;
+      cachedKeys.add(key);
+      return { items: fromIdb, saved: true, saveError: null };
     }
     const url = HD_CDN + ed + '/sections/' + bookId + '.json';
-    const res = await fetch(url);
-    if (!res.ok) {
+    let res;
+    try {
+      res = await fetch(url, opts && opts.signal ? { signal: opts.signal } : undefined);
+    } catch (e) {
+      if (isAbortError(e)) throw e;
       throw new Error('تعذّر تحميل هذا الكتاب — يتطلب الاتصال بالإنترنت في المرة الأولى ثم يُحفظ للقراءة دون إنترنت.');
     }
-    const data = await res.json();
-    const clean = (data.hadiths || []).filter(function (h) {
-      return typeof h.text === 'string' && h.text.trim().length > 0;
-    });
-    await idbSet(key, clean);
-    return clean;
+    if (!res.ok) {
+      throw new Error('تعذّر تحميل هذا الكتاب (HTTP ' + res.status + ') — يتطلب الاتصال بالإنترنت في المرة الأولى ثم يُحفظ للقراءة دون إنترنت.');
+    }
+    let data = null;
+    try {
+      data = await res.json();
+    } catch (e) {
+      throw new Error('وصل رد غير صالح من مصدر الحديث لهذا الكتاب، ولم يُحفظ شيء. أعد المحاولة لاحقًا.');
+    }
+    const clean = data ? cleanHadithList(data.hadiths) : null;
+    if (!clean) {
+      // Empty/invalid responses are never cached as a loaded book.
+      throw new Error('وصل هذا الكتاب فارغًا أو غير صالح من المصدر، ولم يُحفظ شيء. أعد المحاولة لاحقًا.');
+    }
+    try {
+      await idbSet(key, clean);
+      return { items: clean, saved: true, saveError: null };
+    } catch (e) {
+      return { items: clean, saved: false, saveError: e };
+    }
   }
 
   async function renderHadith() {
@@ -161,6 +266,7 @@
             '<button class="btn btn-outline" type="button" onclick="NoorHadith.renderFavorites()">' + window.NoorApp.icon('starFilled', 16) + ' المفضلة (' + N(S.fav.h.length) + ')</button>' +
           '</div>' +
         '</div>' +
+        '<div id="hadith-book-info" class="mut" style="margin-top:8px;font-size:0.86rem"></div>' +
         '<div id="hadith-out"></div>';
       populateBookSelect(meta);
       await loadAndDisplay();
@@ -179,9 +285,14 @@
     const books = edMeta && edMeta.books ? edMeta.books : [];
     if (!books.some(function (b) { return b.id === Number(S.hadithBook); })) S.hadithBook = 1;
 
+    const infoEl = document.getElementById('hadith-book-info');
+    if (infoEl) {
+      const cur = books.find(function (b) { return b.id === Number(S.hadithBook); });
+      infoEl.textContent = cur ? bookRangeLabel(cur) : '';
+    }
     sel.innerHTML = books.map(function (b) {
       const key = ed + ':' + b.id;
-      const hasOffline = offlineData && offlineData.sections && offlineData.sections[key];
+      const hasOffline = !!(offlineData && offlineData.sections && cleanHadithList(offlineData.sections[key]));
       const isLocal = Boolean(hasOffline || cachedKeys.has(key));
       return '<option value="' + b.id + '" ' + (b.id === Number(S.hadithBook) ? 'selected' : '') + '>' + N(b.id) + '. ' + b.ar + (isLocal ? ' ✓' : '') + '</option>';
     }).join('');
@@ -214,9 +325,10 @@
     out.innerHTML = '<div class="card mut">جاري تحميل الأحاديث…</div>';
 
     try {
-      const items = await loadSection(ed, bookId);
+      const loaded = await loadSection(ed, bookId);
       if (myGen !== loadGen) return;
       if (window.NoorApp && window.NoorApp.getRouteGen && window.NoorApp.getRouteGen() !== routeGen) return;
+      const items = loaded.items;
       const bookMeta = metaData[ed].books.find(function (b) { return b.id === bookId; });
       const sourceAr = metaData[ed].nameAr;
       currentList = items.map(function (h) {
@@ -228,6 +340,14 @@
       });
       populateBookSelect(metaData);
       filterCurrent();
+      if (!loaded.saved) {
+        // Readable now, but NOT stored: say so instead of implying
+        // offline availability (usually a full storage quota).
+        const warn = document.createElement('div');
+        warn.className = 'card';
+        warn.textContent = '⚠️ عُرض هذا الكتاب من الإنترنت، لكن تعذّر حفظه على الجهاز (المساحة ممتلئة غالبًا)، فقد لا يكون متاحًا دون إنترنت. حرّر مساحة ثم أعد فتحه.';
+        out.insertBefore(warn, out.firstChild);
+      }
     } catch (e) {
       out.innerHTML = '<div class="card">⚠️ ' + window.NoorSearch.escapeHtml(e.message) + '</div>';
     }
@@ -246,12 +366,13 @@
     const key = h.ed + ':' + h.hadithnumber;
     const safeKey = escapeHtml(String(key).replace(/[^a-zA-Z0-9:._-]/g, ''));
     const fav = isFav(key);
-    const bodyHtml = query ? highlightArabic(h.text, query) : escapeHtml(h.text);
+    const tidyText = window.NoorSearch.tidyPunct(h.text);
+    const bodyHtml = window.NoorSearch.wrapSalla(query ? highlightArabic(tidyText, query) : escapeHtml(tidyText));
     return (
       '<article class="card">' +
         '<div style="font-size:1.05rem;line-height:1.95">' + bodyHtml + '</div>' +
         '<div class="mut" style="margin-top:8px">' +
-          escapeHtml(h.sourceAr) + ' · ' + escapeHtml(h.bookAr) + ' · حديث رقم ' + N(escapeHtml(String(h.hadithnumber))) + '<br>' +
+          escapeHtml(h.sourceAr) + ' · ' + escapeHtml(h.bookAr) + ' · حديث رقم ' + N(escapeHtml(formatHadithNumber(h.hadithnumber))) + '<br>' +
           'الدرجة: ' + escapeHtml(formatGrade(h)) +
         '</div>' +
         '<div class="actions-row">' +
@@ -312,7 +433,9 @@
       window.NoorApp.S.fav.h.find(function (x) { return typeof x === 'object' && x.k === key; });
     if (!item) return;
     const num = item.hadithnumber !== undefined && item.hadithnumber !== null ? item.hadithnumber : item.num;
-    window.NoorApp.copyText(item.text + '\n[' + item.sourceAr + ' - حديث رقم ' + num + ']');
+    const numLabel = formatHadithNumber(num) +
+      (Number.isFinite(Number(num)) && !Number.isInteger(Number(num)) ? ' (رقمه في المصدر ' + num + ')' : '');
+    window.NoorApp.copyText(window.NoorSearch.tidyPunct(item.text) + '\n[' + item.sourceAr + ' - حديث رقم ' + numLabel + ']');
   }
 
   function renderFavorites() {
@@ -333,8 +456,8 @@
       const domId = 'hfav-' + safeKey.replace(/:/g, '-');
       return (
         '<div class="card" id="' + domId + '">' +
-          (obj.text ? '<div style="line-height:1.95">' + escapeHtml(obj.text) + '</div>' : '') +
-          '<div class="mut" style="margin-top:6px">' + escapeHtml(obj.sourceAr) + (obj.bookAr ? ' · ' + escapeHtml(obj.bookAr) : '') + ' · حديث رقم ' + escapeHtml(N(obj.num)) + '</div>' +
+          (obj.text ? '<div style="line-height:1.95">' + window.NoorSearch.displayHtml(obj.text) + '</div>' : '') +
+          '<div class="mut" style="margin-top:6px">' + escapeHtml(obj.sourceAr) + (obj.bookAr ? ' · ' + escapeHtml(obj.bookAr) : '') + ' · حديث رقم ' + escapeHtml(N(formatHadithNumber(obj.num))) + '</div>' +
           '<div class="actions-row">' +
             '<button class="btn btn-outline active" type="button" onclick="NoorHadith.toggleFav(\'' + safeKey + '\',this);var e=document.getElementById(\'' + domId + '\');if(e)e.remove()">إزالة من المفضلة</button>' +
           '</div>' +
@@ -352,7 +475,8 @@
     const sources = new Map();
     const offSections = off.sections || {};
     Object.keys(offSections).forEach(function (key) {
-      sources.set(key, offSections[key]);
+      const items = cleanHadithList(offSections[key]);
+      if (items) sources.set(key, items);
     });
     idbEntries.forEach(function (entry) {
       if (!sources.has(entry.key)) sources.set(entry.key, entry.items);
@@ -385,7 +509,7 @@
     const idbEntries = results[2] || [];
     const have = new Set();
     const offSections = off.sections || {};
-    Object.keys(offSections).forEach(function (k) { have.add(k); });
+    Object.keys(offSections).forEach(function (k) { if (cleanHadithList(offSections[k])) have.add(k); });
     idbEntries.forEach(function (e) { have.add(e.key); });
 
     const bBooks = meta['ara-bukhari'] && meta['ara-bukhari'].books ? meta['ara-bukhari'].books : [];
@@ -414,13 +538,15 @@
     }
     dlActive = true;
     dlAborted = false;
+    dlController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const failures = [];
     try {
       const results = await Promise.all([loadMeta(), loadOfflineBundle(), idbAllEntries()]);
       const meta = results[0] || {};
       const off = results[1] || {};
       const idbEntries = results[2] || [];
       const have = new Set();
-      Object.keys(off.sections || {}).forEach(function (k) { have.add(k); });
+      Object.keys(off.sections || {}).forEach(function (k) { if (cleanHadithList(off.sections[k])) have.add(k); });
       idbEntries.forEach(function (e) { have.add(e.key); });
 
       const edMeta = meta[ed];
@@ -428,53 +554,129 @@
       const missing = books.filter(function (b) { return !have.has(ed + ':' + b.id); });
       const total = missing.length;
       let done = 0;
-      if (typeof onProgress === 'function') {
-        onProgress({ ed: ed, done: done, total: total, currentBook: null });
-      }
+      const report = function (currentBook) {
+        if (typeof onProgress === 'function') {
+          onProgress({
+            ed: ed, done: done, total: total,
+            failed: failures.length, failures: failures.slice(),
+            currentBook: currentBook || null
+          });
+        }
+      };
+      report(null);
 
       const batchSize = 3;
       for (let i = 0; i < missing.length; i += batchSize) {
         if (dlAborted) break;
         const batch = missing.slice(i, i + batchSize);
+        // Per-book failure is recorded and reported; it neither sinks
+        // the whole batch nor disappears silently. Only books whose
+        // IndexedDB write committed count as done.
         await Promise.all(batch.map(async function (b) {
           if (dlAborted) return;
-          await loadSection(ed, b.id);
-          done++;
+          try {
+            const loaded = await loadSection(ed, b.id, {
+              signal: dlController ? dlController.signal : undefined
+            });
+            if (loaded.saved) {
+              done++;
+            } else {
+              failures.push({
+                bookId: b.id, ar: b.ar || '',
+                message: 'تعذّر الحفظ على الجهاز (المساحة ممتلئة غالبًا)'
+              });
+            }
+          } catch (e) {
+            if (isAbortError(e) || dlAborted) return;
+            failures.push({
+              bookId: b.id, ar: b.ar || '',
+              message: e && e.message ? e.message : 'تعذّر التحميل'
+            });
+          }
         }));
-        if (typeof onProgress === 'function') {
-          onProgress({ ed: ed, done: done, total: total, currentBook: batch[batch.length - 1] });
-        }
+        report(batch[batch.length - 1]);
       }
+      return {
+        ok: !dlAborted && failures.length === 0,
+        aborted: dlAborted,
+        done: done,
+        total: total,
+        failed: failures.length,
+        failures: failures
+      };
+    } finally {
       dlActive = false;
-      return { ok: !dlAborted, aborted: dlAborted, done: done, total: total };
-    } catch (e) {
-      dlActive = false;
-      throw e;
+      dlController = null;
     }
   }
 
   function cancelDownload() {
     dlAborted = true;
+    // Actually cancel in-flight requests, not just future batches.
+    if (dlController) {
+      try { dlController.abort(); } catch (e) {}
+    }
   }
 
+  // Deletes downloaded hadith books from BOTH stores that can resurrect
+  // them: IndexedDB and the service worker's dynamic cache (jsDelivr
+  // responses). Tafsir entries in the same dynamic cache are untouched.
+  // Errors propagate; partial failure is reported, never faked as done.
   async function clearHadithCache() {
-    dlAborted = true;
-    cachedKeys.clear();
+    cancelDownload();
+    // Let an aborted download settle first, so an in-flight write
+    // cannot resurrect a book right after the clear.
+    for (let i = 0; i < 50 && dlActive; i++) {
+      await new Promise(function (r) { setTimeout(r, 100); });
+    }
+    const errors = [];
+    let idbCleared = false;
+    let swDeleted = 0;
     try {
       const db = await openDb();
-      await new Promise(function (resolve) {
+      await new Promise(function (resolve, reject) {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         tx.objectStore(STORE_NAME).clear();
-        tx.oncomplete = tx.onerror = tx.onabort = function () { resolve(); };
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error || new Error('IndexedDB clear failed')); };
+        tx.onabort = function () { reject(tx.error || new Error('IndexedDB clear aborted')); };
       });
-    } catch (e) {}
-    return true;
+      idbCleared = true;
+      cachedKeys.clear();
+    } catch (e) {
+      errors.push(e);
+    }
+    try {
+      if (typeof caches !== 'undefined') {
+        const names = await caches.keys();
+        for (let i = 0; i < names.length; i++) {
+          const cache = await caches.open(names[i]);
+          const reqs = await cache.keys();
+          for (let j = 0; j < reqs.length; j++) {
+            const url = reqs[j].url || '';
+            if (url.indexOf('/fawazahmed0/hadith-api@') !== -1) {
+              if (await cache.delete(reqs[j])) swDeleted++;
+            }
+          }
+        }
+      }
+    } catch (e) {
+      errors.push(e);
+    }
+    if (errors.length) {
+      throw new Error('تعذّر مسح كتب الحديث بالكامل' +
+        (idbCleared ? ' (مُسحت من قاعدة البيانات المحلية، وبقيت نسخ ذاكرة المتصفح)' : '') +
+        ' — أعد المحاولة.');
+    }
+    return { idbCleared: idbCleared, swDeleted: swDeleted };
   }
 
   window.NoorHadith = {
     loadMeta: loadMeta,
     loadOfflineBundle: loadOfflineBundle,
     getDailyHadith: getDailyHadith,
+    formatHadithNumber: formatHadithNumber,
+    bookRangeLabel: bookRangeLabel,
     renderHadith: renderHadith,
     onEditionChange: onEditionChange,
     onBookChange: onBookChange,
