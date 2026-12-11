@@ -1,4 +1,4 @@
-const CACHE_STATIC = 'noor-static-v7';
+const CACHE_STATIC = 'noor-static-v34';
 const CACHE_DATA = 'noor-data-v1';
 const CACHE_AUDIO = 'noor-audio-v1';
 const CACHE_DYNAMIC = 'noor-dynamic-v1';
@@ -15,15 +15,23 @@ const PRECACHE_URLS = [
   './js/hadith.js',
   './js/adhkar.js',
   './js/prayer.js',
+  './js/reminders.js',
   './js/app.js',
   './fonts/scheherazade-new-arabic.woff2',
   './fonts/cairo-arabic-400.woff2',
   './fonts/cairo-arabic-700.woff2',
-  './fonts/UthmanicHafs1-Ver09.woff2',
+  './fonts/amiri-quran-arabic-400.woff2',
   './assets/icon.svg',
   './assets/surah-frame.svg',
   './assets/icon-192.png',
-  './assets/icon-512.png'
+  './assets/icon-512.png',
+  './tarteel-test.html',
+  './hifz-test.html',
+  './lib/tilawa/tilawa-core.bundle.mjs',
+  './lib/tilawa/ort/ort.wasm.bundle.min.mjs',
+  './lib/tilawa/ort/ort-wasm-simd-threaded.mjs',
+  './data/align/Alafasy_128kbps.json',
+  './data/mutashabihat.json'
 ];
 
 self.addEventListener('install', function (event) {
@@ -44,7 +52,8 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(
-        keys.filter(function (k) { return !allowed.has(k); }).map(function (k) { return caches.delete(k); })
+        keys.filter(function (k) { return k.indexOf('noor-') === 0 && !allowed.has(k); })
+          .map(function (k) { return caches.delete(k); })
       );
     })
   );
@@ -90,7 +99,9 @@ self.addEventListener('fetch', function (event) {
   if (url.origin === self.location.origin) {
     const isHeavy = url.pathname.indexOf('/data/') !== -1 ||
       url.pathname.indexOf('/audio/') !== -1 ||
-      url.pathname.indexOf('/fonts/') !== -1;
+      url.pathname.indexOf('/fonts/') !== -1 ||
+      url.pathname.indexOf('/models/') !== -1 ||
+      url.pathname.indexOf('/lib/tilawa/') !== -1;
     const targetCache = isHeavy ? CACHE_DATA : CACHE_STATIC;
 
     event.respondWith(
