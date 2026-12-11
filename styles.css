@@ -1031,6 +1031,9 @@ input[type="range"]::-moz-range-track {
 }
 
 /* Persistent Audio Bar */
+/* Compact player: two rows max by default so mushaf stays visible.
+   Row 1 title+reciter (full name), row 2 prev/play/next/more/close.
+   Secondary controls live in the expandable drawer. */
 .audio-bar {
   position: fixed;
   bottom: calc(var(--nav-h) + 8px + env(safe-area-inset-bottom));
@@ -1042,74 +1045,61 @@ input[type="range"]::-moz-range-track {
   color: #ffffff;
   border: 1px solid rgba(212, 175, 55, 0.55);
   border-radius: 16px;
-  padding: 10px 12px;
+  padding: 8px 10px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.36);
 }
-
-.audio-bar.hidden {
-  display: none;
-}
-
+.audio-bar.hidden { display: none; }
 .audio-main {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px 8px;
 }
-
+.audio-title {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  min-width: 0; font-size: .86rem;
+}
+.audio-title strong { font-size: 1rem; line-height: 1.3; color: #f4d97a; }
+.audio-reciter {
+  min-width: 0; width: 100%;
+  min-height: 44px;
+  font-size: .92rem; font-weight: 700;
+  padding-inline: 8px;
+  text-overflow: ellipsis;
+}
+.audio-controls {
+  grid-column: 1 / -1;
+  display: flex; align-items: center; gap: 6px;
+}
+.audio-controls .audio-more { margin-inline-start: auto; }
 .audio-bar .btn-mini {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-width: 48px;
-  min-height: 48px;
-  padding: 6px 11px;
-  border-radius: 12px;
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 5px; min-width: 44px; min-height: 44px;
+  padding: 6px 10px; border-radius: 12px;
   border: 1px solid rgba(244, 217, 122, 0.38);
   background: rgba(255, 255, 255, 0.08);
-  color: #f4d97a;
-  font-family: inherit;
-  font-size: 0.84rem;
-  font-weight: 700;
-  cursor: pointer;
+  color: #f4d97a; font-family: inherit;
+  font-size: 0.84rem; font-weight: 700; cursor: pointer;
 }
-
-.audio-bar .btn-mini.on {
-  background: #d4af37;
-  color: #141d19;
-}
-
+.audio-bar .btn-mini.on { background: #d4af37; color: #141d19; }
+.audio-bar .audio-play { min-width: 56px; min-height: 48px; border-radius: 14px; }
 .audio-bar select,
 .audio-bar input[type="number"] {
-  min-height: 48px;
-  background: #145a45;
-  color: #ffffff;
+  min-height: 44px; background: #145a45; color: #ffffff;
   border-color: rgba(244, 217, 122, 0.45);
 }
-
 .audio-extra {
-  margin-top: 10px;
-  padding-top: 10px;
+  margin-top: 8px; padding-top: 8px;
   border-top: 1px solid rgba(244, 217, 122, 0.26);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: flex; flex-direction: column; gap: 8px;
 }
-
+.audio-secondary { display: flex; flex-wrap: wrap; gap: 6px; }
 .audio-error {
-  margin-top: 8px;
-  padding: 8px 12px;
-  border-radius: 10px;
+  margin-top: 8px; padding: 8px 12px; border-radius: 10px;
   background: rgba(178, 34, 34, 0.28);
   border: 1px solid rgba(255, 180, 180, 0.55);
-  color: #ffe8e8;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+  color: #ffe8e8; display: flex; align-items: center;
+  justify-content: space-between; gap: 8px; flex-wrap: wrap;
   font-size: 0.88rem;
 }
 
@@ -2977,3 +2967,23 @@ body.elderly .services .sec-head { display: flex; }
 .disclosure-body > .card { margin-block: 0; }
 .home-primary { gap: var(--space-4); }
 .services .sec-head { margin-top: var(--space-5); }
+
+/* «حاسس بإيه؟» — شرائح موحدة ومساحات هادئة */
+.mood-intro{margin:4px 0 14px}
+.mood-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
+@media (min-width:560px){.mood-grid{grid-template-columns:repeat(4,1fr)}}
+.mood-chip{min-height:52px;padding:10px;border-radius:14px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;font-weight:700;cursor:pointer}
+.mood-chip.active{background:var(--accent);color:var(--on-accent,#fff);border-color:var(--accent)}
+.mood-card{margin-bottom:12px}
+.mood-ayah{font-size:1.35rem;line-height:2.1;text-align:center;margin:6px 0 10px}
+.mood-dua{line-height:2;margin:8px 0}
+.mood-source{margin:8px 0}
+.mood-quick-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.mood-again{width:100%;min-height:48px}
+
+/* صفحة الصلاة الهادئة: أساسيات ظاهرة وتفاصيل مطوية. */
+.prayer-notif-card .actions-row { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.prayer-notif-card .actions-row .btn { flex: 1 1 150px; min-height: 52px; justify-content: center; }
+details.prayer-details { margin-block: var(--space-3); }
+details.prayer-details > .disclosure-body { margin-top: var(--space-2); }
+details.prayer-details .disclosure-body > .card { margin-block: var(--space-2); }

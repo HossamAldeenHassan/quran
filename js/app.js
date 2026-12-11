@@ -748,6 +748,7 @@
     if (raw.uiFs !== undefined) out.uiFs = clampInt(raw.uiFs, 14, 20, 16);
     if (raw.dhikrView === 'focus' || raw.dhikrView === 'list') out.dhikrView = raw.dhikrView;
     if (typeof raw.haptics === 'boolean') out.haptics = raw.haptics;
+    if ([0.75, 1, 1.25, 1.5].indexOf(Number(raw.audioSpeed)) !== -1) out.audioSpeed = Number(raw.audioSpeed);
     if (typeof raw.accent === 'string' && ACCENTS.indexOf(raw.accent) !== -1) out.accent = raw.accent;
     if (Array.isArray(raw.homeCards)) out.homeCards = sanitizeHomeCards(raw.homeCards);
     if (typeof raw.planCardSeen === 'boolean') out.planCardSeen = raw.planCardSeen;
@@ -936,6 +937,7 @@
         on: Boolean(raw.n.on),
         adhan: raw.n.adhan !== false,
         pre: clampInt(raw.n.pre, 0, 60, 0),
+        nightThird: Boolean(raw.n.nightThird),
         vol: clampNum(raw.n.vol, 0, 1, 1),
         sound: raw.n.sound === 'adhan2' ? 'adhan2' : 'adhan1',
         modes: (function () {
@@ -1527,6 +1529,11 @@
     app.innerHTML =
       '<h1 class="sr-only">نور الإسلام – الرئيسية</h1>' +
       heroCard +
+      (now.getDay() === 5
+        ? '<div class="card hm-friday"><div class="row"><b>' + icon('bookOpen', 17) + ' سورة الكهف — نور الجمعة</b>' +
+          '<button class="btn hm-sm-btn" type="button" onclick="NoorApp.go(\'quran\',\'18-1\')">اقرأها</button></div>' +
+          '<p class="mut" style="margin:6px 0 0">من قرأ سورة الكهف يوم الجمعة أضاء له من النور ما بين الجمعتين. <small>(رواه الحاكم والبيهقي)</small></p></div>'
+        : '') +
       (window.NoorSeasonsZakat ? window.NoorSeasonsZakat.homeCardHtml() : '') +
       (window.NoorSeasonsZakat ? window.NoorSeasonsZakat.hawlHomeHtml() : '') +
       '<div class="home-primary">' + primaryHomeCards + '</div>' +
@@ -1554,6 +1561,7 @@
         serviceTile('tasbeeh','المسبحة','عدّاد التسبيح',IC_TASBEEH) +
         serviceTile('qibla','القبلة','اتجاه الكعبة',IC_QIBLA) +
         serviceTile('duas','الأدعية','أدعية مأثورة',icon('heart',22)) +
+        serviceTile('mood','حاسس بإيه؟','آية ودعاء لحالتك',icon('sparkles',22)) +
         (window.NoorSeasonsZakat && window.NoorSeasonsZakat.currentPhase()
           ? serviceTile('season','وضع رمضان','ورد وقيام',icon('moon',22)) : '') +
       '</div></div>' +
@@ -2156,6 +2164,7 @@
         names: function () { return window.NoorAdhkar.renderNames(); },
         quiz: function () { return window.NoorAdhkar.renderQuiz(); },
         athar: function (a) { return window.NoorAthar.renderAthar(a); },
+        mood: function (a) { return window.NoorMood.renderMood(a); },
         worship: function (a) { return window.NoorWorship.renderWorship(a); },
         khalwa: function () { return window.NoorKhalwa.renderKhalwa(); },
         season: function () { return window.NoorSeasonsZakat.renderSeason(); },
@@ -2172,7 +2181,7 @@
 
       document.querySelectorAll('#nav button').forEach(function (btn) {
         const r = btn.dataset.route;
-        const isMatch = r === page || (r === 'mushaf' && (page === 'quran' || page === 'surah' || page === 'page')) || (r === 'adhkar' && (page === 'duas' || page === 'athar' || page === 'khalwa')) || (r === 'prayer' && (page === 'worship' || page === 'season' || page === 'zakat'));
+        const isMatch = r === page || (r === 'mushaf' && (page === 'quran' || page === 'surah' || page === 'page')) || (r === 'adhkar' && (page === 'duas' || page === 'athar' || page === 'khalwa' || page === 'mood')) || (r === 'prayer' && (page === 'worship' || page === 'season' || page === 'zakat'));
         btn.classList.toggle('active', isMatch);
         if (isMatch) btn.setAttribute('aria-current', 'page');
         else btn.removeAttribute('aria-current');

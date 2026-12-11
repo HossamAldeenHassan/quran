@@ -1,4 +1,4 @@
-const CACHE_STATIC = 'noor-static-v58';
+const CACHE_STATIC = 'noor-static-v65';
 const CACHE_DATA = 'noor-data-v6';
 // Audio cache name intentionally unchanged: bumping it would delete
 // every recitation the user has already downloaded.
@@ -21,9 +21,12 @@ const PRECACHE_URLS = [
   './js/tasmie-store.js',
   './js/tasmie-record.js',
   './js/athar.js',
+  './js/mood.js',
   './js/worship.js',
   './js/khalwa.js',
   './js/model-loader.js',
+  './js/worklet-fix.js',
+  './lib/tilawa/tilawa-tap.worklet.js',
   './js/update-check.js',
   './js/hifz-plan.js',
   './js/seasons-zakat.js',
@@ -186,6 +189,112 @@ function trimAudioCache() {
   }).catch(function () {});
 }
 
+// --- Recitation audio (everyayah.com): cache-first with real Range
+// support. The old handler returned the full 200 response to Range
+// requests (some media stacks reject/stall on that) and passed
+// uncached Range requests straight to the network without ever
+// caching them, so an ayah first touched via a Range request was
+// re-downloaded every time. Now: hit+range -> 206 slice of the
+// cached file; miss+range -> fetch the FULL file (Range stripped),
+// cache it if it is a valid 200 audio response, then serve the
+// requested slice from it.
+const AUDIO_MIN_BYTES = 4096;
+
+function isCacheableAudio(net) {
+  if (!net || net.status !== 200) return false;
+  var ct = String(net.headers.get('content-type') || '');
+  if (ct && ct.indexOf('audio/') !== 0 &&
+      ct.indexOf('application/octet-stream') !== 0) return false;
+  var cl = Number(net.headers.get('content-length'));
+  if (isFinite(cl) && cl > 0 && cl < AUDIO_MIN_BYTES) return false;
+  return true;
+}
+
+// Parse a single-range header. Returns {start,end} inclusive,
+// 'unsatisfiable', or null (absent/invalid/multi-range: ignore the
+// header and serve 200, which RFC 9110 permits).
+function parseRangeHeader(header, total) {
+  if (!header || total <= 0) return null;
+  var m = /^bytes=(\d*)-(\d*)$/.exec(String(header).trim());
+  if (!m || (m[1] === '' && m[2] === '')) return null;
+  var start, end;
+  if (m[1] === '') { // suffix: last N bytes
+    var n = Number(m[2]);
+    if (!n) return null;
+    start = Math.max(0, total - n);
+    end = total - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === '' ? total - 1 : Math.min(Number(m[2]), total - 1);
+  }
+  if (start >= total) return 'unsatisfiable';
+  if (end < start) return null;
+  return { start: start, end: end };
+}
+
+function audioResponse(body, status, contentType, extra) {
+  var headers = {
+    'Content-Type': contentType || 'audio/mpeg',
+    'Accept-Ranges': 'bytes'
+  };
+  if (extra) for (var k in extra) headers[k] = extra[k];
+  return new Response(body, { status: status, headers: headers });
+}
+
+function serveRecitationAudio(event, cache) {
+  var req = event.request;
+  var range = req.headers.get('range');
+  return cache.match(req.url).then(function (hit) {
+    if (hit) return hit;
+    // Miss: always fetch the full file (strip Range) so the result
+    // is cacheable; a 206 partial can never be stored.
+    var headers = new Headers(req.headers);
+    headers.delete('range');
+    return fetch(req.url, { headers: headers }).then(function (net) {
+      if (isCacheableAudio(net)) {
+        event.waitUntil(cache.put(req.url, net.clone()).catch(function () {})
+          .then(function () {
+            audioPutsSinceTrim++;
+            if (audioPutsSinceTrim >= 20) {
+              audioPutsSinceTrim = 0;
+              return trimAudioCache();
+            }
+            return null;
+          }));
+        return net;
+      }
+      return net; // errors / non-audio: pass through, never cache
+    });
+  }).then(function (full) {
+    if (!full || full.status !== 200) return full;
+    var ct = full.headers.get('content-type') || 'audio/mpeg';
+    if (!range) {
+      // Re-wrap so Accept-Ranges is advertised even for entries
+      // cached before this worker version.
+      return audioResponse(full.body, 200, ct,
+        full.headers.get('content-length')
+          ? { 'Content-Length': full.headers.get('content-length') } : null);
+    }
+    return full.arrayBuffer().then(function (buf) {
+      var total = buf.byteLength;
+      var r = parseRangeHeader(range, total);
+      if (r === 'unsatisfiable') {
+        return audioResponse(null, 416, ct,
+          { 'Content-Range': 'bytes */' + total });
+      }
+      if (!r) {
+        return audioResponse(buf, 200, ct,
+          { 'Content-Length': String(total) });
+      }
+      var slice = buf.slice(r.start, r.end + 1);
+      return audioResponse(slice, 206, ct, {
+        'Content-Range': 'bytes ' + r.start + '-' + r.end + '/' + total,
+        'Content-Length': String(slice.byteLength)
+      });
+    });
+  }).catch(function () { return Response.error(); });
+}
+
 self.addEventListener('fetch', function (event) {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -193,33 +302,11 @@ self.addEventListener('fetch', function (event) {
   const url = new URL(req.url);
 
   if (url.hostname === 'everyayah.com') {
-    // Recitation audio is large and immutable: cache-first.
+    // Recitation audio is large and immutable: cache-first, with
+    // proper 206 Range slices (see serveRecitationAudio above).
     event.respondWith(
       caches.open(CACHE_AUDIO).then(function (cache) {
-        // Match by URL so a Range request still finds the full file;
-        // returning the full 200 response is valid for range requests.
-        return cache.match(req.url).then(function (hit) {
-          if (hit) return hit;
-          if (req.headers.has('range')) {
-            // A 206 partial response cannot be stored in Cache Storage,
-            // so pass uncached range requests through to the network.
-            return fetch(req).catch(function () { return Response.error(); });
-          }
-          return fetch(req).then(function (net) {
-            if (net && net.status === 200) {
-              event.waitUntil(cache.put(req, net.clone()).catch(function () {})
-                .then(function () {
-                  audioPutsSinceTrim++;
-                  if (audioPutsSinceTrim >= 20) {
-                    audioPutsSinceTrim = 0;
-                    return trimAudioCache();
-                  }
-                  return null;
-                }));
-            }
-            return net;
-          }).catch(function () { return Response.error(); });
-        });
+        return serveRecitationAudio(event, cache);
       })
     );
     return;

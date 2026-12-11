@@ -18,6 +18,7 @@
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
   <script src="./js/tasmie-store.js"></script>
+  <script src="./js/worklet-fix.js"></script>
   <script src="./js/model-loader.js"></script>
   <script src="./js/hifz-plan.js"></script>
   <script src="./js/muta-drills.js"></script>
@@ -188,6 +189,7 @@
     let quran = null;
     let tilawa = null, tilawaLoading = null;
     let session = null, mic = null;
+    let voiceGen = 0; // إلغاء فتح ميكروفون لم يُحسم عند الإيقاف/الإنهاء
 
     const S = { scope: 'surah', mode: 'voice', qs: [], i: 0, score: 0, wrong: [], errors: 0, running: false, notes: [], run: [], completed: 0, runId: 0, startedAt: 0, finished: false };
     /* منع الازدواج: إنهاء واحد لكل اختبار (finished + runId)، ومؤقّتات
@@ -791,15 +793,40 @@
         if (ev.type === 'position') onPosition(ev, surah);
         else if (ev.type === 'checker') onChecker(ev, surah);
       });
-      try { mic = await tilawa.listen(session); } catch (e) {
-        qAlert.textContent = 'تعذّر فتح الميكروفون';
+      const myGen = ++voiceGen;
+      try {
+        const m = await tilawa.listen(session);
+        if (myGen !== voiceGen) {
+          // أُنهي الاختبار أثناء فتح الميكروفون: أغلقه فورًا بدل
+          // أن يبقى يعمل فوق شاشة النتيجة.
+          try { await m.stop(); } catch (e) {}
+          if (window.NoorMicGuard) window.NoorMicGuard.stopAll();
+          return;
+        }
+        mic = m;
+      } catch (e) {
+        // فشل فتح الميكروفون (إذن مرفوض/worklet): لا تترك الاختبار
+        // «يعمل» بلا ميكروفون ولا جلسة معلّقة — نظّف وارجع للإعداد
+        // برسالة عربية تفرّق السبب، ليقدر المستخدم يحاول تاني.
+        if (window.NoorMicGuard) window.NoorMicGuard.stopAll();
+        try { if (session && session.dispose) session.dispose(); } catch (e2) {}
+        session = null; mic = null; S.running = false;
+        qAlert.hidden = false;
+        qAlert.textContent = window.NoorMicError
+          ? window.NoorMicError(e)
+          : 'تعذّر فتح الميكروفون — تأكد من إذن الميكروفون وحاول مرة أخرى.';
+        if (modelStatusEl) modelStatusEl.textContent = qAlert.textContent;
+        quizEl.hidden = true; resEl.hidden = true; setupEl.hidden = false;
       }
     }
 
     async function stopVoice() {
+      voiceGen++; // إلغاء أي فتح ميكروفون لم يُحسم بعد
       S.running = false;
-      try { if (mic) await mic.stop(); } catch (e) {}
+      const m = mic, sess = session;
       mic = null; session = null;
+      try { if (m) await m.stop(); } catch (e) {}
+      try { if (sess && sess.dispose) sess.dispose(); } catch (e) {}
     }
 
     /* ============ التحكم ============ */
@@ -1236,7 +1263,9 @@
       } catch (e) {}
     })();
     window.addEventListener('pagehide', () => {
+      voiceGen++;
       try { if (mic) mic.stop(); } catch (e) {}
+      try { if (window.NoorMicGuard) window.NoorMicGuard.stopAll(); } catch (e) {}
     });
 
     (async () => {

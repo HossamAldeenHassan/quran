@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="./styles.css">
   <script src="./js/tasmie-store.js"></script>
   <script src="./js/tasmie-record.js"></script>
+  <script src="./js/worklet-fix.js"></script>
   <script src="./js/model-loader.js"></script>
   <script src="./js/hifz-plan.js"></script>
   <style>
@@ -275,6 +276,12 @@
     let finderMic = null;
     let finderRunning = false;
     let finderTimer = null;
+    /* أجيال بدء الاستماع: لو ضغط المستخدم إيقاف/رجوع أثناء انتظار
+       فتح الميكروفون (tilawa.listen لم يُحسم بعد)، الإيقاف يرفع
+       الجيل، وعند حسم الوعد يُغلق الميكروفون فورًا بدل أن يبقى
+       يعمل بلا جلسة ظاهرة. */
+    let listenGen = 0;
+    let finderGen = 0;
 
     function arN(v) {
       return String(v);
@@ -1084,7 +1091,25 @@
         if (ev.type === 'position') onPosition(ev, surah, sObj);
         else if (ev.type === 'checker') onChecker(ev, surah, sObj);
       });
-      activeMic = await tilawa.listen(activeSession);
+      const myGen = ++listenGen;
+      let mic;
+      try {
+        mic = await tilawa.listen(activeSession);
+      } catch (e) {
+        // SDK قد يترك الميكروفون مفتوحًا لو فشل تجهيز الـworklet
+        // بعد نجاح getUserMedia — الحارس يوقفه صراحة.
+        if (window.NoorMicGuard) window.NoorMicGuard.stopAll();
+        try { if (activeSession && activeSession.dispose) activeSession.dispose(); } catch (e2) {}
+        activeSession = null;
+        throw e;
+      }
+      if (myGen !== listenGen) {
+        // أُوقف أثناء فتح الميكروفون: أغلقه فورًا ولا تبدأ جلسة.
+        try { await mic.stop(); } catch (e) {}
+        if (window.NoorMicGuard) window.NoorMicGuard.stopAll();
+        return;
+      }
+      activeMic = mic;
       if (freshRun && window.NoorTasmieRec && window.NoorTasmieRec.enabled()) {
         // ميكروفون ثانٍ مستقل: فشله لا يكسر الجلسة ولا المؤشر الصارم.
         window.NoorTasmieRec.start({
@@ -1103,6 +1128,7 @@
        (إعادة آية/خطأ ميكروفون/تبديل وضع) يلغي أي ملخص محجوز حتى لا يُسجَّل
        تقييم لتشغيلة ستكمل بعدها. */
     async function stopListening(showSummary) {
+      listenGen++; // إلغاء أي فتح ميكروفون لم يُحسم بعد
       cancelAutoFinish();
       if (showSummary) stopSummaryQueued = true;
       else if (!stopInFlight) stopSummaryQueued = false;
@@ -1118,6 +1144,7 @@
           renderRecordings();
         }
         activeMic = null;
+        try { if (activeSession && activeSession.dispose) activeSession.dispose(); } catch (e) {}
         activeSession = null;
         setSessionLocked(false);
         if (stopSummaryQueued && quran) {
@@ -1583,7 +1610,7 @@
         console.error('MIC_ERR', e);
         await stopListening(false);
         btnListen.disabled = false;
-        showAlert('تعذّر تشغيل الميكروفون: ' + ((e && e.message) ? String(e.message).slice(0, 80) : ''), 'bad');
+        showAlert(window.NoorMicError ? window.NoorMicError(e) : 'تعذّر تشغيل الميكروفون — تأكد من إذن الميكروفون وحاول مرة أخرى.', 'bad');
       }
     });
 
@@ -1781,10 +1808,12 @@
     }
 
     async function stopFinder(updateBadge) {
+      finderGen++; // إلغاء أي بدء لم يُحسم بعد
       clearFinderTimer();
       finderRunning = false;
       try { if (finderMic) await finderMic.stop(); } catch (e) {}
       finderMic = null;
+      try { if (finderSession && finderSession.dispose) finderSession.dispose(); } catch (e) {}
       finderSession = null;
       btnFinderStart.disabled = false;
       btnFinderStop.disabled = true;
@@ -1793,12 +1822,15 @@
 
     async function startFinder() {
       if (finderRunning) return;
+      const myGen = ++finderGen;
       finderResultEl.innerHTML = '';
       btnFinderStart.disabled = true;
       finderStatusEl.textContent = tilawa ? 'جاري فتح الميكروفون…' : 'جاري تجهيز النموذج أولًا…';
       try {
         await ensureTilawaReady();
+        if (myGen !== finderGen) return; // أُلغي أثناء تجهيز النموذج
         if (!quran) await loadInitialData();
+        if (myGen !== finderGen) return;
         finderRunning = true;
         btnFinderStop.disabled = false;
         finderStatusEl.textContent = 'أسمعك الآن… اقرأ بضع كلمات من الآية';
@@ -1827,11 +1859,23 @@
             }
           }
         });
-        finderMic = await tilawa.listen(finderSession);
+        const mic = await tilawa.listen(finderSession);
+        if (myGen !== finderGen) {
+          // أُوقف أثناء فتح الميكروفون: أغلقه فورًا.
+          try { await mic.stop(); } catch (e2) {}
+          if (window.NoorMicGuard) window.NoorMicGuard.stopAll();
+          return;
+        }
+        finderMic = mic;
       } catch (e) {
+        if (window.NoorMicGuard) window.NoorMicGuard.stopAll();
+        try { if (finderSession && finderSession.dispose) finderSession.dispose(); } catch (e2) {}
+        finderSession = null;
         await stopFinder(false);
         finderStatusEl.textContent = 'تعذّر بدء البحث الصوتي';
-        finderResultEl.innerHTML = '<div class="card mut">' + escapeHtml(tilawa ? 'تعذّر فتح الميكروفون — اتأكد من إذن الميكروفون وجرّب تاني.' : window.NoorModelLoader.describeError(e)) + '</div>';
+        finderResultEl.innerHTML = '<div class="card mut">' + escapeHtml(tilawa
+          ? (window.NoorMicError ? window.NoorMicError(e) : 'تعذّر فتح الميكروفون — اتأكد من إذن الميكروفون وجرّب تاني.')
+          : window.NoorModelLoader.describeError(e)) + '</div>';
       }
     }
 
@@ -1885,9 +1929,13 @@
       } catch (e) {}
     })();
     window.addEventListener('pagehide', () => {
+      listenGen++; finderGen++;
       try { if (window.NoorTasmieRec) window.NoorTasmieRec.stopAndSave(); } catch (e) {}
       try { if (activeMic) activeMic.stop(); } catch (e) {}
       try { if (finderMic) finderMic.stop(); } catch (e) {}
+      // أخيرًا: أي stream/context لم يصله mic.stop (فتح لم يُحسم أو
+      // فشل worklet داخل SDK) يُغلق قسرًا قبل مغادرة الصفحة.
+      try { if (window.NoorMicGuard) window.NoorMicGuard.stopAll(); } catch (e) {}
     });
 
     btnListen.disabled = true;

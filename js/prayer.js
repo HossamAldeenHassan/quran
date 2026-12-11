@@ -869,6 +869,25 @@
           }
         }
       }
+      // تذكير الثلث الأخير (اختياري، مطفأ افتراضيًا): معرّف اليوم +9
+      if (S.n.nightThird) {
+        for (let dOff = 0; dOff < 14; dOff++) {
+          const mg = calculateForOffset(dOff).find(function (x) { return x.name === 'المغرب'; });
+          const fj = calculateForOffset(dOff + 1).find(function (x) { return x.name === 'الفجر'; });
+          if (!mg || !fj) continue;
+          const thirdMs = mg.date.getTime() + (fj.date.getTime() - mg.date.getTime()) * 2 / 3;
+          if (thirdMs > nowMs + 5000) {
+            items.push({
+              id: 1000 + dOff * 10 + 9,
+              title: 'بدأ الثلث الأخير من الليل',
+              body: 'وقت قيام ودعاء — الفجر الساعة ' + N(fj.time) + ' – ' + loc.name,
+              channelId: 'noor-prayer-alert',
+              extra: { noorNightThird: 1 },
+              schedule: { at: new Date(thirdMs), allowWhileIdle: true }
+            });
+          }
+        }
+      }
       if (items.length) {
         await ln.schedule({ notifications: items });
       }
@@ -1892,7 +1911,6 @@
 
     app.innerHTML =
       '<h1 class="page-title">مواقيت الصلاة والقبلة</h1>' +
-      '<p class="mut" style="margin:-4px 0 10px">حساب فلكي محلي يعمل دون إنترنت لأي مدينة في العالم.</p>' +
       '<div class="ph" data-sky="' + skyState() + '" data-night="' + (skyIsNight() ? '1' : '0') + '">' +
         '<div class="ph-sky"></div>' +
         '<div class="ph-stars">' + SKY_STARS + '</div>' +
@@ -1914,8 +1932,17 @@
         KAABA_SVG +
       '</div>' +
       tableHtml +
-      (nightHtml) +
-      (hijOccHtml) +
+      '<div class="card prayer-notif-card">' +
+        '<b>' + window.NoorApp.icon('bell', 18) + ' التنبيهات والأذان</b>' +
+        '<div class="actions-row">' +
+          '<button class="btn ' + (S.n.on ? 'btn-gold' : '') + '" type="button" aria-pressed="' + Boolean(S.n.on) + '" onclick="NoorPrayer.toggleNotifications()">' + (S.n.on ? 'التنبيهات مفعّلة — إيقاف' : 'تفعيل التنبيهات') + '</button>' +
+          '<button class="btn btn-outline" type="button" aria-pressed="' + Boolean(S.n.adhan) + '" onclick="NoorApp.S.n.adhan=!NoorApp.S.n.adhan;NoorApp.sv();NoorPrayer.scheduleNativeNotifications();NoorPrayer.renderPrayer()">صوت الأذان: ' + (S.n.adhan ? 'مفعّل' : 'موقوف') + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<details class="card calm-disclosure prayer-details"><summary>قيام الليل والمناسبات</summary><div class="disclosure-body">' +
+      (nightHtml) + (hijOccHtml) +
+      '</div></details>' +
+      '<details class="card calm-disclosure prayer-details"><summary>إعدادات وتفاصيل — المدينة وطريقة الحساب</summary><div class="disclosure-body">' +
       '<div class="card">' +
         '<div class="row" style="margin-bottom:0">' +
           '<button class="btn btn-outline" type="button" onclick="NoorPrayer.toggleCityList()" aria-expanded="' + (cityListOpen ? 'true' : 'false') + '" style="flex:1;min-width:190px;justify-content:space-between">' +
@@ -1948,8 +1975,10 @@
 
       '<div class="mut">الحساب الحالي: ' + methodLabel + ' · حساب فلكي محلي 100% عبر مكتبة Adhan.js لأي نقطة على وجه الأرض.</div>' +
       transparencyHtml() +
+      '</div></details>' +
+      '<details class="card calm-disclosure prayer-details"><summary>إعدادات وتفاصيل — الأذان والتنبيهات</summary><div class="disclosure-body">' +
       '<div class="card">' +
-        '<b>' + window.NoorApp.icon('bell', 18) + ' التنبيهات والأذان</b>' +
+        '<b>' + window.NoorApp.icon('bell', 18) + ' خيارات الأذان</b>' +
         '<div class="actions-row">' +
           '<button class="btn ' + (S.n.on ? 'btn-gold' : '') + '" type="button" onclick="NoorPrayer.toggleNotifications()">' + (S.n.on ? 'إيقاف التنبيهات' : 'تفعيل التنبيهات') + '</button>' +
           '<button class="btn btn-outline" type="button" onclick="NoorApp.S.n.adhan=!NoorApp.S.n.adhan;NoorApp.sv();NoorPrayer.scheduleNativeNotifications();NoorPrayer.renderPrayer()">صوت الأذان: ' + (S.n.adhan ? 'مفعّل' : 'موقوف') + '</button>' +
@@ -1968,13 +1997,17 @@
             }).join('') +
           '</select>' +
         '</div>' +
+        '<div class="actions-row" style="margin-top:8px">' +
+          '<button class="btn btn-outline" type="button" aria-pressed="' + Boolean(S.n.nightThird) + '" onclick="NoorApp.S.n.nightThird=!NoorApp.S.n.nightThird;NoorApp.sv();NoorPrayer.scheduleNativeNotifications();NoorPrayer.renderPrayer()">تذكير الثلث الأخير: ' + (S.n.nightThird ? 'مفعّل' : 'موقوف') + '</button>' +
+        '</div>' +
         '<p class="mut" style="margin-bottom:0">تبدأ مراقبة المواقيت فور فتح التطبيق. في تطبيق أندرويد (APK) تُجدوَل تنبيهات الأذان محليًا في الخلفية تلقائيًا.</p>' +
-      '</div>' +
+      '</div></div></details>' +
+      '<details class="card calm-disclosure prayer-details"><summary>إعدادات وتفاصيل — موثوقية الأذان والأداة</summary><div class="disclosure-body">' +
       reliabilityCardHtml() +
       '<div class="card">' +
         '<b>' + window.NoorApp.icon('clock', 18) + ' أداة الشاشة الرئيسية (Widget)</b>' +
-        '<p class="mut" style="margin-bottom:0">أداة الشاشة الرئيسية (Widget): يمكنك إضافة أداة مواقيت الصلاة والعدّ التنازلي لشاشة هاتفك الرئيسية من قائمة Widgets في الأندرويد.</p>' +
-      '</div>';
+        '<p class="mut" style="margin-bottom:0">يمكنك إضافة أداة مواقيت الصلاة والعدّ التنازلي لشاشة هاتفك الرئيسية من قائمة Widgets في الأندرويد.</p>' +
+      '</div></div></details>';
     refreshReliabilityUi();
   }
 
@@ -2267,7 +2300,13 @@
     const infoEl = document.getElementById('qibla-info');
     const needle = document.getElementById('qibla-needle');
     const N = window.NoorApp.N;
-    if (infoEl) infoEl.innerHTML = 'اتجاه القبلة: <b><bdi dir="ltr">' + N(Math.round(qiblaBearing)) + '°</bdi></b> من الشمال الحقيقي ' + note;
+    const kaabaKm = (function () {
+      const R = 6371, dLat = (21.4225 - lat) * Math.PI / 180, dLng = (39.8262 - lng) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat * Math.PI / 180) * Math.cos(21.4225 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+      return Math.round(2 * R * Math.asin(Math.sqrt(a)));
+    })();
+    if (infoEl) infoEl.innerHTML = 'اتجاه القبلة: <b><bdi dir="ltr">' + N(Math.round(qiblaBearing)) + '°</bdi></b> من الشمال الحقيقي ' + note +
+      '<br>المسافة إلى الكعبة: <b><bdi dir="ltr">' + N(kaabaKm.toLocaleString('en-US')) + '</bdi> كم</b> تقريبًا';
     if (needle) needle.style.transform = 'rotate(' + qiblaBearing + 'deg)';
   }
 
