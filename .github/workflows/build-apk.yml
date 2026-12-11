@@ -5,9 +5,21 @@ on:
     branches: [ "main", "master" ]
   workflow_dispatch:
 
+# contents: write is needed only to publish the GitHub Release with
+# the APK asset (in-app update downloads point at releases/latest).
+# Nothing else in the workflow writes to the repo.
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout source
@@ -18,8 +30,29 @@ jobs:
         with:
           node-version: '20'
 
+      # The in-app update check compares APP_VERSION (js/update-check.js)
+      # against version.json; package.json feeds versionName below.
+      # If they disagree users would be nagged forever or never told,
+      # so fail the build instead of shipping a broken update chain.
+      - name: Verify version consistency
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
+          const remote = JSON.parse(fs.readFileSync('version.json', 'utf8')).version;
+          const src = fs.readFileSync('js/update-check.js', 'utf8');
+          const m = src.match(/APP_VERSION\s*=\s*'([^']+)'/);
+          const app = m && m[1];
+          console.log('package.json=' + pkg + ' version.json=' + remote + ' APP_VERSION=' + app);
+          if (!/^\d+\.\d+\.\d+$/.test(pkg || '') || pkg !== remote || pkg !== app) {
+            console.error('::error title=Version mismatch::Bump APP_VERSION (js/update-check.js), version.json and package.json together to the same x.y.z — see إصدار-وتحديثات.md');
+            process.exit(1);
+          }
+          fs.appendFileSync(process.env.GITHUB_ENV, 'APP_VERSION=' + pkg + '\n');
+          NODE
+
       - name: Install Capacitor dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Download speech model + reference (33MB, not stored in git)
         run: npm run fetch:model
@@ -32,7 +65,8 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-          cache: 'gradle'
+          # no gradle cache: android/ is generated later in this job,
+          # so there are no gradle files for the cache key yet
 
       - name: Initialize Android platform & configure icons, Adhan audio, and permissions
         run: |
@@ -114,8 +148,10 @@ jobs:
             echo "APK_PATH=android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
           fi
           # android/ is regenerated every run, so patch build.gradle here:
-          # versionCode/versionName from the run number (every build is an
-          # upgrade), plus the release signing config when signing. Passwords
+          # versionCode from the run number (every build is an upgrade),
+          # versionName from package.json (kept in lockstep with
+          # APP_VERSION/version.json by the consistency check above),
+          # plus the release signing config when signing. Passwords
           # are read from the environment by Gradle, never written to a file.
           node <<'NODE'
           const fs = require('fs');
@@ -126,8 +162,9 @@ jobs:
             console.error('versionCode not found in ' + p);
             process.exit(1);
           }
+          const versionName = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
           gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode ' + runNumber);
-          gradle = gradle.replace(/versionName\s+["'][^"']*["']/, 'versionName "1.0.' + runNumber + '"');
+          gradle = gradle.replace(/versionName\s+["'][^"']*["']/, 'versionName "' + versionName + '"');
           if (process.env.BUILD_VARIANT === 'release' && !gradle.includes('signingConfigs')) {
             const signing = [
               '    signingConfigs {',
@@ -178,3 +215,61 @@ jobs:
           name: noor-al-islam-android-apk-${{ env.BUILD_VARIANT }}
           path: dist-apk/noor-al-islam-android.apk
           retention-days: 30
+
+      # Publish a GitHub Release so the in-app update banner has a
+      # stable download page (releases/latest). Only from main/master
+      # (push or manual dispatch) — never from a pull request; this
+      # workflow has no PR trigger, and the condition keeps it that
+      # way if one is added later. Tag is unique per run so rebuilds
+      # of the same version never collide; a re-run of the same run
+      # replaces the asset instead of failing.
+      - name: Publish GitHub Release with APK
+        if: >-
+          github.event_name != 'pull_request' &&
+          (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${APP_VERSION}-build.${GITHUB_RUN_NUMBER}"
+          ASSET="dist-apk/noor-al-islam-v${APP_VERSION}.apk"
+          cp dist-apk/noor-al-islam-android.apk "$ASSET"
+          NOTES="$(node -e "try{console.log(JSON.parse(require('fs').readFileSync('version.json','utf8')).notes||'')}catch(e){}")"
+          {
+            echo "# نور الإسلام — الإصدار ${APP_VERSION}"
+            echo ""
+            echo "رقم البناء: ${GITHUB_RUN_NUMBER} (versionCode)"
+            echo ""
+            if [ -n "$NOTES" ]; then
+              echo "## ما الجديد"
+              echo ""
+              echo "$NOTES"
+              echo ""
+            fi
+            echo "## التثبيت والتحديث"
+            echo ""
+            echo "1. نزّل ملف APK المرفق أسفل هذه الصفحة."
+            echo "2. إن كان التطبيق مثبتًا عندك، ثبّت الملف الجديد فوقه مباشرة دون حذف التطبيق الحالي، وستبقى بياناتك (المفضلة والختمة والإعدادات) كما هي."
+            echo "3. قد يطلب أندرويد السماح بالتثبيت من المتصفح أو مدير الملفات أول مرة — اسمح له لهذا التثبيت فقط."
+            if [ "$BUILD_VARIANT" != "release" ]; then
+              echo ""
+              echo "> تنبيه: هذه النسخة موقعة بمفتاح debug التجريبي لأن أسرار التوقيع الرسمي غير مضافة بعد. قد لا تقبل التثبيت فوق نسخة سابقة موقعة بمفتاح مختلف؛ عندها صدّر بياناتك من داخل التطبيق أولًا، ثم احذف القديم وثبّت الجديد واستورد النسخة الاحتياطية. النسخ الرسمية القادمة ستُحدَّث فوق بعضها دون حذف."
+            fi
+          } > release-notes.md
+          # Signed builds become releases/latest (the in-app update
+          # link); debug builds publish as prerelease only, so a
+          # debug APK never replaces a signed one at releases/latest.
+          if [ "$BUILD_VARIANT" = "release" ]; then
+            LATEST_FLAG="--latest"
+          else
+            LATEST_FLAG="--prerelease"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+            gh release edit "$TAG" --title "نور الإسلام ${APP_VERSION}" --notes-file release-notes.md "$LATEST_FLAG"
+          else
+            gh release create "$TAG" "$ASSET" \
+              --title "نور الإسلام ${APP_VERSION}" \
+              --notes-file release-notes.md \
+              "$LATEST_FLAG"
+          fi
+          echo "Published release $TAG ($BUILD_VARIANT)"
