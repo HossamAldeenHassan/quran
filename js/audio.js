@@ -28,6 +28,13 @@
 
   const SPEEDS = [0.75, 1, 1.25, 1.5];
   const AUDIO_CACHE = 'noor-audio-v1';
+  // Preload lives in its OWN cache (1.8.0): it must never inflate
+  // the downloaded count (partial 3/7 -> 4/7 during playback) nor
+  // be mistaken for an explicit offline download.
+  const PRELOAD_CACHE = 'noor-preload-v1';
+  const session = (typeof NoorPlayback !== 'undefined')
+    ? NoorPlayback.createSession() : null;
+  let assignedGen = 0;
   const MAX_AUDIO_CACHE_BYTES = 250 * 1024 * 1024;
   const MAX_AUDIO_CACHE_FILES = 2500;
   let playGen = 0;
@@ -389,7 +396,10 @@
         try {
           const expDur = expectedFromAlignMem(normalizeReciter(S.rec), nSurah, nAyah);
           if (typeof caches !== 'undefined') {
-            const cache = await caches.open(AUDIO_CACHE);
+            const dlCache = await caches.open(AUDIO_CACHE);
+            const dv = await validateCachedEntry(dlCache, url, expDur);
+            if (dv && dv.ok) return;
+            const cache = await caches.open(PRELOAD_CACHE);
             const v = await validateCachedEntry(cache, url, expDur);
             if (v && v.ok) return;
             if (v && !v.ok) await cache.delete(url).catch(function () {});
@@ -614,6 +624,7 @@
       });
       elAudio.addEventListener('playing', function () {
         if (!state.active || elAudio.src !== assignedSrc) return;
+        if (session) session.markPlaying(assignedGen);
         state.loading = false;
         state.playing = true;
         state.errorMsg = '';
@@ -639,6 +650,10 @@
         if (state.active && elAudio.src === assignedSrc && !elAudio.paused) armWatchdog();
       });
       elAudio.addEventListener('pause', function () {
+        // Src-swap / force-reload pauses during loading or advancing
+        // are artefacts, not user pauses: ignoring them stops the
+        // play/pause button toggling erratically between ayahs.
+        if (session && !session.markPaused(assignedGen)) return;
         stopWatchdog();
         playingSince = 0;
         state.playing = false;
@@ -653,13 +668,12 @@
       });
       elAudio.addEventListener('ended', function () {
         if (!state.active || elAudio.src !== assignedSrc) return;
+        // Exactly one accepted 'ended' per load, only from playing:
+        // duplicate/stale/preload-adjacent ended events can no
+        // longer jump the queue (1 -> 5 -> 3 -> 1).
+        if (session && !session.acceptEnded(assignedGen)) return;
         stopWatchdog();
         stopWordSync();
-        // Premature 'ended': a truncated stream can fire ended far
-        // before the ayah is over. If the alignment knows how long
-        // this ayah should be (or the element duration does) and we
-        // stopped materially short, treat it as a failure and
-        // retry/resume instead of silently skipping the rest.
         const ct = elAudio.currentTime || 0;
         let exp = (expectedFor === currentExpectedKey()) ? expectedDurSec : 0;
         if (!exp && isFinite(elAudio.duration) && elAudio.duration > 0) {
@@ -670,45 +684,29 @@
           onAudioFail('انقطعت التلاوة قبل نهاية الآية — جاري الاستئناف…', true, ct);
           return;
         }
-        if (state.repeat) {
+        const next = (typeof NoorPlayback !== 'undefined')
+          ? NoorPlayback.nextTarget(state) : { action: 'stop' };
+        if (next.action === 'repeat' || next.action === 'repeat-count') {
+          if (next.action === 'repeat-count') { state.repeatLeft = next.left; renderBar(); }
+          if (session) { assignedGen = session.begin(); session.markPlaying(assignedGen); }
           elAudio.currentTime = 0;
           elAudio.play().catch(function () { onAudioFail(); });
-        } else if (state.repeatLeft > 0) {
-          state.repeatLeft -= 1;
-          renderBar();
-          elAudio.currentTime = 0;
-          elAudio.play().catch(function () { onAudioFail(); });
-        } else if (state.rangeActive) {
+        } else if (next.action === 'play' || next.action === 'queue') {
           state.repeatMode = 1;
           state.repeatFor = '';
-          const rStart = Math.max(1, Math.min(state.ayahCount, state.rangeStart));
-          const rEnd = Math.max(rStart, Math.min(state.ayahCount, state.rangeEnd));
-          if (state.ayah >= rEnd || state.ayah < rStart) {
-            play(state.surah, rStart, true, true, { internal: true });
-          } else {
-            play(state.surah, state.ayah + 1, true, true, { internal: true });
-          }
-        } else if (state.ayah < state.ayahCount) {
-          state.repeatMode = 1;
-          state.repeatFor = '';
-          play(state.surah, state.ayah + 1, true, true, { internal: true });
-        } else if (state.queue && state.queue.idx < state.queue.items.length - 1) {
-          state.repeatMode = 1;
-          state.repeatFor = '';
-          state.queue.idx += 1;
-          play(state.queue.items[state.queue.idx], 1, true, true, { internal: true });
+          if (next.action === 'queue') state.queue.idx = next.idx;
+          play(next.surah, next.ayah, true, true, { internal: true });
         } else {
           state.queue = null;
-          assignedSrc = ''; // a late error must not resurrect playback
+          assignedSrc = '';
           playingSince = 0;
-          // Last ayah finished: clear the playing notification and stop
-          // the foreground service now, not after the pause grace period.
           state.repeatMode = 1;
           state.repeatFor = '';
           state.playing = false;
           state.loading = false;
           resumeAfterFocusLoss = false;
           pendingFocusResume = false;
+          if (session) session.markIdle();
           renderBar();
           stopNativeService('ended');
         }
@@ -1706,13 +1704,15 @@
   async function resolvePlayableSrc(url, forceRemote, expectedDur) {
     if (!forceRemote && typeof caches !== 'undefined') {
       try {
-        const cache = await caches.open(AUDIO_CACHE);
-        const v = await validateCachedEntry(cache, url, expectedDur || 0);
-        if (v && v.ok) {
-          const blob = new Blob([v.buf], { type: 'audio/mpeg' });
-          return { src: URL.createObjectURL(blob), blob: true, duration: v.info.duration };
+        for (const cacheName of [AUDIO_CACHE, PRELOAD_CACHE]) {
+          const cache = await caches.open(cacheName);
+          const v = await validateCachedEntry(cache, url, expectedDur || 0);
+          if (v && v.ok) {
+            const blob = new Blob([v.buf], { type: 'audio/mpeg' });
+            return { src: URL.createObjectURL(blob), blob: true, duration: v.info.duration };
+          }
+          if (v && !v.ok) await cache.delete(url).catch(function () {});
         }
-        if (v && !v.ok) await cache.delete(url).catch(function () {});
       } catch (e) {}
     }
     return { src: url, blob: false, duration: 0 };
@@ -1848,6 +1848,7 @@
     }
     if (audio.src !== resolved.src) audio.src = resolved.src;
     assignedSrc = resolved.src;
+    if (session) assignedGen = session.begin();
     currentRemoteUrl = url;
     currentWasBlob = resolved.blob;
     currentParsedDur = resolved.duration || 0;
@@ -1926,6 +1927,10 @@
   function togglePlay(userInitiated) {
     const audio = ensureAudioEl();
     if (!audio || !state.active) return;
+    // Tapping during load/advance used to spawn a retry of the same
+    // ayah and fight the in-flight load; ignore until it settles.
+    if (session && session.toggleAction(audio.paused, !!state.errorMsg) === 'ignore' &&
+        !state.errorMsg) return;
     if (audio.paused) {
       if (state.errorMsg || state.loading || !audio.src || audio.ended ||
           currentSuspect || (audio.currentTime === 0 && audio.readyState < 2 && assignedSrc)) {
