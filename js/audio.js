@@ -43,6 +43,8 @@
     ayahCount: 7,
     surahName: 'سُورَةُ ٱلْفَاتِحَةِ',
     repeat: false,
+    repeatMode: 1,
+    repeatLeft: 0,
     speedIdx: 1,
     drawerOpen: false,
     rangeActive: false,
@@ -252,17 +254,25 @@
         if (state.repeat) {
           elAudio.currentTime = 0;
           elAudio.play().catch(function () { onAudioFail(); });
+        } else if (state.repeatLeft > 0) {
+          state.repeatLeft -= 1;
+          renderBar();
+          elAudio.currentTime = 0;
+          elAudio.play().catch(function () { onAudioFail(); });
         } else if (state.rangeActive) {
+          state.repeatMode = 1;
           const rStart = Math.max(1, Math.min(state.ayahCount, state.rangeStart));
           const rEnd = Math.max(rStart, Math.min(state.ayahCount, state.rangeEnd));
           if (state.ayah >= rEnd || state.ayah < rStart) {
-            play(state.surah, rStart);
+            play(state.surah, rStart, true);
           } else {
-            play(state.surah, state.ayah + 1);
+            play(state.surah, state.ayah + 1, true);
           }
         } else if (state.ayah < state.ayahCount) {
-          play(state.surah, state.ayah + 1);
+          state.repeatMode = 1;
+          play(state.surah, state.ayah + 1, true);
         } else {
+          state.repeatMode = 1;
           state.playing = false;
           renderBar();
         }
@@ -402,10 +412,15 @@
     }
   }
 
-  async function play(surahNum, ayahNum) {
+  async function play(surahNum, ayahNum, keepRepeat) {
     const audio = ensureAudioEl();
     if (!audio) return;
     const myGen = ++playGen;
+    if (!keepRepeat) {
+      state.repeatMode = 1;
+      state.repeat = false;
+      state.repeatLeft = 0;
+    }
     const S = window.NoorApp.S;
     S.rec = normalizeReciter(S.rec);
     const activeRec = S.rec;
@@ -506,7 +521,14 @@
 
   function toggleRepeat() {
     state.repeat = !state.repeat;
-    if (state.repeat) state.rangeActive = false;
+    if (state.repeat) {
+      state.rangeActive = false;
+      state.repeatMode = 'inf';
+      state.repeatLeft = 0;
+    } else {
+      state.repeatMode = 1;
+      state.repeatLeft = 0;
+    }
     renderBar();
     window.NoorApp.toast(state.repeat ? 'تم تفعيل تكرار الآية الحالية' : 'تم إيقاف التكرار');
   }
@@ -578,6 +600,8 @@
     state.rangeActive = !state.rangeActive;
     if (state.rangeActive) {
       state.repeat = false;
+      state.repeatMode = 1;
+      state.repeatLeft = 0;
       window.NoorApp.toast('تكرار الحفظ من الآية ' + window.NoorApp.N(a1) + ' إلى ' + window.NoorApp.N(a2));
       if (state.ayah < a1 || state.ayah > a2) {
         play(state.surah, a1);
@@ -600,6 +624,9 @@
     state.errorMsg = '';
     state.drawerOpen = false;
     state.rangeActive = false;
+    state.repeat = false;
+    state.repeatMode = 1;
+    state.repeatLeft = 0;
     currentSegments = null;
     if (sleepInterval) {
       clearInterval(sleepInterval);
@@ -664,6 +691,7 @@
         '<div class="row" style="gap:6px">' +
           '<strong class="quran-text" translate="no" style="font-size:1rem;line-height:1.3;color:#f4d97a">' + state.surahName + '</strong>' +
           '<span style="font-size:0.86rem">آية ' + N(state.ayah) + '/' + N(state.ayahCount) + '</span>' +
+          (state.repeat ? '<span class="badge">تكرار مستمر</span>' : (state.repeatLeft > 0 ? '<span class="badge">متبقي ' + N(state.repeatLeft) + '</span>' : '')) +
           (state.sleepSec > 0 && !state.drawerOpen ? '<span id="sleep-rem" class="badge">' + formatSleepRem() + '</span>' : '') +
         '</div>' +
         '<div class="row" style="gap:6px">' +
@@ -706,6 +734,32 @@
     }
   });
 
+  function playWithRepeat(surahNum, ayahNum, mode) {
+    if (mode === 'inf' || mode === Infinity) {
+      state.repeatMode = 'inf';
+      state.repeat = true;
+      state.repeatLeft = 0;
+      window.NoorApp.toast('تكرار الآية مستمر للحفظ');
+    } else if (mode === 3 || mode === 5) {
+      state.repeatMode = mode;
+      state.repeat = false;
+      state.repeatLeft = mode - 1;
+      window.NoorApp.toast('تكرار الآية ' + window.NoorApp.N(mode) + ' مرات');
+    } else {
+      state.repeatMode = 1;
+      state.repeat = false;
+      state.repeatLeft = 0;
+      window.NoorApp.toast('تشغيل الآية مرة واحدة');
+    }
+    return play(surahNum, ayahNum, true);
+  }
+
+  function getRepeatMode() {
+    if (state.repeat) return 'inf';
+    if (state.repeatLeft > 0 && (state.repeatMode === 3 || state.repeatMode === 5)) return state.repeatMode;
+    return 1;
+  }
+
   window.NoorAudio = {
     RECITERS: RECITERS,
     ALIGN_RECITERS: ALIGN_RECITERS,
@@ -714,6 +768,8 @@
     isSurahDownloaded: isSurahDownloaded,
     downloadSurah: downloadSurah,
     play: play,
+    playWithRepeat: playWithRepeat,
+    getRepeatMode: getRepeatMode,
     retry: retry,
     togglePlay: togglePlay,
     prevAyah: prevAyah,

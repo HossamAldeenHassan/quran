@@ -100,6 +100,9 @@
     if (!Array.isArray(S.fav.d)) S.fav.d = [];
     if (!S.fs) S.fs = 24;
     if (!S.mz) S.mz = 24;
+    if (!S.dfs) S.dfs = 20;
+    if (S.dhikrView !== 'list' && S.dhikrView !== 'focus') S.dhikrView = 'focus';
+    if (typeof S.haptics !== 'boolean') S.haptics = true;
     if (!S.mp) S.mp = 1;
     if (!S.rec) S.rec = 'Alafasy_128kbps';
     if (!S.mode) S.mode = 'ayah';
@@ -131,6 +134,7 @@
   function applyRootCSS() {
     document.documentElement.style.setProperty('--fs', S.fs + 'px');
     document.documentElement.style.setProperty('--mz', S.mz + 'px');
+    document.documentElement.style.setProperty('--dfs', (S.dfs || 20) + 'px');
     document.body.classList.toggle('dark', S.theme === 'dark');
     document.body.classList.toggle('sepia', S.theme === 'sepia');
     const btn = document.getElementById('theme-btn');
@@ -164,6 +168,28 @@
     S.fs = Math.max(16, Math.min(42, Number(px) || 24));
     sv();
     applyRootCSS();
+  }
+
+  function setDhikrFontSize(px) {
+    S.dfs = Math.max(16, Math.min(34, Number(px) || 20));
+    sv();
+    applyRootCSS();
+  }
+
+  function vibrate(pattern) {
+    try {
+      if (S.haptics !== false && typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate(pattern);
+      }
+    } catch (e) {}
+  }
+
+  function toggleHaptics() {
+    S.haptics = S.haptics === false;
+    sv();
+    if (S.haptics) vibrate(20);
+    toast(S.haptics ? 'تم تفعيل الاهتزاز اللمسي' : 'تم إيقاف الاهتزاز اللمسي');
+    if (location.hash === '#settings') renderSettings();
   }
 
   function copyText(text) {
@@ -338,6 +364,9 @@
 
     if (raw.fs !== undefined) out.fs = clampInt(raw.fs, 16, 42, 24);
     if (raw.mz !== undefined) out.mz = clampInt(raw.mz, 16, 42, 24);
+    if (raw.dfs !== undefined) out.dfs = clampInt(raw.dfs, 16, 34, 20);
+    if (raw.dhikrView === 'focus' || raw.dhikrView === 'list') out.dhikrView = raw.dhikrView;
+    if (typeof raw.haptics === 'boolean') out.haptics = raw.haptics;
     if (raw.mp !== undefined) out.mp = clampInt(raw.mp, 1, 604, 1);
     if (raw.bm !== undefined && raw.bm !== null) out.bm = clampInt(raw.bm, 1, 604, 1);
     if (raw.m !== undefined) out.m = clampInt(raw.m, 1, 9, 5);
@@ -584,12 +613,14 @@
     let skyNight = '1';
     let homeCity = '';
     let homeQibla = null;
+    let homeSunrise = '';
     try {
       if (window.NoorPrayer) {
         if (window.NoorPrayer.skyState) skyName = window.NoorPrayer.skyState();
         if (window.NoorPrayer.skyIsNight) skyNight = window.NoorPrayer.skyIsNight() ? '1' : '0';
         if (window.NoorPrayer.cityName) homeCity = window.NoorPrayer.cityName();
         if (window.NoorPrayer.qiblaDeg) homeQibla = window.NoorPrayer.qiblaDeg();
+        if (window.NoorPrayer.sunriseTime) homeSunrise = window.NoorPrayer.sunriseTime();
       }
     } catch (e) {}
     const kaabaSvg = (window.NoorPrayer && window.NoorPrayer.kaabaSvg) ? window.NoorPrayer.kaabaSvg() : '';
@@ -608,7 +639,10 @@
           '<div class="ph-mid">' +
             '<div><div class="ph-lbl">الصلاة القادمة</div>' +
               '<div class="ph-nm" id="home-np-name">' + (nextPrayer ? nextPrayer.name : 'مواقيت الصلاة') + '</div>' +
-              '<div class="ph-pill" id="home-np-cd">' + (nextPrayer ? 'باقي <bdi dir="ltr">' + N(nextPrayer.countdown) + '</bdi>' : 'عرض المواقيت') + '</div></div>' +
+              '<div class="ph-pills">' +
+                '<div class="ph-pill" id="home-np-cd">' + (nextPrayer ? 'باقي <bdi dir="ltr">' + N(nextPrayer.countdown) + '</bdi>' : 'عرض المواقيت') + '</div>' +
+                (homeSunrise ? '<div class="ph-pill">الشروق <bdi dir="ltr">' + N(homeSunrise) + '</bdi></div>' : '') +
+              '</div></div>' +
             '<div class="ph-time" id="home-np-time">' + (nextPrayer ? '<bdi dir="ltr">' + N(nextPrayer.time) + '</bdi>' : '') + '</div>' +
           '</div>' +
         '</div>' +
@@ -689,14 +723,30 @@
       }
     } catch (e) {}
 
+    const timeAdhkarLabel = now.getHours() < 15 ? 'أذكار الصباح' : 'أذكار المساء';
+    const timeAdhkarCard =
+      '<div class="card hm-adhkar-card">' +
+        '<div class="row" style="margin-bottom:4px">' +
+          '<b style="font-size:0.94rem">' + icon('sunrise', 17) + ' <span id="home-adhkar-lbl">' + timeAdhkarLabel + '</span></b>' +
+          '<span class="mut" id="home-adhkar-pct" style="font-size:0.84rem">أذكار اليوم</span>' +
+        '</div>' +
+        '<div class="hm-adhkar-bar"><i id="home-adhkar-fill" style="width:0%"></i></div>' +
+        '<div class="row">' +
+          '<span class="mut" id="home-adhkar-sub" style="font-size:0.82rem">تابع ورد الأذكار بالعدّاد التفاعلي</span>' +
+          '<button class="btn hm-sm-btn" type="button" onclick="NoorApp.go(\'adhkar\',\'1\')">تابع الأذكار</button>' +
+        '</div>' +
+      '</div>';
+
     app.innerHTML =
+      '<h1 class="sr-only">نور الإسلام – الرئيسية</h1>' +
       heroCard +
+      timeAdhkarCard +
+      khatmahCard +
+      continueCard +
       '<div class="home-ayah-card">' +
         '<div id="home-ayah" class="home-ayah-text">…</div>' +
         '<small id="home-ayah-ref" class="mut"></small>' +
       '</div>' +
-      khatmahCard +
-      continueCard +
       tasmieCard +
       '<div class="sec-head">المصحف والذكر</div>' +
       '<div class="qgrid">' +
@@ -778,6 +828,17 @@
       if (window.NoorAdhkar) {
         window.NoorAdhkar.loadAdhkar().then(function () {
           if (myRouteGen !== routeGen) return;
+          if (window.NoorAdhkar.getTimeAdhkarProgress) {
+            const p = window.NoorAdhkar.getTimeAdhkarProgress();
+            const lEl = document.getElementById('home-adhkar-lbl');
+            const pEl = document.getElementById('home-adhkar-pct');
+            const fEl = document.getElementById('home-adhkar-fill');
+            const sEl = document.getElementById('home-adhkar-sub');
+            if (lEl) lEl.textContent = p.label;
+            if (pEl) pEl.innerHTML = '<bdi dir="ltr">' + N(p.done) + ' / ' + N(p.total) + '</bdi> (' + N(p.pct) + '%)';
+            if (fEl) fEl.style.width = p.pct + '%';
+            if (sEl) sEl.textContent = p.done >= p.total ? 'مبارك! أتممت ورد هذا الوقت اليوم' : 'متبقي ' + N(p.total - p.done) + ' من أذكار الحصن';
+          }
           const d = window.NoorAdhkar.getDailyDhikr(dayIdx);
           const el = document.getElementById('home-dhikr');
           const ref = document.getElementById('home-dhikr-ref');
@@ -799,13 +860,14 @@
         }).join('')
       : '';
     const methodOpts = window.NoorPrayer
-      ? window.NoorPrayer.METHODS.map(function (m) {
-          return '<option value="' + m[0] + '" ' + (Number(S.m || 5) === m[0] ? 'selected' : '') + '>' + m[1] + '</option>';
+      ? '<option value="auto" ' + (!S.mManual ? 'selected' : '') + '>تلقائي حسب الدولة</option>' +
+        window.NoorPrayer.METHODS.map(function (m) {
+          return '<option value="' + m[0] + '" ' + (S.mManual && Number(S.m || 5) === m[0] ? 'selected' : '') + '>' + m[1] + '</option>';
         }).join('')
       : '';
 
     app.innerHTML =
-      '<h2>' + icon('settings', 22) + ' الإعدادات</h2>' +
+      '<h1 class="page-title">' + icon('settings', 22) + ' الإعدادات</h1>' +
       '<div class="card" style="border-color:var(--gold)">' +
         '<b>' + icon('beads', 18) + ' التسميع الذكي والبحث بالصوت</b>' +
         '<p class="mut">تتبع التلاوة بالذكاء الاصطناعي محليًا دون إنترنت (يتتبع دقة الكلمات والتشكيل ولا يقيّم أحكام التجويد).</p>' +
@@ -839,9 +901,13 @@
           '<span>مستوى صوت التلاوة</span>' +
           '<input type="range" min="0" max="1" step="0.1" value="' + S.vol + '" aria-label="مستوى الصوت" oninput="NoorApp.S.vol=+this.value;NoorApp.sv()">' +
         '</div>' +
-        '<div class="row">' +
+        '<div class="row" style="margin-bottom:12px">' +
           '<span>طريقة حساب مواقيت الصلاة</span>' +
           '<select aria-label="طريقة حساب مواقيت الصلاة" onchange="NoorPrayer.setManualMethod(this.value)">' + methodOpts + '</select>' +
+        '</div>' +
+        '<div class="row">' +
+          '<span>الاهتزاز اللمسي في الأذكار والمسبحة</span>' +
+          '<button class="btn ' + (S.haptics !== false ? 'btn-gold' : 'btn-outline') + '" type="button" aria-pressed="' + (S.haptics !== false) + '" onclick="NoorApp.toggleHaptics()">' + (S.haptics !== false ? 'مفعّل' : 'موقوف') + '</button>' +
         '</div>' +
       '</div>' +
       '<div class="card">' +
@@ -1096,6 +1162,9 @@
     setTheme: setTheme,
     toggleTheme: toggleTheme,
     setFontSize: setFontSize,
+    setDhikrFontSize: setDhikrFontSize,
+    vibrate: vibrate,
+    toggleHaptics: toggleHaptics,
     copyText: copyText,
     shareText: shareText,
     exportUserData: exportUserData,

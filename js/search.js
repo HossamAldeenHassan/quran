@@ -209,7 +209,7 @@
   function renderGlobalSearch(initialQuery = '') {
     const app = document.getElementById('app');
     app.innerHTML = `
-      <h2>بحث شامل (دون تشكيل)</h2>
+      <h1 class="page-title">بحث شامل (دون تشكيل)</h1>
       <div class="card row">
         <input id="global-q" type="search" value="${escapeHtml(initialQuery)}" placeholder="ابحث مثل: الرحمن، موسى، الاستغفار…" style="flex:1;min-width:200px" onkeydown="if(event.key==='Enter')NoorSearch.runGlobalSearch()">
         <div class="actions-row" style="margin-top:0">

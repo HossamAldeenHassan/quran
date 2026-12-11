@@ -342,7 +342,7 @@
         : '';
 
       app.innerHTML = `
-        <h2>القرآن الكريم</h2>
+        <h1 class="page-title">القرآن الكريم</h1>
         ${lastBanner}
         <div class="card">
           <div class="row">
@@ -526,7 +526,7 @@
       const isDl = window.NoorAudio && window.NoorAudio.isSurahDownloaded && window.NoorAudio.isSurahDownloaded(sn);
       const headerHtml = `
         <div class="card hero">
-          <h2 class="quran-text" translate="no" style="color:#f4d97a;font-size:1.65rem;margin:0">${s.name}</h2>
+          <h1 class="quran-text" translate="no" style="color:#f4d97a;font-size:1.65rem;margin:0">${s.name}</h1>
           <div class="mut">${s.revelationType === 'Meccan' ? 'سورة مكية' : 'سورة مدنية'} · ${N(s.ayahCount)} آية · صفحة ${N(s.ayahs[0].page)}</div>
           <div class="actions-row" style="justify-content:center;margin-top:12px">
             <button class="btn btn-gold" type="button" onclick="NoorAudio.play(${sn},1)">${window.NoorApp.icon('play', 18)} استماع للسورة</button>
@@ -570,20 +570,16 @@
           const sajdaTag = a.sajda ? ' <span class="sajda-mark" title="آية سجدة تلاوة">۩ سجدة</span>' : '';
           const dispText = getDisplayAyahText(sn, a.numberInSurah, a.text);
           const simRefs = mutaIdx.byAyah[sn + ':' + a.numberInSurah] || [];
-          const mutaBtn = simRefs.length
-            ? `<button class="btn btn-outline muta-pill" type="button" onclick="NoorQuran.toggleMutashabihat(${sn},${a.numberInSurah})">${window.NoorApp.icon('sparkles', 16)} متشابهاتها (${N(simRefs.length)})</button>`
-            : '';
+          const moreIcon = isFav
+            ? window.NoorApp.icon('starFilled', 16) + ' '
+            : (simRefs.length ? window.NoorApp.icon('sparkles', 16) + ' ' : '');
           return `
             <div class="card ayah-card" id="ayah-${sn}-${a.numberInSurah}" data-surah="${sn}" data-ayah="${a.numberInSurah}">
               <div class="quran-text" translate="no">${renderWordsHtml(dispText)} <span class="ayah-num">﴿${arDig(a.numberInSurah)}﴾</span>${sajdaTag}</div>
-              <div class="actions-row">
+              <div class="actions-row ayah-actions-compact">
                 <button class="btn" type="button" aria-label="استماع للآية ${a.numberInSurah}" onclick="NoorAudio.play(${sn},${a.numberInSurah})">${window.NoorApp.icon('play', 16)} استماع</button>
                 <button class="btn btn-outline" type="button" onclick="NoorQuran.toggleTafsir(${sn},${a.numberInSurah})">${window.NoorApp.icon('bookOpen', 16)} تفسير</button>
-                ${mutaBtn}
-                <button class="btn btn-outline ${isFav ? 'active' : ''}" type="button" aria-pressed="${isFav}" onclick="NoorQuran.toggleFav('${key}',this)">${isFav ? window.NoorApp.icon('starFilled', 16) + ' محفوظة' : window.NoorApp.icon('star', 16) + ' مفضلة'}</button>
-                <button class="btn btn-outline" type="button" onclick="NoorQuran.copyAyah(${sn},${a.numberInSurah})">${window.NoorApp.icon('copy', 16)} نسخ</button>
-                <button class="btn btn-outline" type="button" onclick="NoorQuran.shareAyah(${sn},${a.numberInSurah})">${window.NoorApp.icon('share', 16)} مشاركة</button>
-                <button class="btn btn-outline" type="button" onclick="NoorQuran.openShareCard(${sn},${a.numberInSurah})">${window.NoorApp.icon('image', 16)} صورة</button>
+                <button class="btn btn-outline ayah-more-btn ${isFav ? 'active' : ''}" id="more-btn-${sn}-${a.numberInSurah}" data-muta="${simRefs.length ? 1 : 0}" type="button" aria-label="خيارات الآية ${a.numberInSurah}" onclick="NoorQuran.openAyahSheet(${sn},${a.numberInSurah},this)">${moreIcon}المزيد ⋯</button>
               </div>
               <div id="tafsir-${sn}-${a.numberInSurah}" class="tafsir-box" hidden></div>
               <div id="muta-${sn}-${a.numberInSurah}" class="muta-box" hidden></div>
@@ -662,6 +658,17 @@
   }
 
   // Updates bookmark button IN PLACE without reloading route() or stopping audio!
+  function updateMoreBtnFavState(surahNum, ayahNum, isFav) {
+    const moreBtn = document.getElementById('more-btn-' + surahNum + '-' + ayahNum);
+    if (!moreBtn) return;
+    moreBtn.classList.toggle('active', isFav);
+    const hasMuta = moreBtn.getAttribute('data-muta') === '1';
+    const ic = isFav
+      ? window.NoorApp.icon('starFilled', 16) + ' '
+      : (hasMuta ? window.NoorApp.icon('sparkles', 16) + ' ' : '');
+    moreBtn.innerHTML = ic + 'المزيد ⋯';
+  }
+
   function toggleFav(key, btnEl) {
     const { S, sv, toast } = window.NoorApp;
     const arr = S.fav.q;
@@ -673,8 +680,14 @@
     if (btnEl) {
       btnEl.classList.toggle('active', added);
       btnEl.setAttribute('aria-pressed', String(added));
-      btnEl.innerHTML = added ? window.NoorApp.icon('starFilled', 16) + ' محفوظة' : window.NoorApp.icon('star', 16) + ' مفضلة';
+      if (btnEl.classList.contains('sheet-item')) {
+        btnEl.innerHTML = (added ? window.NoorApp.icon('starFilled', 18) + ' إزالة من المفضلة' : window.NoorApp.icon('star', 18) + ' حفظ في المفضلة');
+      } else {
+        btnEl.innerHTML = added ? window.NoorApp.icon('starFilled', 16) + ' محفوظة' : window.NoorApp.icon('star', 16) + ' مفضلة';
+      }
     }
+    const parts = String(key).split('-');
+    if (parts.length === 2) updateMoreBtnFavState(Number(parts[0]), Number(parts[1]), added);
     toast(added ? 'أُضيفت الآية إلى المفضلة ★' : 'أُزيلت الآية من المفضلة');
   }
 
@@ -827,20 +840,121 @@
     if (e.target && e.target.id === 'modal-root') closeModal();
   }
 
-  function onModalEscape(e) {
-    if (e.key === 'Escape') closeModal();
+  let lastModalTrigger = null;
+
+  function getModalFocusables(root) {
+    if (!root) return [];
+    return Array.prototype.slice.call(
+      root.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+    ).filter(function (el) {
+      return el.offsetParent !== null || el === document.activeElement;
+    });
   }
 
-  function openShareCard(surahNum, ayahNum) {
+  function focusModalFirst(root) {
+    const els = getModalFocusables(root);
+    if (els.length) {
+      try { els[0].focus(); } catch (e) {}
+    }
+  }
+
+  function onModalKeydown(e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeModal();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const root = document.getElementById('modal-root');
+    const els = getModalFocusables(root);
+    if (!els.length) return;
+    const first = els[0];
+    const last = els[els.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === first || !root.contains(document.activeElement)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (document.activeElement === last || !root.contains(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  async function openAyahSheet(surahNum, ayahNum, triggerEl) {
     const root = document.getElementById('modal-root');
     if (!root) return;
+    if (root.classList.contains('hidden')) {
+      lastModalTrigger = triggerEl || document.activeElement;
+    }
+    let sName = 'سورة ' + window.NoorApp.N(surahNum);
+    let simRefs = [];
+    try {
+      const pair = await Promise.all([
+        loadQuran(),
+        window.NoorApp.loadMutashabihat ? window.NoorApp.loadMutashabihat().catch(function () { return null; }) : Promise.resolve(null)
+      ]);
+      const qData = pair[0];
+      const mutaRaw = pair[1];
+      if (qData && qData.surahs && qData.surahs[surahNum - 1]) {
+        sName = qData.surahs[surahNum - 1].name;
+      }
+      if (mutaRaw) {
+        const mutaIdx = buildMutaIndex(mutaRaw);
+        simRefs = mutaIdx.byAyah[surahNum + ':' + ayahNum] || [];
+      }
+    } catch (e) {}
+
+    const { S, N, icon } = window.NoorApp;
+    const key = surahNum + '-' + ayahNum;
+    const isFav = S.fav && Array.isArray(S.fav.q) && S.fav.q.indexOf(key) >= 0;
+    const activeRep = window.NoorAudio && window.NoorAudio.getRepeatMode ? window.NoorAudio.getRepeatMode() : 1;
+
     root.classList.remove('hidden');
     root.onclick = onModalBackdropClick;
-    window.addEventListener('keydown', onModalEscape);
+    window.removeEventListener('keydown', onModalKeydown);
+    window.addEventListener('keydown', onModalKeydown);
+
     root.innerHTML = `
-      <div class="modal-box">
+      <div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="ayah-sheet-title">
+        <div class="row" style="margin-bottom:10px">
+          <strong id="ayah-sheet-title" class="quran-text" translate="no" style="font-size:1.15rem">${sName} · الآية ${N(ayahNum)}</strong>
+          <button class="btn btn-outline" type="button" aria-label="إغلاق" onclick="NoorQuran.closeModal()">${icon('close', 18)} إغلاق</button>
+        </div>
+        <div style="margin:6px 0 12px">
+          <div class="mut" style="margin-bottom:6px;font-weight:700">${icon('repeat', 16)} تكرار الآية للحفظ</div>
+          <div class="repeat-pills">
+            <button class="repeat-pill ${activeRep === 1 ? 'active' : ''}" type="button" onclick="NoorAudio.playWithRepeat(${surahNum},${ayahNum},1);NoorQuran.closeModal()">مرة</button>
+            <button class="repeat-pill ${activeRep === 3 ? 'active' : ''}" type="button" onclick="NoorAudio.playWithRepeat(${surahNum},${ayahNum},3);NoorQuran.closeModal()">٣ مرات</button>
+            <button class="repeat-pill ${activeRep === 5 ? 'active' : ''}" type="button" onclick="NoorAudio.playWithRepeat(${surahNum},${ayahNum},5);NoorQuran.closeModal()">٥ مرات</button>
+            <button class="repeat-pill ${activeRep === 'inf' ? 'active' : ''}" type="button" onclick="NoorAudio.playWithRepeat(${surahNum},${ayahNum},'inf');NoorQuran.closeModal()">مستمر</button>
+          </div>
+        </div>
+        <div class="sheet-list">
+          <button class="sheet-item ${isFav ? 'active' : ''}" type="button" aria-pressed="${isFav}" onclick="NoorQuran.toggleFav('${key}',this)">${isFav ? icon('starFilled', 18) + ' إزالة من المفضلة' : icon('star', 18) + ' حفظ في المفضلة'}</button>
+          ${simRefs.length ? `<button class="sheet-item" type="button" onclick="NoorQuran.closeModal();NoorQuran.toggleMutashabihat(${surahNum},${ayahNum})">${icon('sparkles', 18)} متشابهاتها (${N(simRefs.length)})</button>` : ''}
+          <button class="sheet-item" type="button" onclick="NoorQuran.openShareCard(${surahNum},${ayahNum})">${icon('image', 18)} مشاركة كصورة</button>
+          <button class="sheet-item" type="button" onclick="NoorQuran.copyAyah(${surahNum},${ayahNum});NoorQuran.closeModal()">${icon('copy', 18)} نسخ نص الآية</button>
+          <button class="sheet-item" type="button" onclick="NoorQuran.shareAyah(${surahNum},${ayahNum});NoorQuran.closeModal()">${icon('share', 18)} مشاركة نص</button>
+        </div>
+      </div>`;
+    focusModalFirst(root);
+  }
+
+  function openShareCard(surahNum, ayahNum, triggerEl) {
+    const root = document.getElementById('modal-root');
+    if (!root) return;
+    if (root.classList.contains('hidden')) {
+      lastModalTrigger = triggerEl || document.activeElement;
+    }
+    root.classList.remove('hidden');
+    root.onclick = onModalBackdropClick;
+    window.removeEventListener('keydown', onModalKeydown);
+    window.addEventListener('keydown', onModalKeydown);
+    root.innerHTML = `
+      <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="share-card-title">
         <div class="row">
-          <b>بطاقة مشاركة الآية</b>
+          <b id="share-card-title">بطاقة مشاركة الآية</b>
           <button class="btn btn-outline" type="button" onclick="NoorQuran.closeModal()">إغلاق ✕</button>
         </div>
         <div class="actions-row">
@@ -855,16 +969,21 @@
         </div>
       </div>`;
     drawShareCard(surahNum, ayahNum, 'emerald');
+    focusModalFirst(root);
   }
 
   function closeModal() {
     const root = document.getElementById('modal-root');
-    window.removeEventListener('keydown', onModalEscape);
+    window.removeEventListener('keydown', onModalKeydown);
     if (root) {
       root.onclick = null;
       root.classList.add('hidden');
       root.innerHTML = '';
     }
+    if (lastModalTrigger && document.contains(lastModalTrigger)) {
+      try { lastModalTrigger.focus(); } catch (e) {}
+    }
+    lastModalTrigger = null;
   }
 
   function downloadShareCard(surahNum, ayahNum) {
@@ -926,7 +1045,7 @@
         .join('');
 
       app.innerHTML = `
-        <h2>المصحف الشريف</h2>
+        <h1 class="page-title">المصحف الشريف</h1>
         <details id="mushaf-controls" class="card mushaf-controls"${window.innerWidth >= 760 ? ' open' : ''}>
           <summary>${window.NoorApp.icon('bookOpen', 18)} إظهار / إخفاء أدوات الصفحة</summary>
           <div class="row" style="margin-top:10px">
@@ -1178,7 +1297,7 @@
         </div>`;
     }
 
-    app.innerHTML = '<h2>متابعة الختمة والورد اليومي</h2>' + bodyHtml;
+    app.innerHTML = '<h1 class="page-title">متابعة الختمة والورد اليومي</h1>' + bodyHtml;
   }
 
   /* ---- Quranic Mutashabihat ---- */
@@ -1368,7 +1487,7 @@
       }).join('');
 
       app.innerHTML = `
-        <h2>${window.NoorApp.icon('sparkles', 22)} متشابهات القرآن الكريم</h2>
+        <h1 class="page-title">${window.NoorApp.icon('sparkles', 22)} متشابهات القرآن الكريم</h1>
         <div class="card hero">
           <div style="font-weight:700;color:#f4d97a">آيات تشبهها في الصيغة أو المعنى</div>
           <div class="mut" style="margin-top:4px">${N(mutaIdx.entries.length)} موضعًا مترابطًا في الاتجاهين دون إنترنت — اضغط على أي آية للانتقال إليها في المصحف.</div>
@@ -1411,6 +1530,7 @@
     onTafsirEditionChange,
     clearTafsirMemory,
     toggleFav,
+    openAyahSheet,
     copyAyah,
     shareAyah,
     openShareCard,

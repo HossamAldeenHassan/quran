@@ -134,7 +134,7 @@
   async function renderHadith() {
     const app = document.getElementById('app');
     const gen = window.NoorApp && window.NoorApp.getRouteGen ? window.NoorApp.getRouteGen() : 0;
-    app.innerHTML = '<h2>الأحاديث النبوية</h2><div class="card mut">جاري تحميل فهرس الكتب…</div>';
+    app.innerHTML = '<h1 class="page-title">الأحاديث النبوية</h1><div class="card mut">جاري تحميل فهرس الكتب…</div>';
     try {
       const results = await Promise.all([loadMeta(), loadOfflineBundle(), idbAllEntries()]);
       if (window.NoorApp && window.NoorApp.getRouteGen && window.NoorApp.getRouteGen() !== gen) return;
@@ -145,7 +145,7 @@
       if (!S.hadithBook) S.hadithBook = 1;
 
       app.innerHTML =
-        '<h2>الأحاديث النبوية</h2>' +
+        '<h1 class="page-title">الأحاديث النبوية</h1>' +
         '<div class="card">' +
           '<div class="row">' +
             '<select id="hadith-ed" aria-label="اختر الكتاب الجامع" onchange="NoorHadith.onEditionChange(this.value)">' +

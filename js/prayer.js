@@ -1180,7 +1180,7 @@
       : '';
 
     app.innerHTML =
-      '<h2>مواقيت الصلاة العالمية (دون إنترنت)</h2>' +
+      '<h1 class="page-title">مواقيت الصلاة العالمية (دون إنترنت)</h1>' +
       '<div class="ph" data-sky="' + skyState() + '" data-night="' + (skyIsNight() ? '1' : '0') + '">' +
         '<div class="ph-sky"></div>' +
         '<div class="ph-stars">' + SKY_STARS + '</div>' +
@@ -1290,7 +1290,7 @@
     const ic = window.NoorApp.icon;
     alignedVibrated = false;
     app.innerHTML =
-      '<h2>اتجاه القبلة الشريفة</h2>' +
+      '<h1 class="page-title">اتجاه القبلة الشريفة</h1>' +
       '<div class="card" style="text-align:center">' +
         '<div class="actions-row" style="justify-content:center;margin-top:0">' +
           '<button class="btn" type="button" onclick="NoorPrayer.detectQibla()">' + ic('mapPin', 18) + ' تحديد موقعي وتشغيل البوصلة</button>' +
@@ -1463,6 +1463,13 @@
     skyStars: function () { return SKY_STARS; },
     skyState: skyState,
     skyIsNight: skyIsNight,
+    sunriseTime: function () {
+      try {
+        if (!times.length) calculateToday();
+        for (let i = 0; i < times.length; i++) if (times[i].name === 'الشروق') return times[i].time;
+      } catch (e) {}
+      return '';
+    },
     kaabaSvg: function () { return KAABA_SVG; },
     renderPrayer: renderPrayer,
     renderQibla: renderQibla,
