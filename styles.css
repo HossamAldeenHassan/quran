@@ -295,6 +295,10 @@ body {
 #back-btn.is-hidden {
   visibility: hidden;
   pointer-events: none;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  opacity: 0;
 }
 
 /* Main container */
@@ -1161,32 +1165,6 @@ input[type="range"]::-moz-range-track {
 #nav button.active {
   color: #f4d97a;
   background: rgba(212, 175, 55, 0.18);
-}
-
-@media (min-width: 960px) and (hover: hover) and (pointer: fine) {
-  #nav {
-    top: calc(58px + env(safe-area-inset-top));
-    bottom: 0;
-    inset-inline-start: 0;
-    inset-inline-end: auto;
-    width: 96px;
-    height: auto;
-    flex-direction: column;
-    justify-content: flex-start;
-    gap: 10px;
-    padding-top: 14px;
-    border-top: 0;
-    border-inline-end: 1px solid rgba(212, 175, 55, 0.3);
-  }
-  body {
-    padding-inline-start: 100px;
-    padding-bottom: 98px;
-  }
-  .audio-bar {
-    bottom: 12px;
-    inset-inline-start: 108px;
-    inset-inline-end: 16px;
-  }
 }
 
 /* Toast */
@@ -3007,3 +2985,72 @@ body.elderly .services .sec-head { display: flex; }
 details.prayer-details { margin-block: var(--space-3); }
 details.prayer-details > .disclosure-body { margin-top: var(--space-2); }
 details.prayer-details .disclosure-body > .card { margin-block: var(--space-2); }
+
+/* ===== تخطيط سطح المكتب (1.8.2) — شاشات كبيرة بمؤشر دقيق فقط =====
+   يأتي بعد قواعد فيض الموبايل حتى لا تغلب عليه؛ محروس بـ hover+fine
+   فلا يؤثر على الموبايل أو شاشات اللمس. */
+@media (min-width: 960px) and (hover: hover) and (pointer: fine) {
+  body {
+    padding-inline-start: 96px;
+    padding-bottom: 98px;
+  }
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    margin-inline-start: -96px;
+    width: calc(100% + 96px);
+    max-width: none;
+    padding-inline: 20px;
+  }
+  body.kids {
+    padding-inline-start: 0;
+  }
+  body.kids .topbar {
+    margin-inline-start: 0;
+    width: 100%;
+  }
+  #nav {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+    width: 96px;
+    max-width: 96px;
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 8px;
+    padding: calc(74px + env(safe-area-inset-top)) 8px 16px;
+    border-top: 0;
+    border-inline-end: 1px solid rgba(212, 175, 55, 0.3);
+    overflow-y: auto;
+  }
+  #nav button,
+  body.elderly #nav button {
+    flex: 0 0 auto;
+    width: 100%;
+    height: 62px;
+    min-height: 62px;
+    min-width: 0;
+    padding: 6px 4px;
+  }
+  main,
+  #app {
+    width: 100%;
+    max-width: 920px;
+    margin-inline: auto;
+    padding: 18px 28px 28px;
+  }
+  .audio-bar {
+    bottom: 12px;
+    inset-inline-start: 112px;
+    inset-inline-end: 16px;
+  }
+  #toast {
+    left: calc(50% - 48px);
+  }
+}
