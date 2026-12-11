@@ -61,7 +61,7 @@
       const aObj = sObj.ayahs[a - 1];
       if (!aObj) continue;
       const disp = getDisplayAyahText(p.surah, aObj.numberInSurah, aObj.text);
-      parts.push(disp + ' ﴿' + window.NoorApp.N(aObj.numberInSurah) + '﴾');
+      parts.push(disp + ' ﴿' + arDig(aObj.numberInSurah) + '﴾');
     }
     const fullText = parts.join(' ');
     const lim = maxChars || 190;
@@ -143,11 +143,24 @@
   const BASMALA_PREFIX_RX = /^ب\u0651?\u0650سْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\s*/;
   const WAQF_ONLY_RX = /^[\u06D6-\u06ED\u06DE\u06E9]+$/;
 
+  function fmtDisp(text) {
+    return (window.NoorApp && window.NoorApp.formatQuranDisplay)
+      ? window.NoorApp.formatQuranDisplay(text)
+      : String(text || '');
+  }
+
+  function arDig(v) {
+    return (window.NoorApp && window.NoorApp.toArDigits)
+      ? window.NoorApp.toArDigits(v)
+      : String(v);
+  }
+
   function getDisplayAyahText(surahNum, ayahNum, rawText) {
+    let txt = String(rawText || '');
     if (Number(ayahNum) === 1 && Number(surahNum) !== 1 && Number(surahNum) !== 9) {
-      return String(rawText || '').replace(BASMALA_PREFIX_RX, '');
+      txt = txt.replace(BASMALA_PREFIX_RX, '');
     }
-    return String(rawText || '');
+    return fmtDisp(txt);
   }
 
   function renderWordsHtml(displayText) {
@@ -310,9 +323,11 @@
     }
     const app = document.getElementById('app');
     const { S, N } = window.NoorApp;
+    const gen = window.NoorApp && window.NoorApp.getRouteGen ? window.NoorApp.getRouteGen() : 0;
     app.innerHTML = '<h2>القرآن الكريم</h2><div class="card mut">جاري التحميل…</div>';
     try {
       const data = await loadQuran();
+      if (window.NoorApp && window.NoorApp.getRouteGen && window.NoorApp.getRouteGen() !== gen) return;
       const lastBanner = S.last
         ? (() => {
             const [ls, la] = String(S.last).split('-');
@@ -440,7 +455,7 @@
       ? `<div class="mut" style="margin:6px 0">النتائج المطابقة (${N(hits.length)}${hits.length === 60 ? '+' : ''}):</div>` +
         hits.map(m => `
           <div class="card" style="cursor:pointer" onclick="NoorApp.go('quran','${m.surah}-${m.ayah}')">
-            <div class="quran-text" translate="no">${m.highlighted} <span class="ayah-num">﴿${N(m.ayah)}﴾</span></div>
+            <div class="quran-text" translate="no">${fmtDisp(m.highlighted)} <span class="ayah-num">﴿${arDig(m.ayah)}﴾</span></div>
             <div class="mut">${m.surahName} · الآية ${N(m.ayah)}</div>
           </div>`).join('')
       : '<div class="card mut">لم يتم العثور على آيات مطابقة.</div>';
@@ -462,7 +477,7 @@
       if (!s || !a) return '';
       return `
         <div class="card" id="bm-${key}">
-          <div class="quran-text" translate="no">${a.text} <span class="ayah-num">﴿${N(an)}﴾</span></div>
+          <div class="quran-text" translate="no">${getDisplayAyahText(sn, an, a.text)} <span class="ayah-num">﴿${arDig(an)}﴾</span></div>
           <div class="row" style="margin-top:8px">
             <span class="mut">${s.name} · الآية ${N(an)}</span>
             <div class="actions-row" style="margin-top:0">
@@ -480,6 +495,7 @@
   async function renderSurah(surahNum, targetAyah) {
     const app = document.getElementById('app');
     const { S, sv, N } = window.NoorApp;
+    const gen = window.NoorApp && window.NoorApp.getRouteGen ? window.NoorApp.getRouteGen() : 0;
     const sn = Math.max(1, Math.min(114, Number(surahNum) || 1));
     currentSurahNum = sn;
     app.innerHTML = '<div class="card mut">جاري فتح السورة…</div>';
@@ -489,10 +505,12 @@
         loadQuran(),
         window.NoorApp.loadMutashabihat ? window.NoorApp.loadMutashabihat().catch(function () { return {}; }) : Promise.resolve({})
       ]);
+      if (window.NoorApp && window.NoorApp.getRouteGen && window.NoorApp.getRouteGen() !== gen) return;
       const mutaIdx = buildMutaIndex(mutaRaw);
       const s = data.surahs[sn - 1];
+      const safeTarget = targetAyah ? Math.max(1, Math.min(s.ayahCount, Number(targetAyah) || 1)) : 1;
       S.tafsir = normalizeTafsirEdition(S.tafsir);
-      S.last = `${sn}-${targetAyah || 1}`;
+      S.last = `${sn}-${safeTarget}`;
       sv();
 
       const recOptions = Object.entries(window.NoorAudio.RECITERS)
@@ -543,7 +561,7 @@
       let bodyHtml = '';
       if (S.mode === 'page') {
         bodyHtml = `<div class="card quran-text" translate="no" style="text-align:justify">${basmalaHtml}${
-          s.ayahs.map(a => `<span class="mushaf-ayah" id="ayah-${sn}-${a.numberInSurah}" data-surah="${sn}" data-ayah="${a.numberInSurah}" onclick="NoorAudio.play(${sn},${a.numberInSurah})">${renderWordsHtml(getDisplayAyahText(sn, a.numberInSurah, a.text))} <span class="ayah-num">﴿${N(a.numberInSurah)}﴾</span>${a.sajda ? ' <span class="sajda-mark" title="آية سجدة تلاوة">۩ سجدة</span>' : ''} </span>`).join('')
+          s.ayahs.map(a => `<span class="mushaf-ayah" id="ayah-${sn}-${a.numberInSurah}" data-surah="${sn}" data-ayah="${a.numberInSurah}" onclick="NoorAudio.play(${sn},${a.numberInSurah})">${renderWordsHtml(getDisplayAyahText(sn, a.numberInSurah, a.text))} <span class="ayah-num">﴿${arDig(a.numberInSurah)}﴾</span>${a.sajda ? ' <span class="sajda-mark" title="آية سجدة تلاوة">۩ سجدة</span>' : ''} </span>`).join('')
         }</div>`;
       } else {
         bodyHtml = (basmalaHtml ? '<div class="card quran-text" style="padding:10px 14px">' + basmalaHtml.replace('margin: 0 0 0.6em', '') + '</div>' : '') + s.ayahs.map(a => {
@@ -557,7 +575,7 @@
             : '';
           return `
             <div class="card ayah-card" id="ayah-${sn}-${a.numberInSurah}" data-surah="${sn}" data-ayah="${a.numberInSurah}">
-              <div class="quran-text" translate="no">${renderWordsHtml(dispText)} <span class="ayah-num">﴿${N(a.numberInSurah)}﴾</span>${sajdaTag}</div>
+              <div class="quran-text" translate="no">${renderWordsHtml(dispText)} <span class="ayah-num">﴿${arDig(a.numberInSurah)}﴾</span>${sajdaTag}</div>
               <div class="actions-row">
                 <button class="btn" type="button" aria-label="استماع للآية ${a.numberInSurah}" onclick="NoorAudio.play(${sn},${a.numberInSurah})">${window.NoorApp.icon('play', 16)} استماع</button>
                 <button class="btn btn-outline" type="button" onclick="NoorQuran.toggleTafsir(${sn},${a.numberInSurah})">${window.NoorApp.icon('bookOpen', 16)} تفسير</button>
@@ -766,16 +784,16 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    const verseStr = `${getDisplayAyahText(surahNum, ayahNum, rec.a.text)} ﴿${window.NoorApp.N(ayahNum)}﴾`;
+    const verseStr = `${getDisplayAyahText(surahNum, ayahNum, rec.a.text)} ﴿${arDig(ayahNum)}﴾`;
     const len = verseStr.length;
     const ratio = len > 800 ? 1.42 : len > 400 ? 1.58 : 1.85;
     const maxW = W - 150;
     let fontSize = len > 900 ? 24 : len > 500 ? 30 : len > 260 ? 34 : len > 140 ? 42 : 52;
-    ctx.font = `${fontSize}px Scheherazade, AmiriQuran, serif`;
+    ctx.font = `${fontSize}px DigitalKhatt, Scheherazade, AmiriQuran, serif`;
     let lines = wrapTextLines(ctx, verseStr, maxW);
     while (lines.length * (fontSize * ratio) > 620 && fontSize > 14) {
       fontSize -= 2;
-      ctx.font = `${fontSize}px Scheherazade, AmiriQuran, serif`;
+      ctx.font = `${fontSize}px DigitalKhatt, Scheherazade, AmiriQuran, serif`;
       lines = wrapTextLines(ctx, verseStr, maxW);
     }
 
@@ -891,6 +909,7 @@
   async function renderMushaf(targetPage) {
     const app = document.getElementById('app');
     const { S, N } = window.NoorApp;
+    const gen = window.NoorApp && window.NoorApp.getRouteGen ? window.NoorApp.getRouteGen() : 0;
     if (!S.mz) S.mz = 24;
     if (!S.mp) S.mp = 1;
     if (targetPage) S.mp = Number(targetPage);
@@ -898,6 +917,7 @@
     app.innerHTML = '<h2>المصحف الشريف</h2><div class="card mut">جاري فتح المصحف…</div>';
     try {
       const data = await loadQuran();
+      if (window.NoorApp && window.NoorApp.getRouteGen && window.NoorApp.getRouteGen() !== gen) return;
       const surahOpts = data.surahs
         .map(s => `<option value="${s.ayahs[0].page}">${N(s.number)}. ${s.name}</option>`)
         .join('');
@@ -970,6 +990,7 @@
 
   async function goMushafPage(n) {
     const { S, sv, N } = window.NoorApp;
+    const gen = window.NoorApp && window.NoorApp.getRouteGen ? window.NoorApp.getRouteGen() : 0;
     const L = getSpreadPages(n);
     S.mp = L[0];
     sv();
@@ -981,6 +1002,7 @@
     if (!book) return;
 
     const pagesData = await Promise.all(L.map(loadPage));
+    if (window.NoorApp && window.NoorApp.getRouteGen && window.NoorApp.getRouteGen() !== gen) return;
     // Render L in direct RTL order (NO .reverse()): first item sits on RIGHT (even), second sits on LEFT (odd).
     book.innerHTML = L.map((pageNum, idx) => {
       const ayahs = pagesData[idx];
@@ -995,25 +1017,25 @@
         }
         const dispText = getDisplayAyahText(a.surahNumber, a.numberInSurah, a.text);
         chunks.push(
-          `<span class="mushaf-ayah" id="ayah-${a.surahNumber}-${a.numberInSurah}" data-surah="${a.surahNumber}" data-ayah="${a.numberInSurah}" translate="no" onclick="NoorAudio.play(${a.surahNumber},${a.numberInSurah})">${renderWordsHtml(dispText)} <span class="ayah-num">﴿${N(a.numberInSurah)}﴾</span>${a.sajda ? ' <span class="sajda-mark" title="سجدة تلاوة">۩</span>' : ''}</span> `
+          `<span class="mushaf-ayah" id="ayah-${a.surahNumber}-${a.numberInSurah}" data-surah="${a.surahNumber}" data-ayah="${a.numberInSurah}" translate="no" onclick="NoorAudio.play(${a.surahNumber},${a.numberInSurah})">${renderWordsHtml(dispText)} <span class="ayah-num">﴿${arDig(a.numberInSurah)}﴾</span>${a.sajda ? ' <span class="sajda-mark" title="سجدة تلاوة">۩</span>' : ''}</span> `
         );
       }
       const hizbNum = Math.ceil((ayahs[0].hizbQuarter || 1) / 4);
       return `
-        <article class="mushaf-page" aria-label="صفحة ${N(pageNum)}">
+        <article class="mushaf-page" aria-label="صفحة ${arDig(pageNum)}">
           <div class="mushaf-head">
             <span translate="no">${ayahs[0].surahName}</span>
-            <span>الجزء ${N(ayahs[0].juz)} · الحزب ${N(hizbNum)}</span>
+            <span>الجزء ${arDig(ayahs[0].juz)} · الحزب ${arDig(hizbNum)}</span>
           </div>
           <div class="mushaf-text" style="font-size:${S.mz || 24}px" translate="no">${chunks.join('')}</div>
-          <div class="mushaf-foot">${N(pageNum)}</div>
+          <div class="mushaf-foot">${arDig(pageNum)}</div>
         </article>`;
     }).join('');
 
     if (info) {
       info.textContent = L.length === 2
-        ? `صفحتا ${N(L[0])} – ${N(L[1])} من 604`
-        : `صفحة ${N(L[0])} من 604`;
+        ? `صفحتا ${arDig(L[0])} – ${arDig(L[1])} من ${arDig(604)}`
+        : `صفحة ${arDig(L[0])} من ${arDig(604)}`;
     }
     window.NoorAudio.highlightCurrent();
   }
@@ -1208,7 +1230,7 @@
 
   function renderMutaCards(entries, rawQuery) {
     const N = window.NoorApp.N;
-    const hl = rawQuery ? function (t) { return window.NoorSearch.highlightArabic(t, rawQuery); } : function (t) { return window.NoorSearch.escapeHtml(t); };
+    const hl = rawQuery ? function (t) { return fmtDisp(window.NoorSearch.highlightArabic(t, rawQuery)); } : function (t) { return fmtDisp(window.NoorSearch.escapeHtml(t)); };
     return entries.map(function (entry) {
       const srcInfo = getRefVerseInfo(entry.key, mutaState.qData, 260);
       if (!srcInfo) return '';
@@ -1311,12 +1333,14 @@
   async function renderMutashabihat(arg) {
     const app = document.getElementById('app');
     const N = window.NoorApp.N;
+    const gen = window.NoorApp && window.NoorApp.getRouteGen ? window.NoorApp.getRouteGen() : 0;
     app.innerHTML = '<h2>متشابهات القرآن الكريم</h2><div class="card mut">جاري تحميل المتشابهات…</div>';
     try {
       const [qData, mutaRaw] = await Promise.all([
         loadQuran(),
         window.NoorApp.loadMutashabihat()
       ]);
+      if (window.NoorApp && window.NoorApp.getRouteGen && window.NoorApp.getRouteGen() !== gen) return;
       const mutaIdx = buildMutaIndex(mutaRaw);
       const countsBySurah = {};
       for (let i = 0; i < mutaIdx.entries.length; i++) {

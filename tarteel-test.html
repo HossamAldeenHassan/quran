@@ -24,9 +24,9 @@
     .pos-status { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-weight: 700; color: var(--accent); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .pos-status.retracking { border-color: var(--gold); color: #9a6700; }
     body.dark .pos-status.retracking { color: #f6dc84; }
-    .note-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; margin-top: 6px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); font-family: 'Scheherazade', 'AmiriQuran', 'Cairo', serif; }
+    .note-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; margin-top: 6px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); font-family: 'DigitalKhatt', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; }
     .note-dismiss, .review-del { min-width: 36px; min-height: 36px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; font-size: 1.05rem; font-weight: 700; flex-shrink: 0; }
-    .review-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px; margin-top: 8px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-family: 'Scheherazade', 'AmiriQuran', 'Cairo', serif; }
+    .review-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px; margin-top: 8px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-family: 'DigitalKhatt', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; }
     .summary-card { border-right: 4px solid var(--gold); }
     .mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .mode-tabs .btn.active { background: var(--primary); color: #ffffff; border-color: var(--primary); }
@@ -249,9 +249,24 @@
       return mutaByAyah[surah + ':' + ayah] || [];
     }
 
+    function toArDigits(v) {
+      return String(v).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+    }
+
+    function formatQuranDisplay(text) {
+      if (!text) return '';
+      return String(text)
+        .replace(/\u064B\u06ED/g, '\u08F0')
+        .replace(/\u064C\u06ED/g, '\u08F1')
+        .replace(/\u064D\u06ED/g, '\u08F2')
+        .replace(/\u0647\u0650\u06E6\u0645/g, '\u0647\u0650\u0640\u06E7\u0645')
+        .replace(/\u0644\u0652\u0621([\u064E-\u0653]*)\u0627/g, '\u0644\u0652\u0640\u0654$1\u0627');
+    }
+
     function getDisplayAyahText(surah, ayah, text) {
-      if (ayah === 1 && surah !== 1 && surah !== 9) return String(text || '').replace(BASMALA_RX, '');
-      return String(text || '');
+      let t = String(text || '');
+      if (ayah === 1 && surah !== 1 && surah !== 9) t = t.replace(BASMALA_RX, '');
+      return formatQuranDisplay(t);
     }
 
     function getRefTextSnippet(ref, maxChars = 175) {
@@ -262,7 +277,7 @@
       const parts = [];
       for (let a = p.from; a <= p.to; a++) {
         const aObj = sObj.ayahs[a - 1];
-        if (aObj) parts.push(getDisplayAyahText(p.surah, a, aObj.text) + ' ﴿' + arN(a) + '﴾');
+        if (aObj) parts.push(getDisplayAyahText(p.surah, a, aObj.text) + ' ﴿' + toArDigits(a) + '﴾');
       }
       const full = parts.join(' ');
       const snippet = full.length > maxChars ? full.slice(0, maxChars).trim() + '…' : full;
@@ -511,7 +526,7 @@
           const cls = masked ? 't-word masked' : 't-word';
           return '<span class="' + cls + '" data-sa="' + surah + ':' + a.numberInSurah + ':' + (wi++) + '">' + tok + '</span>';
         }).join(' ');
-        return '<span class="t-ayah" data-ayah="' + a.numberInSurah + '">' + wordsHtml + ' <span class="ayah-num">﴿' + arN(a.numberInSurah) + '﴾</span></span>';
+        return '<span class="t-ayah" data-ayah="' + a.numberInSurah + '">' + wordsHtml + ' <span class="ayah-num">﴿' + toArDigits(a.numberInSurah) + '﴾</span></span>';
       }).join(' ');
 
       sessionNotes = [];
@@ -1160,7 +1175,7 @@
             '<b>' + escapeHtml(sObj.name) + ' · الآية ' + arN(ayah) + '</b>' +
             '<span class="badge">تطابق مؤكد</span>' +
           '</div>' +
-          '<div class="quran-text" translate="no">' + escapeHtml(text) + ' <span class="ayah-num">﴿' + arN(ayah) + '﴾</span></div>' +
+          '<div class="quran-text" translate="no">' + escapeHtml(text) + ' <span class="ayah-num">﴿' + toArDigits(ayah) + '﴾</span></div>' +
           '<div class="actions-row">' +
             '<a class="btn btn-gold" href="./index.html#quran/' + surah + '?ayah=' + ayah + '">انتقل للآية في المصحف</a>' +
             (mutaRefs.length ? '<button id="btn-finder-muta-toggle" class="btn btn-outline muta-pill" type="button">متشابهاتها (' + arN(mutaRefs.length) + ')</button>' : '') +

@@ -1,4 +1,12 @@
 @font-face {
+  font-family: 'DigitalKhatt';
+  src: url('./fonts/digitalkhatt-madina.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
   font-family: 'Scheherazade';
   src: url('./fonts/scheherazade-new-arabic.woff2') format('woff2');
   font-weight: 400;
@@ -342,16 +350,16 @@ body.dark .tile-icon-wrap {
 
 /* Quran Typography */
 .quran-text {
-  font-family: 'Scheherazade', 'AmiriQuran', serif;
+  font-family: 'DigitalKhatt', 'Scheherazade', 'AmiriQuran', serif;
   font-size: var(--fs);
-  line-height: 2.18;
+  line-height: 2.15;
   letter-spacing: 0;
-  word-spacing: 1px;
+  word-spacing: 0.14em;
 }
 
 .ayah-num {
   color: var(--accent);
-  font-family: 'Scheherazade', 'AmiriQuran', serif;
+  font-family: 'DigitalKhatt', 'Scheherazade', 'AmiriQuran', serif;
   font-size: 0.94em;
   white-space: nowrap;
 }
@@ -360,9 +368,10 @@ body.dark .tile-icon-wrap {
   display: block;
   text-align: center;
   margin: 0 0 0.6em;
-  font-family: 'Scheherazade', 'AmiriQuran', serif;
-  font-size: 0.92em;
-  line-height: 1.6;
+  font-family: 'DigitalKhatt', 'Scheherazade', 'AmiriQuran', serif;
+  font-size: 0.96em;
+  line-height: 1.75;
+  word-spacing: 0.12em;
   color: var(--accent);
 }
 
@@ -670,16 +679,17 @@ body.sepia .mushaf-page {
 .mushaf-text {
   flex: 1;
   text-align: justify;
-  font-family: 'Scheherazade', 'AmiriQuran', serif;
+  font-family: 'DigitalKhatt', 'Scheherazade', 'AmiriQuran', serif;
   font-size: var(--mz);
-  line-height: 2.15;
+  line-height: 2.12;
   letter-spacing: 0;
+  word-spacing: 0.14em;
   padding: 6px 0;
 }
 
 .surah-banner {
   text-align: center;
-  font-family: 'Scheherazade', 'AmiriQuran', serif;
+  font-family: 'DigitalKhatt', 'Scheherazade', 'AmiriQuran', serif;
   font-size: 1.15em;
   color: var(--accent);
   background: url('./assets/surah-frame.svg') center/100% 100% no-repeat;
@@ -1675,9 +1685,10 @@ body.dark .name-sheet-expl{border-top-color:rgba(255,255,255,.1)}
   background: var(--surface);
 }
 .home-ayah-text {
-  font-family: 'Scheherazade', 'AmiriQuran', serif;
-  font-size: 1.05rem;
-  line-height: 2.1;
+  font-family: 'DigitalKhatt', 'Scheherazade', 'AmiriQuran', serif;
+  font-size: 1.15rem;
+  line-height: 2.05;
+  word-spacing: 0.12em;
   color: var(--text);
 }
 .home-ayah-card small {

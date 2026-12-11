@@ -9,6 +9,7 @@
   let offlineData = null;
   let currentList = [];
   const cachedKeys = new Set();
+  let loadGen = 0;
 
   function openDb() {
     return new Promise(function (resolve, reject) {
@@ -104,7 +105,7 @@
     if (Array.isArray(h.grades) && h.grades.length) {
       return h.grades.map(function (g) { return g.name + ': ' + g.grade; }).join(' · ');
     }
-    return 'صحيح — من الصحيحين (متفق على صحته)';
+    return 'الدرجة غير مذكورة في المصدر';
   }
 
   async function loadSection(ed, bookId) {
@@ -132,9 +133,11 @@
 
   async function renderHadith() {
     const app = document.getElementById('app');
-    app.innerHTML = '<h2>الأحاديث النبوية الصحيحة</h2><div class="card mut">جاري تحميل فهرس الكتب…</div>';
+    const gen = window.NoorApp && window.NoorApp.getRouteGen ? window.NoorApp.getRouteGen() : 0;
+    app.innerHTML = '<h2>الأحاديث النبوية</h2><div class="card mut">جاري تحميل فهرس الكتب…</div>';
     try {
       const results = await Promise.all([loadMeta(), loadOfflineBundle(), idbAllEntries()]);
+      if (window.NoorApp && window.NoorApp.getRouteGen && window.NoorApp.getRouteGen() !== gen) return;
       const meta = results[0];
       const S = window.NoorApp.S;
       const N = window.NoorApp.N;
@@ -142,7 +145,7 @@
       if (!S.hadithBook) S.hadithBook = 1;
 
       app.innerHTML =
-        '<h2>الأحاديث النبوية الصحيحة</h2>' +
+        '<h2>الأحاديث النبوية</h2>' +
         '<div class="card">' +
           '<div class="row">' +
             '<select id="hadith-ed" aria-label="اختر الكتاب الجامع" onchange="NoorHadith.onEditionChange(this.value)">' +
@@ -201,6 +204,8 @@
   async function loadAndDisplay() {
     const out = document.getElementById('hadith-out');
     if (!out) return;
+    const myGen = ++loadGen;
+    const routeGen = window.NoorApp && window.NoorApp.getRouteGen ? window.NoorApp.getRouteGen() : 0;
     const S = window.NoorApp.S;
     const ed = S.hadithEd || 'ara-bukhari';
     const bookId = Number(S.hadithBook) || 1;
@@ -208,6 +213,8 @@
 
     try {
       const items = await loadSection(ed, bookId);
+      if (myGen !== loadGen) return;
+      if (window.NoorApp && window.NoorApp.getRouteGen && window.NoorApp.getRouteGen() !== routeGen) return;
       const bookMeta = metaData[ed].books.find(function (b) { return b.id === bookId; });
       const sourceAr = metaData[ed].nameAr;
       currentList = items.map(function (h) {
@@ -235,18 +242,19 @@
     const escapeHtml = window.NoorSearch.escapeHtml;
     const highlightArabic = window.NoorSearch.highlightArabic;
     const key = h.ed + ':' + h.hadithnumber;
+    const safeKey = escapeHtml(String(key).replace(/[^a-zA-Z0-9:._-]/g, ''));
     const fav = isFav(key);
     const bodyHtml = query ? highlightArabic(h.text, query) : escapeHtml(h.text);
     return (
       '<article class="card">' +
         '<div style="font-size:1.05rem;line-height:1.95">' + bodyHtml + '</div>' +
         '<div class="mut" style="margin-top:8px">' +
-          escapeHtml(h.sourceAr) + ' · ' + escapeHtml(h.bookAr) + ' · حديث رقم ' + N(h.hadithnumber) + '<br>' +
+          escapeHtml(h.sourceAr) + ' · ' + escapeHtml(h.bookAr) + ' · حديث رقم ' + N(escapeHtml(String(h.hadithnumber))) + '<br>' +
           'الدرجة: ' + escapeHtml(formatGrade(h)) +
         '</div>' +
         '<div class="actions-row">' +
-          '<button class="btn btn-outline ' + (fav ? 'active' : '') + '" type="button" aria-pressed="' + fav + '" onclick="NoorHadith.toggleFav(\'' + key + '\',this)">' + (fav ? window.NoorApp.icon('starFilled', 16) + ' محفوظ' : window.NoorApp.icon('star', 16) + ' مفضلة') + '</button>' +
-          '<button class="btn btn-outline" type="button" onclick="NoorHadith.copyByKey(\'' + key + '\')">' + window.NoorApp.icon('copy', 16) + ' نسخ</button>' +
+          '<button class="btn btn-outline ' + (fav ? 'active' : '') + '" type="button" aria-pressed="' + fav + '" onclick="NoorHadith.toggleFav(\'' + safeKey + '\',this)">' + (fav ? window.NoorApp.icon('starFilled', 16) + ' محفوظ' : window.NoorApp.icon('star', 16) + ' مفضلة') + '</button>' +
+          '<button class="btn btn-outline" type="button" onclick="NoorHadith.copyByKey(\'' + safeKey + '\')">' + window.NoorApp.icon('copy', 16) + ' نسخ</button>' +
         '</div>' +
       '</article>'
     );
@@ -319,13 +327,14 @@
       const obj = typeof entry === 'string'
         ? { k: entry, ed: entry.split(':')[0], sourceAr: entry.indexOf('ara-bukhari') === 0 ? 'صحيح البخاري' : 'صحيح مسلم', bookAr: '', num: entry.split(':')[1], text: '' }
         : entry;
-      const domId = 'hfav-' + obj.k.replace(':', '-');
+      const safeKey = escapeHtml(String(obj.k || '').replace(/[^a-zA-Z0-9:._-]/g, ''));
+      const domId = 'hfav-' + safeKey.replace(/:/g, '-');
       return (
         '<div class="card" id="' + domId + '">' +
           (obj.text ? '<div style="line-height:1.95">' + escapeHtml(obj.text) + '</div>' : '') +
-          '<div class="mut" style="margin-top:6px">' + escapeHtml(obj.sourceAr) + (obj.bookAr ? ' · ' + escapeHtml(obj.bookAr) : '') + ' · حديث رقم ' + N(obj.num) + '</div>' +
+          '<div class="mut" style="margin-top:6px">' + escapeHtml(obj.sourceAr) + (obj.bookAr ? ' · ' + escapeHtml(obj.bookAr) : '') + ' · حديث رقم ' + escapeHtml(N(obj.num)) + '</div>' +
           '<div class="actions-row">' +
-            '<button class="btn btn-outline active" type="button" onclick="NoorHadith.toggleFav(\'' + obj.k + '\',this);var e=document.getElementById(\'' + domId + '\');if(e)e.remove()">إزالة من المفضلة</button>' +
+            '<button class="btn btn-outline active" type="button" onclick="NoorHadith.toggleFav(\'' + safeKey + '\',this);var e=document.getElementById(\'' + domId + '\');if(e)e.remove()">إزالة من المفضلة</button>' +
           '</div>' +
         '</div>'
       );

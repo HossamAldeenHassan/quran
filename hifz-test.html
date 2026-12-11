@@ -15,7 +15,7 @@
     .q-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 0.9rem; }
     .q-bar { height: 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; margin-top: 10px; }
     .q-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #d4af37, #14604a); transition: width 0.3s ease; }
-    .q-ayah { font-size: 1.35rem; line-height: 2.4; }
+    .q-ayah { font-family: 'DigitalKhatt', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; font-size: 1.45rem; line-height: 2.25; word-spacing: 0.12em; }
     .q-word { display: inline-block; padding: 2px 5px; margin: 2px; border-radius: 6px; transition: all 0.15s ease; }
     .q-word.masked { filter: blur(7px); opacity: 0.3; user-select: none; }
     .q-word.ok { background: rgba(31,138,91,0.22); color: var(--primary); font-weight: 700; }
@@ -25,7 +25,7 @@
     body.dark .q-word.ok { color: #8af0bf; }
     body.dark .q-word.err { color: #ff8a80; background: rgba(224,90,74,0.28); }
     body.dark .q-word.err-h { color: #f6dc84; }
-    .opt { display: block; width: 100%; text-align: right; margin-top: 10px; min-height: 52px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-family: inherit; font-size: 1.05rem; font-weight: 700; padding: 10px 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: all 0.15s ease; }
+    .opt { display: block; width: 100%; text-align: right; margin-top: 10px; min-height: 52px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-family: 'DigitalKhatt', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; font-size: 1.2rem; font-weight: 700; padding: 10px 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: all 0.15s ease; }
     .opt.correct { background: rgba(31,138,91,0.20); border-color: #1f8a5b; color: var(--primary); }
     .opt.wrong { background: rgba(192,57,43,0.18); border-color: #c0392b; color: #b3261e; }
     .opt:disabled { opacity: 0.85; }
@@ -33,7 +33,7 @@
     body.dark .opt.wrong { color: #ff8a80; }
     .res-big { direction: ltr; font-size: 2.6rem; font-weight: 800; color: var(--accent); text-align: center; margin: 6px 0; }
     .res-sub { text-align: center; color: var(--muted); margin-bottom: 10px; }
-    .rev-row { border: 1px solid var(--border); background: var(--surface-2); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+    .rev-row { font-family: 'DigitalKhatt', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; border: 1px solid var(--border); background: var(--surface-2); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
     .rev-row b { color: #b3261e; }
     .rev-row s { color: var(--muted); }
     .hint-strip[hidden] { display: none !important; }
@@ -132,10 +132,21 @@
     function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
     function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
 
+    function toArDigits(v) { return String(v).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]); }
+    function formatQuranDisplay(text) {
+      if (!text) return '';
+      return String(text)
+        .replace(/\u064B\u06ED/g, '\u08F0')
+        .replace(/\u064C\u06ED/g, '\u08F1')
+        .replace(/\u064D\u06ED/g, '\u08F2')
+        .replace(/\u0647\u0650\u06E6\u0645/g, '\u0647\u0650\u0640\u06E7\u0645')
+        .replace(/\u0644\u0652\u0621([\u064E-\u0653]*)\u0627/g, '\u0644\u0652\u0640\u0654$1\u0627');
+    }
+
     function displayText(surah, ayahObj) {
-      const t = String(ayahObj.text || '');
-      if (ayahObj.numberInSurah === 1 && surah !== 1 && surah !== 9) return t.replace(BASMALA_RX, '');
-      return t;
+      let t = String(ayahObj.text || '');
+      if (ayahObj.numberInSurah === 1 && surah !== 1 && surah !== 9) t = t.replace(BASMALA_RX, '');
+      return formatQuranDisplay(t);
     }
 
     function splitWords(text) {
@@ -249,7 +260,7 @@
 
       stageEl.innerHTML =
         '<div class="mut" style="font-size:0.84rem;margin-bottom:8px">' + esc(q.a.surahName) + ' · الآية ' + arN(q.a.ayah) + '</div>' +
-        '<div class="q-ayah" translate="no">' + wordsHtml + ' <span class="ayah-num">﴿' + arN(q.a.ayah) + '﴾</span></div>' +
+        '<div class="q-ayah" translate="no">' + wordsHtml + ' <span class="ayah-num">﴿' + toArDigits(q.a.ayah) + '﴾</span></div>' +
         '<div style="margin-top:14px" id="opts">' +
           q.opts.map((o, k) => '<button class="opt" type="button" data-k="' + k + '">' + esc(o) + '</button>').join('') +
         '</div>';
@@ -326,7 +337,7 @@
             const words = a.words.map((w, k) =>
               '<span class="q-word' + (k === 0 ? '' : ' masked') + '" data-sa="' + a.surah + ':' + a.ayah + ':' + (k + 1) + '">' + esc(w) + '</span>'
             ).join(' ');
-            return '<span class="v-ayah" data-ayah="' + a.ayah + '">' + words + ' <span class="ayah-num">﴿' + arN(a.ayah) + '﴾</span></span> ';
+            return '<span class="v-ayah" data-ayah="' + a.ayah + '">' + words + ' <span class="ayah-num">﴿' + toArDigits(a.ayah) + '﴾</span></span> ';
           }).join('') +
         '</div>';
       qCount.textContent = 'الآية ' + arN(first.ayah) + ' من ' + arN(S.run[S.run.length - 1].ayah);

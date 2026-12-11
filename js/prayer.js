@@ -201,6 +201,26 @@
   let orientationHandler = null;
   let cityFilterQuery = '';
   let cityListOpen = false;
+  let gpsGen = 0;
+
+  function sanitizeLabel(val, maxLen) {
+    return String(val || '')
+      .replace(/[<>'"`\\]/g, '')
+      .replace(/[\u0000-\u001F\u007F]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, maxLen || 60);
+  }
+
+  function escHtml(val) {
+    if (window.NoorApp && window.NoorApp.escHtml) return window.NoorApp.escHtml(val);
+    return String(val || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
 
   function formatTime12(hh, mm) {
     const period = hh >= 12 ? 'م' : 'ص';
@@ -234,11 +254,12 @@
   }
 
   function inferMethodByCoords(lat, lng) {
-    if (lat >= 22 && lat <= 33 && lng >= 24 && lng <= 37) return 5; // Egypt
-    if (lat >= 16 && lat <= 32.5 && lng >= 34 && lng <= 55.5) return 4; // Saudi
-    if (lat >= 22.5 && lat <= 26.2 && lng >= 51.5 && lng <= 56.5) return 6; // UAE
+    // Check smaller Gulf territories before the wider Saudi Arabia box
     if (lat >= 28.5 && lat <= 30.2 && lng >= 46.5 && lng <= 48.6) return 7; // Kuwait
     if (lat >= 24.4 && lat <= 26.3 && lng >= 50.6 && lng <= 51.7) return 8; // Qatar
+    if (lat >= 22.5 && lat <= 26.2 && lng >= 51.5 && lng <= 56.5) return 6; // UAE
+    if (lat >= 22 && lat <= 33 && lng >= 24 && lng <= 37) return 5; // Egypt
+    if (lat >= 16 && lat <= 32.5 && lng >= 34 && lng <= 55.5) return 4; // Saudi
     if (lat >= 36 && lat <= 42.2 && lng >= 25.8 && lng <= 44.8) return 9; // Turkey
     if (lat >= 15 && lat <= 72 && lng >= -168 && lng <= -52) return 2; // North America
     if (lat >= 6 && lat <= 37 && lng >= 60.5 && lng <= 97.5) return 1; // Pakistan / India
@@ -492,17 +513,21 @@
     if (!times.length) calculateToday();
     if (!times.length) return null;
     const tz = getTz();
-    const now = getParts(new Date(), tz);
+    const nowDate = new Date();
+    const now = getParts(nowDate, tz);
     if (now.dateStr !== calcDate) calculateToday();
 
-    let next = times.find(function (p) { return p.name !== 'الشروق' && p.sec > now.sec; });
-    let remSec;
-    if (next) {
-      remSec = next.sec - now.sec;
-    } else {
-      next = times[0];
-      remSec = next.sec + 86400 - now.sec;
+    const nowMs = nowDate.getTime();
+    let next = times.find(function (p) { return p.name !== 'الشروق' && p.date.getTime() > nowMs; });
+    if (!next) {
+      const tomorrow = calculateForOffset(1);
+      if (tomorrow && tomorrow.length) next = tomorrow[0];
     }
+    if (!next) next = times[0];
+
+    let remSec = Math.round((next.date.getTime() - nowMs) / 1000);
+    if (remSec < 1) remSec = Math.max(1, next.sec + 86400 - now.sec);
+
     const h = Math.floor(remSec / 3600);
     const m = Math.floor((remSec % 3600) / 60);
     const s = remSec % 60;
@@ -666,6 +691,7 @@
     const loc = getCoords();
     for (let i = 0; i < times.length; i++) {
       const p = times[i];
+      if (p.name === 'الشروق') continue;
       const triggers = [['n', p.sec]];
       if (S.n.pre) triggers.push(['p', p.sec - S.n.pre * 60]);
       for (let j = 0; j < triggers.length; j++) {
@@ -731,10 +757,11 @@
   function selectCity(cityIdOrName) {
     const S = window.NoorApp.S;
     const c = findCity(cityIdOrName);
+    gpsGen++;
     cityListOpen = false;
     S.city = c.id;
     S.useGps = false;
-    S.m = getDefaultMethodForCountry(c.countryCode);
+    if (!S.mManual) S.m = getDefaultMethodForCountry(c.countryCode);
     if (!S.madhabManual) {
       S.madhab = (c.countryCode === 'PK' || c.countryCode === 'IN') ? 'hanafi' : 'shafi';
     }
@@ -746,7 +773,14 @@
 
   function setManualMethod(methodId) {
     const S = window.NoorApp.S;
-    S.m = Number(methodId) || 5;
+    if (methodId === 'auto') {
+      S.mManual = false;
+      const loc = getCoords();
+      S.m = loc.countryCode ? getDefaultMethodForCountry(loc.countryCode) : inferMethodByCoords(loc.lat, loc.lng);
+    } else {
+      S.m = Number(methodId) || 5;
+      S.mManual = true;
+    }
     window.NoorApp.sv();
     calculateToday();
     scheduleNativeNotifications();
@@ -763,7 +797,7 @@
     if (location.hash === '#prayer') renderPrayer();
   }
 
-  function tryOnlineReverseGeocode(lat, lng) {
+  function tryOnlineReverseGeocode(lat, lng, genToken) {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     if (typeof fetch === 'undefined') return;
     try {
@@ -776,18 +810,19 @@
         if (!res || !res.ok) return null;
         return res.json();
       }).then(function (data) {
+        if (genToken !== gpsGen) return;
         if (!data || !data.address) return;
         const addr = data.address;
-        const cityNm = addr.city || addr.town || addr.village || addr.state || '';
-        const countryNm = addr.country || '';
-        const cc = addr.country_code ? String(addr.country_code).toUpperCase() : '';
+        const cityNm = sanitizeLabel(addr.city || addr.town || addr.village || addr.state || '', 60);
+        const countryNm = sanitizeLabel(addr.country || '', 60);
+        const ccRaw = addr.country_code ? String(addr.country_code).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) : '';
         const S = window.NoorApp.S;
         if (!S.useGps || !S.gps) return;
         if (cityNm) S.gps.name = cityNm;
         if (countryNm) S.gps.country = countryNm;
-        if (cc) {
-          S.gps.countryCode = cc;
-          S.m = getDefaultMethodForCountry(cc);
+        if (ccRaw) {
+          S.gps.countryCode = ccRaw;
+          if (!S.mManual) S.m = getDefaultMethodForCountry(ccRaw);
         }
         window.NoorApp.sv();
         calculateToday();
@@ -799,11 +834,13 @@
 
   function useMyGps() {
     const S = window.NoorApp.S;
+    const myGen = ++gpsGen;
     cityListOpen = false;
     if (!navigator.geolocation) return window.NoorApp.toast('الجهاز أو المتصفح لا يدعم تحديد الموقع');
     window.NoorApp.toast('جاري تحديد موقعك الحالي…');
     navigator.geolocation.getCurrentPosition(
       function (pos) {
+        if (myGen !== gpsGen) return;
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
         let localTz = 'Africa/Cairo';
@@ -823,7 +860,7 @@
             tz: nc.tz,
             matchedId: nc.id
           };
-          S.m = getDefaultMethodForCountry(nc.countryCode);
+          if (!S.mManual) S.m = getDefaultMethodForCountry(nc.countryCode);
           if (!S.madhabManual) {
             S.madhab = (nc.countryCode === 'PK' || nc.countryCode === 'IN') ? 'hanafi' : 'shafi';
           }
@@ -832,7 +869,7 @@
           calculateToday();
           scheduleNativeNotifications();
           window.NoorApp.toast('تم تحديد موقعك: ' + nc.name + '، ' + nc.country);
-          renderPrayer();
+          if (location.hash === '#prayer') renderPrayer();
         } else {
           S.gps = {
             lat: lat,
@@ -842,14 +879,14 @@
             countryCode: '',
             tz: localTz
           };
-          S.m = inferMethodByCoords(lat, lng);
+          if (!S.mManual) S.m = inferMethodByCoords(lat, lng);
           S.useGps = true;
           window.NoorApp.sv();
           calculateToday();
           scheduleNativeNotifications();
           window.NoorApp.toast('تم ضبط المواقيت حسب إحداثيات موقعك الحالي');
-          renderPrayer();
-          tryOnlineReverseGeocode(lat, lng);
+          if (location.hash === '#prayer') renderPrayer();
+          tryOnlineReverseGeocode(lat, lng, myGen);
         }
       },
       function (err) {
@@ -1081,12 +1118,23 @@
     return '<svg class="ic" viewBox="0 0 24 24" fill="#46695A"><path d="' + d + '"/></svg>';
   }
 
-  function nightBounds() {
-    const t = calculateForOffset(0), tm = calculateForOffset(1);
-    if (!t.length || !tm.length) return null;
+  function nightBounds(nowMs) {
+    const t = calculateForOffset(0);
+    if (!t.length) return null;
+    const curMs = typeof nowMs === 'number' ? nowMs : Date.now();
+    const todayFajr = t[0];
+    let maghribDay, fajrDay;
+    if (todayFajr && curMs < todayFajr.date.getTime()) {
+      maghribDay = calculateForOffset(-1);
+      fajrDay = t;
+    } else {
+      maghribDay = t;
+      fajrDay = calculateForOffset(1);
+    }
+    if (!maghribDay.length || !fajrDay.length) return null;
     let m = null, f = null;
-    for (let i = 0; i < t.length; i++) if (t[i].name === 'المغرب') m = t[i];
-    for (let i = 0; i < tm.length; i++) if (tm[i].name === 'الفجر') f = tm[i];
+    for (let i = 0; i < maghribDay.length; i++) if (maghribDay[i].name === 'المغرب') m = maghribDay[i];
+    for (let i = 0; i < fajrDay.length; i++) if (fajrDay[i].name === 'الفجر') f = fajrDay[i];
     if (!m || !f) return null;
     const a = m.date.getTime(), b = f.date.getTime();
     return { mid: new Date(a + (b - a) / 2), third: new Date(a + (b - a) * 2 / 3) };
@@ -1139,7 +1187,7 @@
         '<div class="ph-moon"></div>' +
         '<div class="ph-in">' +
           '<div class="ph-top">' +
-            '<div><div class="ph-city">' + loc.name + '</div>' +
+            '<div><div class="ph-city">' + escHtml(loc.name) + '</div>' +
               '<div class="ph-hij"><bdi>' + hijriFull(new Date()) + '</bdi></div></div>' +
             '<div class="ph-qib"><div class="ph-compass"><div class="ph-needle" style="transform:rotate(' + (qDeg === null ? 0 : qDeg) + 'deg)"></div></div>' +
               '<div class="ph-deg">القبلة ' + (qDeg === null ? '—' : '<bdi dir="ltr">' + N(String(qDeg)) + '°</bdi>') + '</div></div>' +
@@ -1159,7 +1207,7 @@
         '<div class="row" style="margin-bottom:0">' +
           '<button class="btn btn-outline" type="button" onclick="NoorPrayer.toggleCityList()" aria-expanded="' + (cityListOpen ? 'true' : 'false') + '" style="flex:1;min-width:190px;justify-content:space-between">' +
             '<span>' + window.NoorApp.icon('mapPin', 18) + ' تغيير المدينة</span>' +
-            '<span class="mut" style="white-space:nowrap">' + loc.name + ' <span id="prayer-city-chev">' + (cityListOpen ? '▲' : '▼') + '</span></span>' +
+            '<span class="mut" style="white-space:nowrap">' + escHtml(loc.name) + ' <span id="prayer-city-chev">' + (cityListOpen ? '▲' : '▼') + '</span></span>' +
           '</button>' +
           '<button class="btn btn-outline" type="button" onclick="NoorPrayer.useMyGps()">' + window.NoorApp.icon('mapPin', 18) + ' تحديد موقعي تلقائيًا (GPS)</button>' +
         '</div>' +
@@ -1172,8 +1220,9 @@
         '</div>' +
         '<div class="row" style="margin-top:8px">' +
           '<select aria-label="طريقة الحساب" onchange="NoorPrayer.setManualMethod(this.value)">' +
+            '<option value="auto" ' + (!S.mManual ? 'selected' : '') + '>تلقائي حسب الدولة (' + escHtml(methodLabel) + ')</option>' +
             METHODS.map(function (m) {
-              return '<option value="' + m[0] + '" ' + (Number(S.m || 5) === m[0] ? 'selected' : '') + '>' + m[1] + '</option>';
+              return '<option value="' + m[0] + '" ' + (S.mManual && Number(S.m || 5) === m[0] ? 'selected' : '') + '>' + m[1] + '</option>';
             }).join('') +
           '</select>' +
           '<select aria-label="مذهب العصر" onchange="NoorPrayer.setMadhab(this.value)">' +
@@ -1263,7 +1312,7 @@
         '<div id="qibla-info" class="mut"></div>' +
         '<div id="qibla-sensor-note" class="mut" style="font-size:.82rem;margin-top:6px"></div>' +
       '</div>';
-    setQiblaCoords(loc.lat, loc.lng, '(بحسب ' + loc.name + ')');
+    setQiblaCoords(loc.lat, loc.lng, '(بحسب ' + escHtml(loc.name) + ')');
   }
 
   function setQiblaCoords(lat, lng, note) {
@@ -1280,7 +1329,7 @@
   function detectQibla() {
     const loc = getCoords();
     const fallback = function () {
-      setQiblaCoords(loc.lat, loc.lng, '(بحسب ' + loc.name + ' لعدم توفر إذن الموقع)');
+      setQiblaCoords(loc.lat, loc.lng, '(بحسب ' + escHtml(loc.name) + ' لعدم توفر إذن الموقع)');
       startCompassSensor();
     };
     if (!navigator.geolocation) return fallback();
@@ -1394,6 +1443,8 @@
     formatTime12: formatTime12,
     init: init,
     calculateToday: calculateToday,
+    inferMethodByCoords: inferMethodByCoords,
+    nightBounds: nightBounds,
     syncWidgetData: syncWidgetData,
     getNextPrayerInfo: getNextPrayerInfo,
     scheduleNativeNotifications: scheduleNativeNotifications,

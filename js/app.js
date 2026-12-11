@@ -267,6 +267,230 @@
     }
   }
 
+  function escHtml(str) {
+    return String(str === undefined || str === null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function cleanStr(val, maxLen) {
+    return String(val === undefined || val === null ? '' : val)
+      .replace(/[<>'"`\\]/g, '')
+      .replace(/[\u0000-\u001F\u007F]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, maxLen || 120);
+  }
+
+  function clampInt(val, min, max, fallback) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    const r = Math.round(n);
+    return r < min ? min : (r > max ? max : r);
+  }
+
+  function clampNum(val, min, max, fallback) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return n < min ? min : (n > max ? max : n);
+  }
+
+  const ALLOWED_RECITERS = [
+    'Alafasy_128kbps',
+    'Husary_128kbps',
+    'Minshawy_Murattal_128kbps',
+    'Abdul_Basit_Murattal_192kbps',
+    'Abdurrahmaan_As-Sudais_192kbps',
+    'MaherAlMuaiqly128kbps',
+    'ar.alafasy',
+    'ar.husary',
+    'ar.minshawi',
+    'ar.abdulbasitmurattal',
+    'ar.abdurrahmaansudais',
+    'ar.mahermuaiqly'
+  ];
+
+  const ALLOWED_TAFSIRS = [
+    'ar-tafsir-muyassar',
+    'ar-tafsir-ibn-kathir',
+    'ar-tafseer-al-saddi',
+    'ar-tafsir-al-tabari',
+    'ar-tafseer-al-qurtubi',
+    'ar-tafsir-al-wasit',
+    'ar-tafsir-al-jalalayn'
+  ];
+
+  function sanitizeImportedState(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new Error('تنسيق غير صالح');
+    }
+    const out = {};
+
+    if (typeof raw.theme === 'string' && THEMES.indexOf(raw.theme) !== -1) {
+      out.theme = raw.theme;
+    } else if (typeof raw.dark === 'boolean') {
+      out.theme = raw.dark ? 'dark' : 'light';
+    }
+    if (typeof raw.dark === 'boolean') out.dark = raw.dark;
+
+    if (raw.fs !== undefined) out.fs = clampInt(raw.fs, 16, 42, 24);
+    if (raw.mz !== undefined) out.mz = clampInt(raw.mz, 16, 42, 24);
+    if (raw.mp !== undefined) out.mp = clampInt(raw.mp, 1, 604, 1);
+    if (raw.bm !== undefined && raw.bm !== null) out.bm = clampInt(raw.bm, 1, 604, 1);
+    if (raw.m !== undefined) out.m = clampInt(raw.m, 1, 9, 5);
+    if (typeof raw.mManual === 'boolean') out.mManual = raw.mManual;
+    if (raw.madhab === 'hanafi' || raw.madhab === 'shafi') out.madhab = raw.madhab;
+    if (typeof raw.madhabManual === 'boolean') out.madhabManual = raw.madhabManual;
+    if (typeof raw.city === 'string' && cleanStr(raw.city, 60)) out.city = cleanStr(raw.city, 60);
+    if (typeof raw.useGps === 'boolean') out.useGps = raw.useGps;
+
+    if (raw.gps && typeof raw.gps === 'object' && !Array.isArray(raw.gps)) {
+      const lat = Number(raw.gps.lat);
+      const lng = Number(raw.gps.lng);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+        out.gps = {
+          lat: lat,
+          lng: lng,
+          name: cleanStr(raw.gps.name, 60),
+          country: cleanStr(raw.gps.country, 60),
+          countryCode: String(raw.gps.countryCode || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2),
+          tz: cleanStr(raw.gps.tz, 60) || 'Africa/Cairo'
+        };
+        if (typeof raw.gps.matchedId === 'string') out.gps.matchedId = cleanStr(raw.gps.matchedId, 60);
+      }
+    }
+
+    if (typeof raw.rec === 'string' && ALLOWED_RECITERS.indexOf(raw.rec) !== -1) out.rec = raw.rec;
+    if (typeof raw.tafsir === 'string' && ALLOWED_TAFSIRS.indexOf(raw.tafsir) !== -1) out.tafsir = raw.tafsir;
+    if (raw.mode === 'ayah' || raw.mode === 'page') out.mode = raw.mode;
+    if (raw.vol !== undefined) out.vol = clampNum(raw.vol, 0, 1, 1);
+
+    if (typeof raw.last === 'string') {
+      const lm = raw.last.trim().match(/^(\d{1,3})-(\d{1,3})$/);
+      if (lm) {
+        const ls = Number(lm[1]);
+        const la = Number(lm[2]);
+        if (ls >= 1 && ls <= 114 && la >= 1 && la <= 286) out.last = ls + '-' + la;
+      }
+    }
+
+    if (raw.hadithEd === 'ara-bukhari' || raw.hadithEd === 'ara-muslim') out.hadithEd = raw.hadithEd;
+    if (raw.hadithBook !== undefined) out.hadithBook = clampInt(raw.hadithBook, 1, 97, 1);
+
+    if (raw.fav && typeof raw.fav === 'object' && !Array.isArray(raw.fav)) {
+      const favOut = { q: [], h: [], d: [] };
+      if (Array.isArray(raw.fav.q)) {
+        raw.fav.q.slice(0, 500).forEach(function (x) {
+          if (typeof x === 'string') {
+            const qm = x.trim().match(/^(\d{1,3})-(\d{1,3})$/);
+            if (qm && Number(qm[1]) >= 1 && Number(qm[1]) <= 114 && Number(qm[2]) >= 1 && Number(qm[2]) <= 286) {
+              favOut.q.push(Number(qm[1]) + '-' + Number(qm[2]));
+            }
+          }
+        });
+      }
+      if (Array.isArray(raw.fav.h)) {
+        raw.fav.h.slice(0, 500).forEach(function (x) {
+          if (typeof x === 'string') {
+            const ks = String(x).replace(/[^a-zA-Z0-9:._-]/g, '').slice(0, 40);
+            if (ks) favOut.h.push(ks);
+          } else if (x && typeof x === 'object' && !Array.isArray(x) && typeof x.k === 'string') {
+            const ks = String(x.k).replace(/[^a-zA-Z0-9:._-]/g, '').slice(0, 40);
+            if (ks) {
+              favOut.h.push({
+                k: ks,
+                ed: x.ed === 'ara-muslim' ? 'ara-muslim' : 'ara-bukhari',
+                sourceAr: cleanStr(x.sourceAr, 60),
+                bookAr: cleanStr(x.bookAr, 100),
+                num: cleanStr(x.num, 20),
+                text: cleanStr(x.text, 4000)
+              });
+            }
+          }
+        });
+      }
+      if (Array.isArray(raw.fav.d)) {
+        raw.fav.d.slice(0, 500).forEach(function (x) {
+          if (typeof x === 'number' && Number.isFinite(x)) favOut.d.push(Math.round(x));
+          else if (typeof x === 'string') {
+            const ds = cleanStr(x, 80);
+            if (ds) favOut.d.push(ds);
+          }
+        });
+      }
+      out.fav = favOut;
+    }
+
+    if (raw.tsb && typeof raw.tsb === 'object' && !Array.isArray(raw.tsb)) {
+      const tsbOut = {};
+      Object.keys(raw.tsb).slice(0, 100).forEach(function (k) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
+        const sk = cleanStr(k, 80);
+        if (sk) tsbOut[sk] = clampInt(raw.tsb[k], 0, 100000000, 0);
+      });
+      out.tsb = tsbOut;
+    }
+    if (typeof raw.cur === 'string' && cleanStr(raw.cur, 80)) out.cur = cleanStr(raw.cur, 80);
+    if (raw.tsbTarget !== undefined) out.tsbTarget = clampInt(raw.tsbTarget, 1, 10000, 33);
+    if (raw.best !== undefined) out.best = clampInt(raw.best, 0, 10000, 0);
+
+    if (raw.dcnt && typeof raw.dcnt === 'object' && !Array.isArray(raw.dcnt)) {
+      const dcntOut = {};
+      Object.keys(raw.dcnt).slice(0, 500).forEach(function (k) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
+        if (k === 'day') dcntOut.day = cleanStr(raw.dcnt[k], 30);
+        else {
+          const sk = cleanStr(k, 40);
+          if (sk) dcntOut[sk] = clampInt(raw.dcnt[k], 0, 10000, 0);
+        }
+      });
+      out.dcnt = dcntOut;
+    }
+
+    if (raw.dlAudio && typeof raw.dlAudio === 'object' && !Array.isArray(raw.dlAudio)) {
+      const dlOut = {};
+      Object.keys(raw.dlAudio).slice(0, 800).forEach(function (k) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
+        if (/^[a-zA-Z0-9._-]+:\d{1,3}$/.test(k) && raw.dlAudio[k] === true) dlOut[k] = true;
+      });
+      out.dlAudio = dlOut;
+    }
+
+    if (raw.khatmah && typeof raw.khatmah === 'object' && !Array.isArray(raw.khatmah)) {
+      out.khatmah = {
+        active: Boolean(raw.khatmah.active),
+        days: clampInt(raw.khatmah.days, 7, 365, 30),
+        currentPage: clampInt(raw.khatmah.currentPage, 1, 605, 1),
+        completedDays: clampInt(raw.khatmah.completedDays, 0, 2000, 0),
+        lastDate: /^\d{4}-\d{2}-\d{2}$/.test(String(raw.khatmah.lastDate || '')) ? String(raw.khatmah.lastDate) : ''
+      };
+    }
+
+    if (raw.n && typeof raw.n === 'object' && !Array.isArray(raw.n)) {
+      out.n = {
+        on: Boolean(raw.n.on),
+        adhan: raw.n.adhan !== false,
+        pre: clampInt(raw.n.pre, 0, 60, 0),
+        vol: clampNum(raw.n.vol, 0, 1, 1),
+        sound: raw.n.sound === 'adhan2' ? 'adhan2' : 'adhan1'
+      };
+    }
+
+    if (raw.nf && typeof raw.nf === 'object' && !Array.isArray(raw.nf)) {
+      out.nf = {
+        d: cleanStr(raw.nf.d, 20),
+        k: Array.isArray(raw.nf.k)
+          ? raw.nf.k.slice(0, 20).filter(function (x) { return typeof x === 'string'; }).map(function (x) { return cleanStr(x, 30); })
+          : []
+      };
+    }
+
+    return out;
+  }
+
   function importUserData(input) {
     const file = input && input.files && input.files[0];
     if (!file) return;
@@ -275,13 +499,16 @@
       try {
         const parsed = JSON.parse(String(reader.result || '{}'));
         const restored = parsed && parsed.app === 'NoorAlIslam' && parsed.data ? parsed.data : parsed;
-        if (!restored || typeof restored !== 'object') throw new Error('تنسيق غير صالح');
+        const clean = sanitizeImportedState(restored);
         Object.keys(S).forEach(function (k) { delete S[k]; });
-        Object.keys(restored).forEach(function (k) { S[k] = restored[k]; });
+        Object.keys(clean).forEach(function (k) { S[k] = clean[k]; });
         ensureDefaults();
         sv();
         applyRootCSS();
-        if (window.NoorPrayer && window.NoorPrayer.calculateToday) window.NoorPrayer.calculateToday();
+        if (window.NoorPrayer) {
+          if (window.NoorPrayer.calculateToday) window.NoorPrayer.calculateToday();
+          if (window.NoorPrayer.scheduleNativeNotifications) window.NoorPrayer.scheduleNativeNotifications();
+        }
         toast('تم استعادة بياناتك بنجاح');
         renderSettings();
       } catch (e) {
@@ -340,6 +567,7 @@
 
   async function renderHome() {
     const app = document.getElementById('app');
+    const myRouteGen = routeGen;
     const now = new Date();
     const dayIdx = Math.floor(now.getTime() / 86400000);
     let nextPrayer = null;
@@ -373,7 +601,7 @@
         '<div class="ph-moon"></div>' +
         '<div class="ph-in">' +
           '<div class="ph-top">' +
-            '<div><div class="ph-city">' + (homeCity || 'مواقيت الصلاة') + '</div>' +
+            '<div><div class="ph-city">' + (homeCity ? escHtml(homeCity) : 'مواقيت الصلاة') + '</div>' +
               '<div class="ph-hij"><bdi>' + hijriStr + '</bdi></div></div>' +
             '<div class="ph-qib"><div class="ph-deg">القبلة ' + (homeQibla === null ? '—' : '<bdi dir="ltr">' + N(String(homeQibla)) + '°</bdi>') + '</div></div>' +
           '</div>' +
@@ -396,10 +624,11 @@
       '</div>';
 
     // 3. Compact Continue Reading Card
-    const continueTarget = S.last ? String(S.last) : '1-1';
+    const lastMatch = typeof S.last === 'string' ? S.last.match(/^(\d{1,3})-(\d{1,3})$/) : null;
+    const continueTarget = lastMatch ? (Math.max(1, Math.min(114, Number(lastMatch[1]))) + '-' + Math.max(1, Number(lastMatch[2]))) : '1-1';
     const continueParts = continueTarget.split('-');
     const estPct = Math.max(0, Math.min(100, Math.round(((Number(S.mp) || 1) / 604) * 100)));
-    const continueSub = S.last
+    const continueSub = lastMatch
       ? 'سورة <bdi dir="ltr">' + N(continueParts[0]) + '</bdi> · الآية <bdi dir="ltr">' + N(continueParts[1] || 1) + '</bdi> · <bdi dir="ltr">' + N(estPct) + '%</bdi> من المصحف'
       : 'سُورَةُ ٱلْفَاتِحَةِ · الآية 1 · 0% من المصحف';
     const continueCard =
@@ -408,7 +637,7 @@
           '<b>' + icon('bookOpen', 17) + ' متابعة القراءة</b>' +
           '<span class="mut" id="home-last-label" style="font-size:0.84rem">' + continueSub + '</span>' +
         '</div>' +
-        '<button class="btn hm-cta-full" type="button" onclick="NoorApp.go(\'quran\',\'' + continueTarget + '\')">' + icon('play', 16) + ' اقرأ الآن</button>' +
+        '<button class="btn hm-cta-full" type="button" onclick="NoorApp.go(\'quran\',\'' + escHtml(continueTarget) + '\')">' + icon('play', 16) + ' اقرأ الآن</button>' +
       '</div>';
 
     // 4. Compact Smart Memorization Card
@@ -506,34 +735,37 @@
 
     // Defer heavy JSON fetches slightly after first paint for <500ms mobile boot
     setTimeout(function () {
+      if (myRouteGen !== routeGen) return;
       if (location.hash && location.hash !== '#home') return;
       if (window.NoorQuran) {
         window.NoorQuran.loadQuran().then(function (qData) {
+          if (myRouteGen !== routeGen) return;
           const ay = window.NoorQuran.getAyahOfDay(dayIdx);
           const el = document.getElementById('home-ayah');
           const ref = document.getElementById('home-ayah-ref');
           if (el && ay) {
-            el.textContent = ay.text;
+            el.textContent = formatQuranDisplay(ay.text);
             el.style.cursor = 'pointer';
             el.onclick = function () { go('quran', ay.surah + '-' + ay.ayah); };
             if (ref) ref.textContent = ay.surahName + ' – الآية ' + N(ay.ayah);
           }
-          if (S.last) {
-            const parts = String(S.last).split('-');
-            const sn = Number(parts[0]) || 1;
-            const an = Number(parts[1]) || 1;
+          if (lastMatch) {
+            const sn = Number(continueParts[0]) || 1;
+            const an = Number(continueParts[1]) || 1;
             const sObj = qData.surahs[sn - 1];
-            const aObj = sObj && sObj.ayahs[an - 1];
+            const safeAn = sObj ? Math.max(1, Math.min(sObj.ayahCount, an)) : an;
+            const aObj = sObj && sObj.ayahs[safeAn - 1];
             const pg = aObj ? aObj.page : (Number(S.mp) || 1);
             const pct = Math.max(0, Math.min(100, Math.round((pg / 604) * 100)));
             const lbl = document.getElementById('home-last-label');
-            if (sObj && lbl) lbl.textContent = sObj.name + ' · الآية ' + N(an) + ' · ' + N(pct) + '% من المصحف';
+            if (sObj && lbl) lbl.textContent = sObj.name + ' · الآية ' + N(safeAn) + ' · ' + N(pct) + '% من المصحف';
           }
         }).catch(function () {});
       }
 
       if (window.NoorHadith) {
         window.NoorHadith.getDailyHadith(dayIdx).then(function (h) {
+          if (myRouteGen !== routeGen) return;
           const el = document.getElementById('home-hadith');
           const ref = document.getElementById('home-hadith-ref');
           if (el && h) {
@@ -545,6 +777,7 @@
 
       if (window.NoorAdhkar) {
         window.NoorAdhkar.loadAdhkar().then(function () {
+          if (myRouteGen !== routeGen) return;
           const d = window.NoorAdhkar.getDailyDhikr(dayIdx);
           const el = document.getElementById('home-dhikr');
           const ref = document.getElementById('home-dhikr-ref');
@@ -676,7 +909,14 @@
     else go('home');
   }
 
+  let routeGen = 0;
+
+  function getRouteGen() {
+    return routeGen;
+  }
+
   function route() {
+    routeGen++;
     try {
       const raw = location.hash.slice(1);
       const slash = raw.indexOf('/');
@@ -825,10 +1065,31 @@
     return mutashabihatCache;
   }
 
+  function toArDigits(v) {
+    return String(v).replace(/\d/g, function (d) {
+      return '٠١٢٣٤٥٦٧٨٩'[Number(d)];
+    });
+  }
+
+  function formatQuranDisplay(text) {
+    if (!text) return '';
+    return String(text)
+      .replace(/\u064B\u06ED/g, '\u08F0')
+      .replace(/\u064C\u06ED/g, '\u08F1')
+      .replace(/\u064D\u06ED/g, '\u08F2')
+      .replace(/\u0647\u0650\u06E6\u0645/g, '\u0647\u0650\u0640\u06E7\u0645')
+      .replace(/\u0644\u0652\u0621([\u064E-\u0653]*)\u0627/g, '\u0644\u0652\u0640\u0654$1\u0627');
+  }
+
   window.NoorApp = {
     S: S,
     sv: sv,
     N: N,
+    escHtml: escHtml,
+    getRouteGen: getRouteGen,
+    sanitizeImportedState: sanitizeImportedState,
+    toArDigits: toArDigits,
+    formatQuranDisplay: formatQuranDisplay,
     icon: icon,
     toast: toast,
     loadMutashabihat: loadMutashabihat,

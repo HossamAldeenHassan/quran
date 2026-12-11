@@ -63,9 +63,11 @@
 
   async function renderDhikrView(title, mode, selectedCatId) {
     const app = document.getElementById('app');
+    const gen = window.NoorApp && window.NoorApp.getRouteGen ? window.NoorApp.getRouteGen() : 0;
     app.innerHTML = '<h2>' + title + '</h2><div class="card mut">جاري التحميل…</div>';
     try {
       const data = await loadAdhkar();
+      if (window.NoorApp && window.NoorApp.getRouteGen && window.NoorApp.getRouteGen() !== gen) return;
       const list = mode === 'adhkar' ? data : data.filter(function (c) { return DUAS_RX.test(c.category); });
       const defaultCatId = Number(selectedCatId) || (list[0] ? list[0].id : 1);
 
@@ -332,9 +334,11 @@
 
   async function renderNames() {
     const app = document.getElementById('app');
+    const gen = window.NoorApp && window.NoorApp.getRouteGen ? window.NoorApp.getRouteGen() : 0;
     app.innerHTML = '<h2>أسماء الله الحسنى</h2><div class="card mut">جاري التحميل…</div>';
     try {
       await loadNames();
+      if (window.NoorApp && window.NoorApp.getRouteGen && window.NoorApp.getRouteGen() !== gen) return;
       app.innerHTML =
         '<h2>أسماء الله الحسنى</h2>' +
         '<div class="card row">' +

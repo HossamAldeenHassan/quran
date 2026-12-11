@@ -28,6 +28,7 @@
 
   const SPEEDS = [0.75, 1, 1.25];
   const AUDIO_CACHE = 'noor-audio-v1';
+  let playGen = 0;
   const ALIGN_DB = 'noor-align-db';
   const ALIGN_STORE = 'alignments';
   const ALIGN_FALLBACK_CDN = 'https://hossamaldeenhassan.github.io/quran/data/align/';
@@ -404,10 +405,13 @@
   async function play(surahNum, ayahNum) {
     const audio = ensureAudioEl();
     if (!audio) return;
+    const myGen = ++playGen;
     const S = window.NoorApp.S;
     S.rec = normalizeReciter(S.rec);
+    const activeRec = S.rec;
 
     const data = await window.NoorQuran.loadQuran();
+    if (myGen !== playGen) return;
     const s = data.surahs[Number(surahNum) - 1];
     if (!s) return;
     const aNum = Math.max(1, Math.min(s.ayahCount, Number(ayahNum) || 1));
@@ -428,8 +432,9 @@
     S.last = s.number + '-' + aNum;
     window.NoorApp.sv();
 
-    const url = buildUrl(S.rec, s.number, aNum);
+    const url = buildUrl(activeRec, s.number, aNum);
     const cached = await isUrlCached(url);
+    if (myGen !== playGen) return;
     if (!cached && typeof navigator !== 'undefined' && navigator.onLine === false) {
       clearLoadTimeout();
       stopWordSync();
@@ -443,7 +448,8 @@
     }
 
     currentSegments = null;
-    loadAlignmentForSurah(S.rec, s.number).then(function (map) {
+    loadAlignmentForSurah(activeRec, s.number).then(function (map) {
+      if (myGen !== playGen) return;
       if (map && state.surah === s.number && state.ayah === aNum) {
         currentSegments = map[String(aNum)] || null;
         if (state.playing) startWordSync();
@@ -461,12 +467,14 @@
 
     try {
       await audio.play();
+      if (myGen !== playGen) return;
       clearLoadTimeout();
       state.loading = false;
       state.playing = true;
       renderBar();
       startWordSync();
     } catch (e) {
+      if (myGen !== playGen) return;
       onAudioFail('تعذّر تشغيل التلاوة — تحقق من الاتصال بالإنترنت.');
     }
   }
@@ -515,6 +523,8 @@
     window.NoorApp.sv();
     if (state.active) {
       play(state.surah, state.ayah);
+    } else {
+      playGen++;
     }
   }
 
@@ -580,6 +590,7 @@
   }
 
   function stop() {
+    playGen++;
     const audio = ensureAudioEl();
     clearLoadTimeout();
     stopWordSync();

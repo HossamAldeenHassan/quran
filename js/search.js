@@ -156,7 +156,7 @@
         ? qHits.map(m => `
             <div class="card surah-row" onclick="NoorApp.go('quran','${m.surah}-${m.ayah}')">
               <div>
-                <div class="quran-text" translate="no">${m.highlighted} <span class="ayah-num">﴿${window.NoorApp.N(m.ayah)}﴾</span></div>
+                <div class="quran-text" translate="no">${window.NoorApp.formatQuranDisplay ? window.NoorApp.formatQuranDisplay(m.highlighted) : m.highlighted} <span class="ayah-num">﴿${window.NoorApp.toArDigits ? window.NoorApp.toArDigits(m.ayah) : window.NoorApp.N(m.ayah)}﴾</span></div>
                 <div class="mut">${escapeHtml(m.surahName)} · الآية ${window.NoorApp.N(m.ayah)}</div>
               </div>
             </div>`).join('')
