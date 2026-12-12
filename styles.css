@@ -3053,3 +3053,4 @@ details.prayer-details .disclosure-body > .card { margin-block: var(--space-2); 
   .ayah-actions-compact { gap: 6px; }
   .ayah-actions-compact .ayah-act { padding-inline: 10px; }
 }
+.hero .source-badge{color:#f4d97a;background:rgba(212,175,55,.18);border-color:rgba(212,175,55,.35)}
