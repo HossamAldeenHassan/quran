@@ -877,6 +877,7 @@
         <div class="card hero">
           <h1 class="quran-text" translate="no" style="color:#f4d97a;font-size:1.65rem;margin:0">${s.name}</h1>
           <div class="mut">${s.revelationType === 'Meccan' ? 'سورة مكية' : 'سورة مدنية'} · ${N(s.ayahCount)} آية · صفحة ${N(s.ayahs[0].page)}</div>
+          <div><span class="badge source-badge" title="النص العثماني: Tanzil الإصدار 1.1 عبر AlQuran Cloud، منقول حرفيًا دون تعديل — التفاصيل في صفحة المصادر">النص العثماني · Tanzil 1.1</span></div>
           ${S.tafsir === 'ar-tafsir-muyassar' ? '<div class="mut" style="font-size:0.82rem;margin-top:4px">التفسير الميسّر يشرح بعض الآيات في مجموعات بنص واحد يتكرر تحت كل آية من المجموعة — نعلّمه بعبارة «تفسير مجموعة آيات».</div>' : ''}
           <div class="actions-row" style="justify-content:center;margin-top:12px">
             <button class="btn btn-gold" type="button" onclick="NoorAudio.play(${sn},1)">${window.NoorApp.icon('play', 18)} استماع للسورة</button>
@@ -927,10 +928,13 @@
           return `
             <div class="card ayah-card" id="ayah-${sn}-${a.numberInSurah}" data-surah="${sn}" data-ayah="${a.numberInSurah}">
               <div class="quran-text" translate="no">${renderWordsHtml(dispText)} <span class="ayah-num">﴿${arDig(a.numberInSurah)}﴾</span>${sajdaTag}</div>
-              <div class="actions-row ayah-actions-compact">
-                <button class="btn" type="button" aria-label="استماع للآية ${a.numberInSurah}" onclick="NoorAudio.play(${sn},${a.numberInSurah})">${window.NoorApp.icon('play', 16)} استماع</button>
-                <button class="btn btn-outline" type="button" onclick="NoorQuran.toggleTafsir(${sn},${a.numberInSurah})">${window.NoorApp.icon('bookOpen', 16)} تفسير</button>
-                <button class="btn btn-outline ayah-more-btn ${isFav ? 'active' : ''}" id="more-btn-${sn}-${a.numberInSurah}" data-muta="${simRefs.length ? 1 : 0}" type="button" aria-label="خيارات الآية ${a.numberInSurah}" onclick="NoorQuran.openAyahSheet(${sn},${a.numberInSurah},this)">${moreIcon}المزيد ⋯</button>
+              <div class="actions-row ayah-actions-compact" role="group" aria-label="إجراءات الآية ${a.numberInSurah}">
+                <button class="btn ayah-act" type="button" aria-label="استماع للآية ${a.numberInSurah}" onclick="NoorAudio.play(${sn},${a.numberInSurah})">${window.NoorApp.icon('play', 16)} استماع</button>
+                <button class="btn btn-outline ayah-act" type="button" onclick="NoorQuran.toggleTafsir(${sn},${a.numberInSurah})">${window.NoorApp.icon('bookOpen', 16)} تفسير</button>
+                <button class="btn btn-outline ayah-act ${isFav ? 'active' : ''}" type="button" aria-pressed="${isFav}" onclick="NoorQuran.toggleFav('${key}',this)">${window.NoorApp.icon(isFav ? 'starFilled' : 'star', 16)} ${isFav ? 'محفوظة' : 'مفضلة'}</button>
+                <button class="btn btn-outline ayah-act" type="button" aria-label="نسخ نص الآية ${a.numberInSurah}" onclick="NoorQuran.copyAyah(${sn},${a.numberInSurah})">${window.NoorApp.icon('copy', 16)} نسخ</button>
+                <button class="btn btn-outline ayah-act" type="button" aria-label="مشاركة الآية ${a.numberInSurah}" onclick="NoorQuran.shareAyah(${sn},${a.numberInSurah})">${window.NoorApp.icon('share', 16)} مشاركة</button>
+                <button class="btn btn-outline ayah-act ayah-more-btn ${isFav ? 'active' : ''}" id="more-btn-${sn}-${a.numberInSurah}" data-muta="${simRefs.length ? 1 : 0}" type="button" aria-label="خيارات إضافية للآية ${a.numberInSurah}: تكرار وملاحظة ومتشابهات وصورة" onclick="NoorQuran.openAyahSheet(${sn},${a.numberInSurah},this)">${moreIcon}المزيد ⋯</button>
               </div>
               <div id="tafsir-${sn}-${a.numberInSurah}" class="tafsir-box" hidden></div>
               <div id="muta-${sn}-${a.numberInSurah}" class="muta-box" hidden></div>

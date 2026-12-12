@@ -84,7 +84,7 @@
         ? cat.array[((daySeed() + pick) % cat.array.length + cat.array.length) % cat.array.length] : null;
       const foot = cat && cat.footnotes && cat.footnotes.length
         ? '<details class="mood-source"><summary>مصدر الدعاء وتخريجه</summary><p class="mut">' +
-          cat.footnotes.map(esc).join('<br>') + ' — من حصن المسلم، باب «' + esc(cat.category) + '».</p></details>'
+          cat.footnotes.map(function (f) { return window.NoorSearch.displayHtml(f); }).join('<br>') + ' — من حصن المسلم، باب «' + esc(cat.category) + '».</p></details>'
         : '<p class="mut mood-source">الدعاء من حصن المسلم، باب «' + esc(cat ? cat.category : '') + '».</p>';
       app.innerHTML = html +
         '<div class="card mood-card">' +
@@ -95,7 +95,7 @@
             ref[0] + '-' + ref[1] + '\')">اقرأ في سياقها</button></div>' +
         '</div>' +
         (dua ? '<div class="card mood-card"><b>دعاء مأثور</b>' +
-          '<p class="mood-dua">' + esc(dua.text) + '</p>' + foot +
+          '<p class="mood-dua">' + window.NoorSearch.displayHtml(dua.text) + '</p>' + foot +
           '<div class="actions-row"><button class="btn btn-outline hm-sm-btn" type="button" ' +
           'onclick="NoorMood.copyDua()">انسخ الدعاء</button>' +
           '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'adhkar\',\'' +
@@ -115,7 +115,7 @@
     open: function (id) { pick = 0; window.NoorApp.go('mood', id); },
     again: function (id) { pick += 1; renderMood(id); },
     copyDua: function () {
-      if (window.NoorMood._dua && window.NoorApp.copyText) window.NoorApp.copyText(window.NoorMood._dua);
+      if (window.NoorMood._dua && window.NoorApp.copyText) window.NoorApp.copyText(window.NoorSearch.tidyPunct(window.NoorMood._dua));
     },
     _dua: ''
   };

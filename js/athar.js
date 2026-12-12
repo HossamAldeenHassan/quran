@@ -183,13 +183,13 @@
       } else if (ctx.step === 1) {
         stepBody = tafsirText
           ? '<p class="mut" style="margin-top:0">فهم الآية من مصدره الموثّق، لا من عندنا:</p>' +
-            '<div class="athar-tafsir">' + esc(tafsirText) + '</div>' +
+            '<div class="athar-tafsir">' + window.NoorSearch.displayHtml(tafsirText) + '</div>' +
             '<div class="mut" style="margin-top:8px">المصدر: التفسير الميسّر – مجمع الملك فهد لطباعة المصحف الشريف (مدمج محليًا، يعمل دون إنترنت)</div>'
           : '<p class="mut" style="margin-top:0">تفسير هذه الآية غير متاح في بيانات التفسير الميسّر المحلية، فلا نعرض شرحًا من عندنا. يمكنك فتحها في المصحف وقراءة سياقها.</p>';
       } else if (ctx.step === 2) {
         stepBody =
           '<p class="mut" style="margin-top:0">خطوة عملية واحدة مقترحة لليوم، مستوحاة من معنى الآية — ليست حكمًا شرعيًا:</p>' +
-          '<div class="athar-action">' + esc(entry.action) + '</div>' +
+          '<div class="athar-action">' + window.NoorSearch.displayHtml(entry.action) + '</div>' +
           '<label class="athar-done"><input type="checkbox" id="athar-done" ' + (rec && rec.done ? 'checked' : '') +
           ' onchange="NoorAthar.toggleDone(this.checked)"> أتممت خطوة اليوم</label>';
       } else {

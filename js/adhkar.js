@@ -737,7 +737,7 @@
     out += ev(n.hadith_evidence, 'الدليل من السنة');
     if (Array.isArray(n.sources) && n.sources.length) {
       out += '<div class="name-evidence"><b>مصادر الشرح</b>' + n.sources.map(function (x) {
-        return '<div>' + escapeHtml(x) + '</div>';
+        return '<div>' + dh(x) + '</div>';
       }).join('') + '</div>';
     }
     if (n.book_reference && n.book_reference.page) {

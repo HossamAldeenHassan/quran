@@ -1,4 +1,4 @@
-const CACHE_STATIC = 'noor-static-v73';
+const CACHE_STATIC = 'noor-static-v75';
 const CACHE_DATA = 'noor-data-v6';
 // Audio cache name intentionally unchanged: bumping it would delete
 // every recitation the user has already downloaded.
@@ -12,6 +12,7 @@ const PRECACHE_URLS = [
   './manifest.json',
   './lib/adhan.umd.min.js',
   './js/search.js',
+  './js/backup.js',
   './js/playback-machine.js',
   './js/audio.js',
   './js/quran.js',

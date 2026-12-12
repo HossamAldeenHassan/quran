@@ -166,13 +166,70 @@
     return hits;
   }
 
+  let tafsirIndex = null;
+  let tafsirIndexPromise = null;
+
+  async function buildTafsirIndex() {
+    if (tafsirIndex) return tafsirIndex;
+    if (tafsirIndexPromise) return tafsirIndexPromise;
+    tafsirIndexPromise = (async () => {
+      const res = await fetch('./data/tafsir-muyassar.json');
+      if (!res.ok) throw new Error('tafsir fetch ' + res.status);
+      const data = await res.json();
+      const out = [];
+      const seen = new Set();
+      for (const s in data.surahs) {
+        for (const a in data.surahs[s]) {
+          const text = String(data.surahs[s][a] || '');
+          /* Muyassar explains groups of ayahs with one repeated text:
+             index each distinct text once, at its first ayah. */
+          const dedupeKey = s + '|' + text;
+          if (seen.has(dedupeKey)) continue;
+          seen.add(dedupeKey);
+          out.push({ surah: +s, ayah: +a, text, norm: normalizeArabic(text) });
+        }
+      }
+      tafsirIndex = out;
+      return out;
+    })();
+    try { return await tafsirIndexPromise; }
+    catch (e) { tafsirIndexPromise = null; throw e; }
+  }
+
+  async function searchTafsir(query, limit = 30) {
+    const qNorm = normalizeArabic(query);
+    if (qNorm.length < 3) return [];
+    const idx = await buildTafsirIndex();
+    const hits = [];
+    let total = 0;
+    for (const e of idx) {
+      if (e.norm.includes(qNorm)) {
+        total++;
+        if (hits.length < limit) {
+          /* Snippet centred on the match (normalized offset mapped
+             back approximately by ratio — display only). */
+          const at = e.norm.indexOf(qNorm);
+          const ratio = e.norm.length ? at / e.norm.length : 0;
+          const start = Math.max(0, Math.floor(ratio * e.text.length) - 80);
+          const snippet = e.text.slice(start, start + 240);
+          hits.push({
+            surah: e.surah, ayah: e.ayah, snippet,
+            highlighted: wrapSalla(highlightArabic(tidyPunct(snippet), query))
+          });
+        }
+      }
+    }
+    hits.total = total;
+    return hits;
+  }
+
   async function runGlobalSearch() {
     const input = document.getElementById('global-q');
     const out = document.getElementById('global-out');
     if (!input || !out) return;
     const query = input.value.trim();
     if (!query) {
-      out.innerHTML = '<div class="card mut">اكتب كلمة أو جملة للبحث في القرآن الكريم والأذكار والأحاديث المحفوظة.</div>';
+      out.innerHTML = '<div class="card mut">اكتب كلمة أو جملة للبحث في القرآن الكريم والتفسير الميسّر والأذكار والأحاديث المحفوظة.</div>';
       return;
     }
     const qNorm = normalizeArabic(query);
@@ -194,6 +251,23 @@
         : '<div class="card mut">لا توجد نتائج مطابقة في القرآن الكريم.</div>';
     } catch (e) {
       html += `<div class="card mut">تعذّر البحث في القرآن: ${escapeHtml(e.message)}</div>`;
+    }
+
+    try {
+      if (qNorm.length >= 3) {
+        const tHits = await searchTafsir(query, 20);
+        const tTotal = typeof tHits.total === 'number' ? tHits.total : tHits.length;
+        html += `<h3>التفسير الميسّر (${window.NoorApp.N(tTotal)} نتيجة${tTotal > tHits.length ? ' — تُعرض أول ' + window.NoorApp.N(tHits.length) : ''})</h3>`;
+        html += tHits.length
+          ? tHits.map(m => `
+              <div class="card" onclick="NoorApp.go('quran','${m.surah}-${m.ayah}')" style="cursor:pointer">
+                <div>${m.highlighted}…</div>
+                <div class="mut">سورة ${window.NoorApp.N(m.surah)} · الآية ${window.NoorApp.N(m.ayah)} · التفسير الميسّر – مجمع الملك فهد</div>
+              </div>`).join('')
+          : '<div class="card mut">لا توجد نتائج مطابقة في التفسير الميسّر.</div>';
+      }
+    } catch (e) {
+      html += `<div class="card mut">تعذّر البحث في التفسير الميسّر.</div>`;
     }
 
     try {
@@ -248,7 +322,7 @@
           <a class="btn btn-outline" href="./tarteel-test.html?mode=finder">البحث بالصوت</a>
         </div>
       </div>
-      <div id="global-out"><div class="card mut">ابحث في آيات القرآن الكريم (6,236 آية) والأذكار والأحاديث بدون الحاجة للتشكيل أو الهمزات.</div></div>
+      <div id="global-out"><div class="card mut">ابحث في آيات القرآن الكريم (6,236 آية) والتفسير الميسّر والأذكار والأحاديث بدون الحاجة للتشكيل أو الهمزات.</div></div>
     `;
     if (initialQuery) runGlobalSearch();
   }
@@ -262,6 +336,7 @@
     displayHtml,
     buildQuranIndex,
     searchQuran,
+    searchTafsir,
     renderGlobalSearch,
     runGlobalSearch
   };

@@ -1,6 +1,6 @@
 {
   "name": "noor-al-islam",
-  "version": "1.8.3",
+  "version": "1.9.0",
   "private": true,
   "description": "نور الإسلام – Noor Al Islam Offline-First Islamic & Quran App (PWA + Android APK)",
   "scripts": {
@@ -13,8 +13,10 @@
     "@capacitor/android": "^6.1.2",
     "@capacitor/app": "^6.0.1",
     "@capacitor/core": "^6.1.2",
+    "@capacitor/filesystem": "^6.0.4",
     "@capacitor/local-notifications": "^6.1.1",
-    "@capacitor/preferences": "^6.0.2"
+    "@capacitor/preferences": "^6.0.2",
+    "@capacitor/share": "^6.0.4"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.1.2"

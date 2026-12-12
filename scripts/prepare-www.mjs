@@ -34,8 +34,12 @@ if (fs.existsSync(dataDir)) {
   }
 }
 
-const align = path.join(ROOT, 'data', 'align', 'Alafasy_128kbps.json');
-if (fs.existsSync(align)) fs.copyFileSync(align, path.join(WWW, 'data', 'align', 'Alafasy_128kbps.json'));
+const alignDir = path.join(ROOT, 'data', 'align');
+if (fs.existsSync(alignDir)) {
+  for (const f of fs.readdirSync(alignDir)) {
+    if (f.endsWith('.json')) fs.copyFileSync(path.join(alignDir, f), path.join(WWW, 'data', 'align', f));
+  }
+}
 
 for (const d of ['js', 'fonts', 'lib', 'assets', 'audio']) {
   const src = path.join(ROOT, d);
