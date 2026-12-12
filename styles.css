@@ -1360,7 +1360,7 @@ input[type="range"]::-moz-range-track {
   border:0;border-radius:24px;overflow:hidden;text-align:start;font-family:inherit;
   box-shadow:0 14px 34px rgba(20,14,40,.22);cursor:pointer;
 }
-.ph-home{height:200px}
+.ph-home{height:240px}
 .ph[data-sky="fajr"]{--sky:linear-gradient(180deg,#131a3f 0%,#2a2358 42%,#5b3a63 72%,#a86a5c 100%);--stx:#ffffff;--ssub:#eef2ff;--spill:rgba(12,15,40,.46);--sback:rgba(18,14,44,.95);--sfront:#0a0e26}
 .ph[data-sky="sunrise"]{--sky:linear-gradient(180deg,#8fc9e8 0%,#f6d9a0 52%,#f2936a 100%);--stx:#2b190a;--ssub:#2b190a;--spill:rgba(255,250,240,.72);--sback:rgba(120,74,46,.9);--sfront:#5c3220}
 .ph[data-sky="day"]{--sky:linear-gradient(180deg,#57a9d6 0%,#93cfe8 55%,#dff0f7 100%);--stx:#09222e;--ssub:#0d2c3b;--spill:rgba(255,255,255,.72);--sback:rgba(86,140,164,.9);--sfront:rgba(40,86,108,.95)}
@@ -1388,8 +1388,9 @@ input[type="range"]::-moz-range-track {
 .ph-lbl{font-size:.78rem;font-weight:700;color:var(--ssub)}
 .ph-nm{font-size:1.3rem;font-weight:700;margin:2px 0 8px;line-height:1.2}
 .ph-home .ph-nm{font-size:1.08rem;margin:1px 0 6px}
-.ph-pills{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.ph-pill{display:inline-block;white-space:nowrap;font-size:.78rem;font-weight:700;color:var(--ssub);background:var(--spill);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:4px 11px;font-variant-numeric:tabular-nums;unicode-bidi:isolate}
+.ph-block{min-width:0}
+.ph-pills{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}
+.ph-pill{display:inline-block;max-width:100%;white-space:normal;line-height:1.5;text-align:center;font-size:.78rem;font-weight:700;color:var(--ssub);background:var(--spill);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:4px 11px;font-variant-numeric:tabular-nums;unicode-bidi:isolate}
 .ph-time{font-size:clamp(1.9rem,11vw,2.7rem);font-weight:700;line-height:1;letter-spacing:-1px;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;white-space:nowrap;flex:0 0 auto}
 .ph-time bdi{white-space:nowrap}
 /* «ص/م» must never wrap under the hero time on narrow screens: the
@@ -2506,6 +2507,31 @@ body.dark[data-accent="rose"] { --accent: #fecdd3; }
 .update-banner-x{min-width:44px;padding-inline:10px;font-size:1.15rem;line-height:1}
 @media (min-width:900px){
   .update-banner{bottom:16px}
+}
+
+/* تنزيل التحديث داخل التطبيق: شريط تقدّم فوق البانر بقليل */
+.update-progress{
+  position:fixed;inset-inline:12px;
+  bottom:calc(84px + env(safe-area-inset-bottom));
+  z-index:46;display:grid;gap:8px;
+  background:var(--surface);color:var(--text);
+  border:1px solid var(--gold);border-radius:16px;
+  padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.28);
+  max-width:640px;margin-inline:auto;
+}
+.update-progress-sub{font-size:.88rem}
+.update-progress-track{height:8px;border-radius:999px;overflow:hidden;background:var(--border)}
+.update-progress-bar{height:100%;width:0;border-radius:999px;background:var(--gold);transition:width .25s linear}
+.update-progress-bar.is-indeterminate{width:35%!important;animation:update-progress-slide 1.4s ease-in-out infinite}
+@keyframes update-progress-slide{
+  0%{transform:translateX(-100%)}
+  100%{transform:translateX(300%)}
+}
+.update-progress-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.update-progress-pct{font-variant-numeric:tabular-nums;font-size:.9rem;color:var(--muted)}
+.update-progress-row .btn{min-height:40px}
+@media (min-width:900px){
+  .update-progress{bottom:16px}
 }
 
 /* ماذا أفعل اليوم؟ — خطة الحفظ (سبق/سبقي/منزل) */

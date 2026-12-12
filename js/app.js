@@ -1356,14 +1356,16 @@
               '<div class="ph-hij"><bdi>' + hijriStr + '</bdi></div></div>' +
             '<div class="ph-qib"><div class="ph-deg">القبلة ' + (homeQibla === null ? '—' : '<bdi dir="ltr">' + N(String(homeQibla)) + '°</bdi>') + '</div></div>' +
           '</div>' +
-          '<div class="ph-mid">' +
-            '<div><div class="ph-lbl">الصلاة القادمة</div>' +
-              '<div class="ph-nm" id="home-np-name">' + (nextPrayer ? (nextPrayer.displayName || nextPrayer.name) : 'مواقيت الصلاة') + '</div>' +
-              '<div class="ph-pills">' +
-                '<div class="ph-pill" id="home-np-cd">' + (nextPrayer ? (nextPrayer.elapsed ? '<bdi>' + N(nextPrayer.elapsed.text) + '</bdi>' : 'باقي <bdi>' + nextPrayer.countdownShort + '</bdi>') : 'عرض المواقيت') + '</div>' +
-                (homeSunrise ? '<div class="ph-pill">الشروق <bdi dir="ltr">' + N(homeSunrise) + '</bdi></div>' : '') +
-              '</div></div>' +
-            '<div class="ph-time" id="home-np-time">' + (nextPrayer ? '<bdi dir="ltr">' + N(nextPrayer.time) + '</bdi>' : '') + '</div>' +
+          '<div class="ph-block">' +
+            '<div class="ph-mid">' +
+              '<div><div class="ph-lbl">الصلاة القادمة</div>' +
+                '<div class="ph-nm" id="home-np-name">' + (nextPrayer ? (nextPrayer.displayName || nextPrayer.name) : 'مواقيت الصلاة') + '</div></div>' +
+              '<div class="ph-time" id="home-np-time">' + (nextPrayer ? '<bdi dir="ltr">' + N(nextPrayer.time) + '</bdi>' : '') + '</div>' +
+            '</div>' +
+            '<div class="ph-pills">' +
+              '<div class="ph-pill" id="home-np-cd">' + (nextPrayer ? N(nextPrayer.statusText || ('باقي ' + nextPrayer.countdownShort)) : 'عرض المواقيت') + '</div>' +
+              (homeSunrise ? '<div class="ph-pill">الشروق <bdi dir="ltr">' + N(homeSunrise) + '</bdi></div>' : '') +
+            '</div>' +
           '</div>' +
         '</div>' +
         kaabaSvg +
