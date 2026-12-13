@@ -36,6 +36,17 @@
     ['duha', 'صلاة الضحى'],
     ['witr', 'الوتر قبل النوم']
   ];
+  // السنن الرواتب المؤكدة (12 ركعة): قبل الفجر 2، قبل الظهر 4
+  // وبعده 2، بعد المغرب 2، بعد العشاء 2. متابعة اختيارية هادئة:
+  // لا تدخل سلسلة الصلوات ولا نسب الفرائض، وتدخل النسخة الاحتياطية.
+  const RAWATIB = [
+    ['fajr-before', 'قبل الفجر', 2],
+    ['dhuhr-before', 'قبل الظهر', 4],
+    ['dhuhr-after', 'بعد الظهر', 2],
+    ['maghrib-after', 'بعد المغرب', 2],
+    ['isha-after', 'بعد العشاء', 2]
+  ];
+  const RAWATIB_TOTAL_RAKAH = 12;
   const MAX_GOALS = 30;
   const MAX_DAYS = 800;
   const MAX_QADA = 100000;
@@ -127,11 +138,18 @@
             if (/^[a-z0-9][a-z0-9-]{0,39}$/.test(id) && d.g[id] === true) g[id] = true;
           });
         }
+        const r = {};
+        if (d.r && typeof d.r === 'object' && !Array.isArray(d.r)) {
+          RAWATIB.forEach(function (rw) {
+            if (d.r[rw[0]] === true) r[rw[0]] = true;
+          });
+        }
         // يوم العذر يبقى محفوظًا ولو بلا علامات: هو نفسه المعلومة،
         // ولا يُحفظ معه أي سبب أو تفصيل.
         const rec = { p: p, g: g };
+        if (Object.keys(r).length) rec.r = r;
         if (d.x === true) rec.x = true;
-        if (Object.keys(p).length || Object.keys(g).length || rec.x) out.days[k] = rec;
+        if (Object.keys(p).length || Object.keys(g).length || Object.keys(r).length || rec.x) out.days[k] = rec;
       });
     }
     if (raw.qada && typeof raw.qada === 'object' && !Array.isArray(raw.qada)) {
@@ -154,12 +172,13 @@
   }
 
   function dayRecord(dateKey) {
-    return store().days[dateKey] || { p: {}, g: {} };
+    return store().days[dateKey] || { p: {}, g: {}, r: {} };
   }
 
   function saveDay(dateKey, rec) {
     const w = store();
-    if (Object.keys(rec.p).length || Object.keys(rec.g).length || rec.x === true) w.days[dateKey] = rec;
+    if (Object.keys(rec.p).length || Object.keys(rec.g).length ||
+        (rec.r && Object.keys(rec.r).length) || rec.x === true) w.days[dateKey] = rec;
     else delete w.days[dateKey];
     window.NoorApp.sv();
   }
@@ -185,6 +204,14 @@
     return PRAYERS.filter(function (pr) { return PRAYED[rec.p[pr[0]]]; }).length;
   }
 
+  function dayRawatib(rec) {
+    let items = 0, rakah = 0;
+    RAWATIB.forEach(function (rw) {
+      if (rec.r && rec.r[rw[0]] === true) { items++; rakah += rw[2]; }
+    });
+    return { items: items, rakah: rakah };
+  }
+
   function dayGoalsDone(rec, goals) {
     return goals.filter(function (g) { return rec.g[g.id] === true; }).length;
   }
@@ -192,7 +219,8 @@
   function isActiveDay(dateKey) {
     const rec = store().days[dateKey];
     if (!rec) return false;
-    return dayPrayedCount(rec) > 0 || Object.keys(rec.g).length > 0;
+    return dayPrayedCount(rec) > 0 || Object.keys(rec.g).length > 0 ||
+      (rec.r && Object.keys(rec.r).length > 0);
   }
 
   // سلسلة رحيمة: نمشي للخلف من اليوم (أو أمس إن كان اليوم بلا نشاط
@@ -235,7 +263,7 @@
   function rangeStats(daysBack) {
     const w = store();
     const today = todayKey();
-    let prayed = 0, ontime = 0, missed = 0, goalsDone = 0, activeDays = 0, excusedDays = 0;
+    let prayed = 0, ontime = 0, missed = 0, goalsDone = 0, activeDays = 0, excusedDays = 0, rawatibItems = 0, rawatibRakah = 0;
     const perPrayer = {};
     PRAYERS.forEach(function (pr) { perPrayer[pr[0]] = { prayed: 0, ontime: 0, missed: 0 }; });
     for (let i = 0; i < daysBack; i++) {
@@ -251,6 +279,9 @@
         if (st === 'missed') { missed++; perPrayer[pr[0]].missed++; }
       });
       goalsDone += dayGoalsDone(rec, w.goals);
+      const rw = dayRawatib(rec);
+      rawatibItems += rw.items;
+      rawatibRakah += rw.rakah;
     }
     const countedDays = Math.max(0, daysBack - excusedDays);
     const prayerSlots = countedDays * PRAYERS.length;
@@ -264,6 +295,8 @@
       missed: missed,
       prayerPct: prayerSlots ? Math.round((prayed / prayerSlots) * 100) : 0,
       goalsDone: goalsDone,
+      rawatibItems: rawatibItems,
+      rawatibRakah: rawatibRakah,
       goalPct: goalSlots ? Math.round((goalsDone / goalSlots) * 100) : 0,
       activeDays: activeDays,
       perPrayer: perPrayer
@@ -286,6 +319,24 @@
     }).join('');
     return '<div class="prayer-circles" role="group" aria-label="حالات صلوات اليوم">' + circles + '</div>' +
       '<p class="mut calm-hint">اضغط الدائرة للتبديل: في وقتها ← متأخرة ← قضاء ← فاتتني ← إلغاء.</p>';
+  }
+
+  function rawatibHtml(dateKey) {
+    const rec = dayRecord(dateKey);
+    const done = dayRawatib(rec);
+    const chips = RAWATIB.map(function (rw) {
+      const isDone = !!(rec.r && rec.r[rw[0]] === true);
+      return '<button type="button" class="rawatib-chip' + (isDone ? ' done' : '') +
+        '" aria-pressed="' + isDone + '" aria-label="راتبة ' + rw[1] + ' ' + N(rw[2]) +
+        ' ركعات' + (isDone ? ': صلّيتها' : '') + '" onclick="NoorWorship.toggleRawatib(\'' +
+        dateKey + '\',\'' + rw[0] + '\')">' + (isDone ? '✓ ' : '') + rw[1] +
+        ' · ' + N(rw[2]) + '</button>';
+    }).join('');
+    return '<div class="card calm-card"><div class="row"><b>السنن الرواتب</b>' +
+      '<span class="mut"><bdi dir="ltr">' + N(done.rakah) + ' / ' + N(RAWATIB_TOTAL_RAKAH) +
+      '</bdi> ركعة</span></div>' +
+      '<div class="rawatib-chips" role="group" aria-label="السنن الرواتب المؤكدة">' + chips + '</div>' +
+      '<p class="mut calm-hint">قبل الفجر ركعتان، وقبل الظهر أربع وبعده ركعتان، وبعد المغرب ركعتان، وبعد العشاء ركعتان. اضغط ما صلّيته.</p></div>';
   }
 
   function goalsHtml(dateKey) {
@@ -411,6 +462,7 @@
       '<div class="card calm-card"><b>صلوات ' + (isToday ? 'اليوم' : 'ذلك اليوم') + '</b>' +
         prayerRowsHtml(dateKey) +
       '</div>' +
+      rawatibHtml(dateKey) +
       '<div class="card calm-card"><b>أهداف اليوم</b>' +
         (excused ? '<p class="mut" style="margin:4px 0 0">موقوفة بالعذر اليوم، دون ضغط.</p>' : '') +
         '<div style="margin-top:8px">' + goalsHtml(dateKey) + '</div>' +
@@ -460,6 +512,7 @@
         '<div class="progress-bar" role="progressbar" aria-label="نسبة صلوات الأسبوع" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + week.prayerPct + '"><div class="progress-fill" style="width:' + week.prayerPct + '%"></div></div>' +
         '<div class="row worship-stat-row"><span>في وقتها</span><span>' + N(week.ontime) + '</span></div>' +
         '<div class="row worship-stat-row"><span>أهداف منجزة</span><span><bdi dir="ltr">' + N(week.goalsDone) + '</bdi> (' + N(week.goalPct) + '%)</span></div>' +
+        '<div class="row worship-stat-row"><span>سنن رواتب</span><span><bdi dir="ltr">' + N(week.rawatibRakah) + ' / ' + N(RAWATIB_TOTAL_RAKAH * week.countedDays) + '</bdi> ركعة</span></div>' +
       '</div>' +
       '<div class="card">' +
         '<div class="row"><b>آخر 30 يومًا</b><span class="mut">أيام نشطة ' + N(month.activeDays) + ' من 30</span></div>' +
@@ -467,6 +520,7 @@
         '<div class="progress-bar" role="progressbar" aria-label="نسبة صلوات الشهر" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + month.prayerPct + '"><div class="progress-fill" style="width:' + month.prayerPct + '%"></div></div>' +
         '<div class="row worship-stat-row"><span>في وقتها</span><span>' + N(month.ontime) + '</span></div>' +
         '<div class="row worship-stat-row"><span>أهداف منجزة</span><span><bdi dir="ltr">' + N(month.goalsDone) + '</bdi> (' + N(month.goalPct) + '%)</span></div>' +
+        '<div class="row worship-stat-row"><span>سنن رواتب</span><span><bdi dir="ltr">' + N(month.rawatibRakah) + ' / ' + N(RAWATIB_TOTAL_RAKAH * month.countedDays) + '</bdi> ركعة</span></div>' +
         '<div style="margin-top:10px"><b>كل صلاة في الشهر</b>' + perPrayerRows + '</div>' +
       '</div>' +
       '<div class="card">' +
@@ -509,6 +563,7 @@
           ? 'اليوم عذر — السلسلة موقوفة لا مكسورة'
           : 'صلوات <bdi dir="ltr">' + N(prayed) + ' / 5</bdi> · أهداف <bdi dir="ltr">' +
             N(goalsDone) + ' / ' + N(w.goals.length) + '</bdi>') +
+        (dayRawatib(rec).rakah > 0 ? ' · رواتب <bdi dir="ltr">' + N(dayRawatib(rec).rakah) + ' / ' + N(RAWATIB_TOTAL_RAKAH) + '</bdi>' : '') +
         (qadaTotal() > 0 ? ' · قضاء متبقٍّ ' + N(qadaTotal()) : '') + '</span>' +
       '</div>' +
       '<div class="worship-board">' + dots + '</div>' +
@@ -542,7 +597,7 @@
     if (!PRAYERS.some(function (p) { return p[0] === prayerId; })) return;
     if (!STATE_LABEL[state]) return;
     const rec = dayRecord(dateKey);
-    const next = { p: Object.assign({}, rec.p), g: Object.assign({}, rec.g) };
+    const next = { p: Object.assign({}, rec.p), g: Object.assign({}, rec.g), r: Object.assign({}, rec.r) };
     if (rec.x === true) next.x = true;
     if (next.p[prayerId] === state) delete next.p[prayerId];
     else next.p[prayerId] = state;
@@ -554,10 +609,22 @@
   function toggleGoal(dateKey, goalId, checked) {
     if (!isDateKey(dateKey) || dateKey > todayKey()) return;
     const rec = dayRecord(dateKey);
-    const next = { p: Object.assign({}, rec.p), g: Object.assign({}, rec.g) };
+    const next = { p: Object.assign({}, rec.p), g: Object.assign({}, rec.g), r: Object.assign({}, rec.r) };
     if (rec.x === true) next.x = true;
     if (checked) next.g[goalId] = true;
     else delete next.g[goalId];
+    saveDay(dateKey, next);
+    renderWorship(dateKey);
+  }
+
+  function toggleRawatib(dateKey, rawatibId) {
+    if (!isDateKey(dateKey) || dateKey > todayKey()) return;
+    if (!RAWATIB.some(function (rw) { return rw[0] === rawatibId; })) return;
+    const rec = dayRecord(dateKey);
+    const next = { p: Object.assign({}, rec.p), g: Object.assign({}, rec.g), r: Object.assign({}, rec.r) };
+    if (rec.x === true) next.x = true;
+    if (next.r[rawatibId] === true) delete next.r[rawatibId];
+    else { next.r[rawatibId] = true; window.NoorApp.vibrate(20); }
     saveDay(dateKey, next);
     renderWorship(dateKey);
   }
@@ -616,7 +683,7 @@
   function toggleExcuse(dateKey) {
     if (!isDateKey(dateKey) || dateKey > todayKey()) return;
     const rec = dayRecord(dateKey);
-    const next = { p: Object.assign({}, rec.p), g: Object.assign({}, rec.g) };
+    const next = { p: Object.assign({}, rec.p), g: Object.assign({}, rec.g), r: Object.assign({}, rec.r) };
     if (rec.x !== true) next.x = true;
     saveDay(dateKey, next);
     window.NoorApp.toast(next.x
@@ -633,7 +700,7 @@
     for (let i = 0; i < n; i++) {
       const key = shiftDateKey(today, -i);
       const rec = dayRecord(key);
-      const next = { p: Object.assign({}, rec.p), g: Object.assign({}, rec.g) };
+      const next = { p: Object.assign({}, rec.p), g: Object.assign({}, rec.g), r: Object.assign({}, rec.r) };
       if (on) next.x = true;
       saveDay(key, next);
     }
@@ -651,6 +718,7 @@
     setPrayer: setPrayer,
     cyclePrayer: cyclePrayer,
     toggleGoal: toggleGoal,
+    toggleRawatib: toggleRawatib,
     addGoalFromInput: addGoalFromInput,
     addPreset: addPreset,
     removeGoal: removeGoal,

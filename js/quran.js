@@ -169,6 +169,33 @@
   // the basmala (verified in data/align: e.g. 112:1 has 4 segments
   // for its 4 post-basmala words), so ON needs no offset and OFF
   // shifts by the 4 basmala words — handled in audio.js.
+  // وضع نطق الكلمة: عند تفعيله تنطق الضغطة على أي كلمة مقطعها
+  // من التلاوة بدل تشغيل الآية. حالة جلسة فقط، لا تُحفظ.
+  let wordTapMode = false;
+  function toggleWordTap(surahNum) {
+    wordTapMode = !wordTapMode;
+    if (!wordTapMode && window.NoorWordAudio) window.NoorWordAudio.stop();
+    window.NoorApp.toast(wordTapMode
+      ? 'وضع نطق الكلمة مفعّل — اضغط أي كلمة لسماع نطقها'
+      : 'أُوقف وضع نطق الكلمة');
+    renderSurah(surahNum);
+  }
+  document.addEventListener('click', function (e) {
+    if (!wordTapMode) return;
+    const w = e.target && e.target.closest ? e.target.closest('.w[data-w]') : null;
+    if (!w) return;
+    const ayahEl = w.closest('[data-surah][data-ayah]');
+    if (!ayahEl) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (window.NoorWordAudio) {
+      window.NoorWordAudio.playWord(
+        Number(ayahEl.getAttribute('data-surah')),
+        Number(ayahEl.getAttribute('data-ayah')),
+        Number(w.getAttribute('data-w')), w);
+    }
+  }, true);
+
   function basmalaSeparated() {
     return !(window.NoorApp && window.NoorApp.S && window.NoorApp.S.basmalaSep === false);
   }
@@ -840,6 +867,33 @@
   /* ---- Surah Reader ---- */
   let currentSurahNum = 1;
 
+  // «عن السورة»: حقائق موثقة من بيانات المصحف المدمجة فقط
+  // (Tanzil 1.1 عبر AlQuran Cloud) — لا مقدمة موضوعية مخترعة.
+  // شرح المعنى مكانه التفسير الميسر تحت كل آية.
+  function surahIntroHtml(s, sn) {
+    const N = window.NoorApp.N;
+    const first = s.ayahs[0];
+    const last = s.ayahs[s.ayahs.length - 1];
+    const sajdaCount = s.ayahs.filter(a => a.sajda).length;
+    const juzRange = first.juz === last.juz
+      ? 'الجزء ' + N(first.juz)
+      : 'من الجزء ' + N(first.juz) + ' إلى الجزء ' + N(last.juz);
+    const pageRange = first.page === last.page
+      ? 'صفحة ' + N(first.page)
+      : 'من صفحة ' + N(first.page) + ' إلى صفحة ' + N(last.page);
+    return '<details class="card calm-disclosure"><summary>عن السورة</summary>' +
+      '<div class="surah-intro-rows">' +
+      '<div class="row"><span>ترتيبها في المصحف</span><b>' + N(sn) + ' من ' + N(114) + '</b></div>' +
+      '<div class="row"><span>نزولها</span><b>' + (s.revelationType === 'Meccan' ? 'مكية' : 'مدنية') + '</b></div>' +
+      '<div class="row"><span>عدد آياتها</span><b>' + N(s.ayahCount) + ' آية</b></div>' +
+      '<div class="row"><span>موضعها</span><b>' + pageRange + ' · ' + juzRange + '</b></div>' +
+      (sajdaCount ? '<div class="row"><span>سجدات التلاوة فيها</span><b>' + N(sajdaCount) + '</b></div>' : '') +
+      (s.englishName ? '<div class="row"><span>اسمها بالإنجليزية</span><b dir="ltr">' + window.NoorSearch.escapeHtml(s.englishName) + '</b></div>' : '') +
+      '</div>' +
+      '<p class="mut calm-hint">هذه بيانات المصحف المدمجة (النص العثماني Tanzil 1.1). لمعنى الآيات ومقاصدها افتح «تفسير» تحت الآية — التفسير الميسر، مجمع الملك فهد.</p>' +
+      '</details>';
+  }
+
   async function renderSurah(surahNum, targetAyah) {
     const app = document.getElementById('app');
     const { S, sv, N } = window.NoorApp;
@@ -902,10 +956,14 @@
               <button class="btn btn-outline" type="button" aria-label="تصغير الخط" onclick="NoorApp.setFontSize((NoorApp.S.fs||24)-2)">${window.NoorApp.icon('zoomOut', 18)} تصغير</button>
               <button class="btn btn-outline" type="button" aria-label="تكبير الخط" onclick="NoorApp.setFontSize((NoorApp.S.fs||24)+2)">${window.NoorApp.icon('zoomIn', 18)} تكبير</button>
               <button class="btn btn-outline" type="button" onclick="NoorApp.toggleTheme()">تبديل المظهر</button>
+              <button class="btn btn-outline ${wordTapMode ? 'active' : ''}" type="button" aria-pressed="${wordTapMode}" onclick="NoorQuran.toggleWordTap(${sn})">${window.NoorApp.icon('play', 18)} نطق كلمة: ${wordTapMode ? 'مفعّل' : 'مغلق'}</button>
             </div>
           </div>
         </div>`;
 
+      const headerExtraHtml =
+        (wordTapMode ? '<div class="card mut" style="padding:10px 14px">وضع نطق الكلمة مفعّل: اضغط أي كلمة لسماع نطقها من تلاوة الآية. التلاوة تعمل بالإنترنت، ونزّل السورة لسماعها دون إنترنت.</div>' : '') +
+        surahIntroHtml(s, sn);
       const basmalaHtml = (basmalaSeparated() && sn !== 1 && sn !== 9)
         ? '<div class="basmala" translate="no">' + BASMALA_TEXT + '</div>'
         : '';
@@ -942,7 +1000,7 @@
         }).join('');
       }
 
-      app.innerHTML = headerHtml + bodyHtml;
+      app.innerHTML = headerHtml + headerExtraHtml + bodyHtml;
       window.NoorAudio.highlightCurrent();
 
       if (targetAyah) {
@@ -1185,11 +1243,11 @@
     const ratio = len > 800 ? 1.42 : len > 400 ? 1.58 : 1.85;
     const maxW = W - 150;
     let fontSize = len > 900 ? 24 : len > 500 ? 30 : len > 260 ? 34 : len > 140 ? 42 : 52;
-    ctx.font = `${fontSize}px UthmanicHafs, Scheherazade, AmiriQuran, serif`;
+    ctx.font = `${fontSize}px 'QuranMarks', UthmanicHafs, Scheherazade, AmiriQuran, serif`;
     let lines = wrapTextLines(ctx, verseStr, maxW);
     while (lines.length * (fontSize * ratio) > 620 && fontSize > 14) {
       fontSize -= 2;
-      ctx.font = `${fontSize}px UthmanicHafs, Scheherazade, AmiriQuran, serif`;
+      ctx.font = `${fontSize}px 'QuranMarks', UthmanicHafs, Scheherazade, AmiriQuran, serif`;
       lines = wrapTextLines(ctx, verseStr, maxW);
     }
 
@@ -1419,6 +1477,12 @@
   function downloadShareCard(surahNum, ayahNum) {
     const canvas = document.getElementById('share-canvas');
     if (!canvas) return;
+    // داخل APK تحميل Blob لا ينتج ملفًا: حفظ/مشاركة أصليان.
+    if (window.NoorShareCard && window.Capacitor &&
+        window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+      window.NoorShareCard.saveCanvasNative(canvas, `noor-ayah-${surahNum}-${ayahNum}.png`, 'آية من القرآن الكريم');
+      return;
+    }
     const a = document.createElement('a');
     a.href = canvas.toDataURL('image/png');
     a.download = `noor-ayah-${surahNum}-${ayahNum}.png`;
@@ -1429,6 +1493,11 @@
   async function shareCardImage(surahNum, ayahNum) {
     const canvas = document.getElementById('share-canvas');
     if (!canvas) return;
+    if (window.NoorShareCard && window.Capacitor &&
+        window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+      window.NoorShareCard.saveCanvasNative(canvas, `noor-ayah-${surahNum}-${ayahNum}.png`, 'آية من القرآن الكريم');
+      return;
+    }
     canvas.toBlob(async blob => {
       if (!blob) return;
       const file = new File([blob], `noor-ayah-${surahNum}-${ayahNum}.png`, { type: 'image/png' });
@@ -2182,6 +2251,7 @@
     playPlaylist,
     toggleFavSurah,
     renderSurah,
+    toggleWordTap,
     toggleTafsir,
     onTafsirEditionChange,
     clearTafsirMemory,

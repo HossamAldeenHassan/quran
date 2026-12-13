@@ -1373,6 +1373,18 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
     @Override
     public void onDisabled(Context context) {
         super.onDisabled(context);
+        // إزالة حجم واحد لا تلغي سلسلة تحديث الأحجام الباقية.
+        try {
+            AppWidgetManager mgr = AppWidgetManager.getInstance(context);
+            Class<?>[] all = {
+                PrayerWidgetProvider.class, PrayerWidgetProviderTall.class,
+                PrayerWidgetProviderStrip.class, PrayerWidgetProviderSquare.class
+            };
+            for (int c = 0; c < all.length; c++) {
+                int[] ids = mgr.getAppWidgetIds(new ComponentName(context, all[c]));
+                if (ids != null && ids.length > 0) return;
+            }
+        } catch (Throwable ignored) {}
         cancelWakeup(context);
     }
 
@@ -1385,7 +1397,8 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
                 || Intent.ACTION_TIME_CHANGED.equals(action)
                 || Intent.ACTION_TIMEZONE_CHANGED.equals(action)
                 || Intent.ACTION_DATE_CHANGED.equals(action)
-                || Intent.ACTION_BOOT_COMPLETED.equals(action)) {
+                || Intent.ACTION_BOOT_COMPLETED.equals(action)
+                || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             requestUpdate(context);
         }
     }
@@ -1433,10 +1446,28 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
             i.setAction(ACTION_UPDATE_WIDGET);
             PendingIntent pi = PendingIntent.getBroadcast(context, 402, i, immutableUpdateFlags());
             am.cancel(pi);
+            PendingIntent pi0 = PendingIntent.getBroadcast(context, 403, i, immutableUpdateFlags());
+            am.cancel(pi0);
         } catch (Exception ignored) {}
     }
 
     private static void scheduleNextWakeup(Context context, long triggerAtMs) {
+        // شبكة أمان متكررة كل 30 دقيقة بطلب مستقل: لو ماتت سلسلة
+        // المنبه الدقيق (قيود بطارية بعض الشركات) يبقى تحديث دوري
+        // يعيد رسم الودجت ويعيد تسليح السلسلة الدقيقة من جديد.
+        try {
+            AlarmManager am0 = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            if (am0 != null) {
+                Intent i0 = new Intent(context, PrayerWidgetProvider.class);
+                i0.setAction(ACTION_UPDATE_WIDGET);
+                PendingIntent pi0 = PendingIntent.getBroadcast(context, 403, i0, immutableUpdateFlags());
+                am0.setInexactRepeating(AlarmManager.RTC_WAKEUP,
+                        System.currentTimeMillis() + 1800000L, 1800000L, pi0);
+            }
+        } catch (Throwable ignored) {}
+        if (triggerAtMs <= System.currentTimeMillis()) {
+            triggerAtMs = System.currentTimeMillis() + PERIODIC_MS;
+        }
         try {
             AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
             if (am == null) return;
@@ -1537,6 +1568,244 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
         updateAll(context, mgr, new int[]{ appWidgetId }, baseForClass(getClass()));
     }
 
+
+    // ===== إعادة حساب المواقيت أصلًا داخل الودجت =====
+    // اللقطة المحفوظة من التطبيق صالحة ليوم واحد فقط؛ إذا لم يُفتح
+    // التطبيق أيامًا تجمد الودجت على مواقيت قديمة. لذلك يحفظ
+    // التطبيق مدخلات الحساب (إحداثيات/منطقة زمنية/طريقة/مذهب)
+    // ويعيد الودجت حساب مواقيت اليوم الحالي بنفسه كل تحديث،
+    // بنفس زوايا الطرق وتعديلاتها في مكتبة Adhan.js داخل التطبيق
+    // وتقريب لأقرب دقيقة. تحقق بمحاكاة JS مطابقة: مواقيت مصر
+    // والعالم العربي مطابقة أو بفارق دقيقة على الأكثر.
+    private static final String[] PRAYER_NAMES = {
+            "الفجر", "الشروق", "الظهر", "العصر", "المغرب", "العشاء" };
+
+    private static double fix360(double a) {
+        a = a % 360.0;
+        return a < 0 ? a + 360.0 : a;
+    }
+
+    // {declinationDeg, equationOfTimeMinutes} at a Julian day (Meeus).
+    private static double[] sunPos(double jd) {
+        double T = (jd - 2451545.0) / 36525.0;
+        double L0 = fix360(280.46646 + T * (36000.76983 + 0.0003032 * T));
+        double M = 357.52911 + T * (35999.05029 - 0.0001537 * T);
+        double e = 0.016708634 - T * (0.000042037 + 0.0000001267 * T);
+        double C = (1.914602 - T * (0.004817 + 0.000014 * T)) * Math.sin(Math.toRadians(M))
+                + (0.019993 - 0.000101 * T) * Math.sin(Math.toRadians(2 * M))
+                + 0.000289 * Math.sin(Math.toRadians(3 * M));
+        double trueLong = L0 + C;
+        double omega = 125.04 - 1934.136 * T;
+        double lambda = trueLong - 0.00569 - 0.00478 * Math.sin(Math.toRadians(omega));
+        double eps0 = 23.0 + (26.0 + (21.448 - T * (46.815 + T * (0.00059 - T * 0.001813))) / 60.0) / 60.0;
+        double eps = eps0 + 0.00256 * Math.cos(Math.toRadians(omega));
+        double decl = Math.toDegrees(Math.asin(
+                Math.sin(Math.toRadians(eps)) * Math.sin(Math.toRadians(lambda))));
+        double y = Math.pow(Math.tan(Math.toRadians(eps / 2.0)), 2);
+        double E = y * Math.sin(Math.toRadians(2 * L0))
+                - 2 * e * Math.sin(Math.toRadians(M))
+                + 4 * e * y * Math.sin(Math.toRadians(M)) * Math.cos(Math.toRadians(2 * L0))
+                - 0.5 * y * y * Math.sin(Math.toRadians(4 * L0))
+                - 1.25 * e * e * Math.sin(Math.toRadians(2 * M));
+        return new double[]{ decl, 4.0 * Math.toDegrees(E) };
+    }
+
+    private static double hourAngleHours(double altDeg, double lat, double decl) {
+        double c = (Math.sin(Math.toRadians(altDeg))
+                - Math.sin(Math.toRadians(decl)) * Math.sin(Math.toRadians(lat)))
+                / (Math.cos(Math.toRadians(decl)) * Math.cos(Math.toRadians(lat)));
+        if (c < -1.0 || c > 1.0) return Double.NaN;
+        return Math.toDegrees(Math.acos(c)) / 15.0;
+    }
+
+    // {fajrAngle, ishaAngle, ishaIntervalMin, adj[6]} per method id,
+    // identical to the app's Adhan.js CalculationMethod presets.
+    private static double[] methodParams(int methodId) {
+        switch (methodId) {
+            case 4: return new double[]{18.5, 0, 90, 0, 0, 0, 0, 0, 0};        // Umm al-Qura
+            case 6: return new double[]{18.2, 18.2, 0, 0, -3, 3, 3, 3, 0};    // Dubai
+            case 7: return new double[]{18, 17.5, 0, 0, 0, 0, 0, 0, 0};       // Kuwait
+            case 8: return new double[]{18, 0, 90, 0, 0, 0, 0, 0, 0};         // Qatar
+            case 3: return new double[]{18, 17, 0, 0, 0, 1, 0, 0, 0};         // MWL
+            case 9: return new double[]{18, 17, 0, 0, -7, 5, 4, 7, 0};        // Turkey
+            case 2: return new double[]{15, 15, 0, 0, 0, 1, 0, 0, 0};         // North America
+            case 1: return new double[]{18, 18, 0, 0, 0, 1, 0, 0, 0};         // Karachi
+            case 5:
+            default: return new double[]{19.5, 17.5, 0, 0, 0, 1, 0, 0, 0};    // Egyptian
+        }
+    }
+
+    // Prayer minutes-from-local-midnight (nearest minute) for a local
+    // date, or null on invalid input. tzOffsetH is the zone offset in
+    // hours on that date (DST-aware, supplied by the caller).
+    private static long[] computeDayMinutes(int year, int month, int day,
+            double lat, double lng, double tzOffsetH, int methodId, boolean hanafi) {
+        if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+        double[] mp = methodParams(methodId);
+        double jdNoon = epochDay(year, month, day) + 2440588.0;
+        double transit = 12.0;
+        for (int i = 0; i < 3; i++) {
+            double jd = jdNoon + (transit - tzOffsetH - 12.0) / 24.0;
+            transit = 12.0 + tzOffsetH - lng / 15.0 - sunPos(jd)[1] / 60.0;
+        }
+        double sunrise = eventHour(jdNoon, tzOffsetH, lng, lat, -0.833, false, 6, 0);
+        double sunset = eventHour(jdNoon, tzOffsetH, lng, lat, -0.833, true, 18, 0);
+        double fajr = eventHour(jdNoon, tzOffsetH, lng, lat, -mp[0], false, 5, 0);
+        double isha = mp[2] > 0 ? sunset + mp[2] / 60.0
+                : eventHour(jdNoon, tzOffsetH, lng, lat, -mp[1], true, 19, 0);
+        double decl = sunPos(jdNoon)[0];
+        double asrAlt = Math.toDegrees(Math.atan(1.0
+                / ((hanafi ? 2.0 : 1.0) + Math.tan(Math.toRadians(Math.abs(lat - decl))))));
+        double asr = eventHour(jdNoon, tzOffsetH, lng, lat, asrAlt, true, 15, 0);
+        if (Double.isNaN(sunrise) || Double.isNaN(sunset) || Double.isNaN(asr)) return null;
+        // High-latitude middle-of-night caps (Adhan.js default rule).
+        double tomorrowSunrise = eventHour(jdNoon, tzOffsetH, lng, lat, -0.833, false, 6, 1) + 24.0;
+        double night = tomorrowSunrise - sunset;
+        double safeFajr = sunrise - night / 2.0;
+        double safeIsha = sunset + night / 2.0;
+        if (Double.isNaN(fajr) || fajr < safeFajr) fajr = safeFajr;
+        if (mp[2] == 0 && (Double.isNaN(isha) || isha > safeIsha)) isha = safeIsha;
+        double[] raw = { fajr, sunrise, transit, asr, sunset, isha };
+        long[] out = new long[6];
+        for (int i = 0; i < 6; i++) out[i] = Math.round(raw[i] * 60.0 + mp[3 + i]);
+        return out;
+    }
+
+    private static double eventHour(double jdNoon, double tzOffsetH, double lng, double lat,
+            double altDeg, boolean after, double approxLocalHour, int dayOffset) {
+        double t = approxLocalHour;
+        for (int i = 0; i < 3; i++) {
+            double jd = jdNoon + dayOffset + (t - tzOffsetH - 12.0) / 24.0;
+            double[] sp = sunPos(jd);
+            double transit = 12.0 + tzOffsetH - lng / 15.0 - sp[1] / 60.0;
+            double ha = hourAngleHours(altDeg, lat, sp[0]);
+            if (Double.isNaN(ha)) return Double.NaN;
+            t = after ? transit + ha : transit - ha;
+        }
+        return t;
+    }
+
+    private static String formatTime12(long minutes) {
+        long m = ((minutes % 1440) + 1440) % 1440;
+        long h24 = m / 60;
+        long mm = m % 60;
+        String suffix = h24 < 12 ? "ص" : "م";
+        long h12 = h24 % 12;
+        if (h12 == 0) h12 = 12;
+        return String.format(java.util.Locale.US, "%02d:%02d %s", h12, mm, suffix);
+    }
+
+    // Days since 1970-01-01 for a civil date (Howard Hinnant's
+    // algorithm) — java.time needs API 26+, the app supports older.
+    private static long epochDay(int y, int m, int d) {
+        int yy = m <= 2 ? y - 1 : y;
+        int era = Math.floorDiv(yy, 400);
+        int yoe = yy - era * 400;
+        int mp = m > 2 ? m - 3 : m + 9;
+        int doy = (153 * mp + 2) / 5 + d - 1;
+        int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        return era * 146097L + doe - 719468L;
+    }
+
+    private static int[] civilFromEpochDay(long z) {
+        z += 719468L;
+        long era = Math.floorDiv(z, 146097L);
+        long doe = z - era * 146097L;
+        long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        long y = yoe + era * 400;
+        long doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        long mp = (5 * doy + 2) / 153;
+        long d = doy - (153 * mp + 2) / 5 + 1;
+        long m = mp < 10 ? mp + 3 : mp - 9;
+        if (m <= 2) y += 1;
+        return new int[]{ (int) y, (int) m, (int) d };
+    }
+
+    // Rebuild today's prayers + tomorrow's Fajr + yesterday's Isha
+    // (for the elapsed phrase before Fajr) from stored calc inputs.
+    // Returns null when inputs are absent/invalid: caller falls back
+    // to the app-written snapshot.
+    private static JSONObject recomputeFromCalc(JSONObject obj, long nowMs) {
+        try {
+            JSONObject calc = obj.optJSONObject("calc");
+            if (calc == null) return null;
+            double lat = calc.optDouble("lat", Double.NaN);
+            double lng = calc.optDouble("lng", Double.NaN);
+            String tzId = calc.optString("tz", "");
+            if (Double.isNaN(lat) || Double.isNaN(lng) || tzId.isEmpty()) return null;
+            int methodId = calc.optInt("methodId", 5);
+            boolean hanafi = "hanafi".equals(calc.optString("madhab", "shafi"));
+            java.util.TimeZone zone = java.util.TimeZone.getTimeZone(tzId);
+            java.util.Calendar cal = java.util.Calendar.getInstance(zone);
+            cal.setTimeInMillis(nowMs);
+            int y = cal.get(java.util.Calendar.YEAR);
+            int mo = cal.get(java.util.Calendar.MONTH) + 1;
+            int d = cal.get(java.util.Calendar.DAY_OF_MONTH);
+            long todayEpochDay = epochDay(y, mo, d);
+
+            JSONObject out = new JSONObject();
+            for (int offset = -1; offset <= 1; offset++) {
+                int[] date = civilFromEpochDay(todayEpochDay + offset);
+                java.util.Calendar noon = java.util.Calendar.getInstance(zone);
+                noon.clear();
+                noon.set(date[0], date[1] - 1, date[2], 12, 0, 0);
+                double tzOff = zone.getOffset(noon.getTimeInMillis()) / 3600000.0;
+                long[] mins = computeDayMinutes(date[0], date[1], date[2],
+                        lat, lng, tzOff, methodId, hanafi);
+                if (mins == null) {
+                    if (offset == 0) return null;
+                    continue;
+                }
+                java.util.Calendar midnight = java.util.Calendar.getInstance(zone);
+                midnight.clear();
+                midnight.set(date[0], date[1] - 1, date[2], 0, 0, 0);
+                long midnightMs = midnight.getTimeInMillis();
+                if (offset == 0) {
+                    JSONArray prayers = new JSONArray();
+                    for (int i = 0; i < 6; i++) {
+                        JSONObject p = new JSONObject();
+                        p.put("name", PRAYER_NAMES[i]);
+                        p.put("time12", formatTime12(mins[i]));
+                        p.put("epochMs", midnightMs + mins[i] * 60000L);
+                        prayers.put(p);
+                    }
+                    out.put("prayers", prayers);
+                } else if (offset == 1) {
+                    out.put("tomorrowFajrTime12", formatTime12(mins[0]));
+                    out.put("tomorrowFajrEpochMs", midnightMs + mins[0] * 60000L);
+                } else {
+                    out.put("prevName", PRAYER_NAMES[5]);
+                    out.put("prevEpochMs", midnightMs + mins[5] * 60000L);
+                }
+            }
+            // Hijri (Umm al-Qura via ICU, API 24+) + Gregorian date line.
+            try {
+                if (Build.VERSION.SDK_INT >= 24) {
+                    android.icu.util.IslamicCalendar ic =
+                            new android.icu.util.IslamicCalendar(
+                                    android.icu.util.TimeZone.getTimeZone(tzId));
+                    ic.setTimeInMillis(nowMs);
+                    String[] hijriMonths = { "محرم", "صفر", "ربيع الأول", "ربيع الآخر",
+                            "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان",
+                            "شوال", "ذو القعدة", "ذو الحجة" };
+                    String[] gregMonths = { "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+                            "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر" };
+                    String[] weekDays = { "الأحد", "الاثنين", "الثلاثاء", "الأربعاء",
+                            "الخميس", "الجمعة", "السبت" };
+                    int hm = ic.get(android.icu.util.Calendar.MONTH);
+                    int hd = ic.get(android.icu.util.Calendar.DAY_OF_MONTH);
+                    int dow = cal.get(java.util.Calendar.DAY_OF_WEEK) - 1;
+                    out.put("dateStr", hd + " " + hijriMonths[Math.max(0, Math.min(11, hm))]
+                            + " · " + weekDays[Math.max(0, Math.min(6, dow))]
+                            + " " + d + " " + gregMonths[mo - 1]);
+                }
+            } catch (Throwable ignored) {}
+            return out;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     private static void updateAll(Context context, AppWidgetManager mgr, int[] appWidgetIds, int base) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE);
         String rawJson = prefs.getString(PREFS_KEY, null);
@@ -1559,6 +1828,21 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
                     String cityName = obj.optString("cityName", "القاهرة");
                     String dateStr = obj.optString("dateStr", "");
                     JSONArray prayers = obj.optJSONArray("prayers");
+                    // إعادة حساب اليوم من مدخلات الحساب إن وجدت، حتى
+                    // لا يتجمد الودجت على لقطة قديمة دون فتح التطبيق.
+                    JSONObject fresh = recomputeFromCalc(obj, nowMs);
+                    if (fresh != null) {
+                        prayers = fresh.optJSONArray("prayers");
+                        if (fresh.has("dateStr")) dateStr = fresh.optString("dateStr", dateStr);
+                        if (fresh.has("tomorrowFajrEpochMs")) {
+                            obj.put("tomorrowFajrTime12", fresh.optString("tomorrowFajrTime12", ""));
+                            obj.put("tomorrowFajrEpochMs", fresh.optLong("tomorrowFajrEpochMs", 0L));
+                        }
+                        if (fresh.has("prevEpochMs")) {
+                            obj.put("prevName", fresh.optString("prevName", ""));
+                            obj.put("prevEpochMs", fresh.optLong("prevEpochMs", 0L));
+                        }
+                    }
 
                     if (prayers != null && prayers.length() >= 1) {
                         if (full) {
@@ -1576,8 +1860,9 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
                         String nextName = "";
                         String nextTime12 = "";
                         long nextEpoch = 0L;
-                        String prevName = "";
-                        long prevEpoch = 0L;
+                        String prevName = obj.optString("prevName", "");
+                        long prevEpoch = obj.optLong("prevEpochMs", 0L);
+                        if (prevEpoch > nowMs) { prevName = ""; prevEpoch = 0L; }
 
                         for (int i = 0; i < prayers.length() && i < 6; i++) {
                             JSONObject p = prayers.getJSONObject(i);
@@ -1671,7 +1956,7 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
             } catch (Throwable ignored) {}
         }
 
-        if (rawJson != null) {
+        if (appWidgetIds != null && appWidgetIds.length > 0) {
             scheduleNextWakeup(context, nextWakeupMs);
         }
     }
@@ -1798,6 +2083,7 @@ const receiverSnippet = `        <receiver
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.DATE_CHANGED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

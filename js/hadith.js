@@ -378,6 +378,7 @@
         '<div class="actions-row">' +
           '<button class="btn btn-outline ' + (fav ? 'active' : '') + '" type="button" aria-pressed="' + fav + '" onclick="NoorHadith.toggleFav(\'' + safeKey + '\',this)">' + (fav ? window.NoorApp.icon('starFilled', 16) + ' محفوظ' : window.NoorApp.icon('star', 16) + ' مفضلة') + '</button>' +
           '<button class="btn btn-outline" type="button" onclick="NoorHadith.copyByKey(\'' + safeKey + '\')">' + window.NoorApp.icon('copy', 16) + ' نسخ</button>' +
+          '<button class="btn btn-outline" type="button" onclick="NoorHadith.shareCardByKey(\'' + safeKey + '\',this)">' + window.NoorApp.icon('image', 16) + ' صورة</button>' +
         '</div>' +
       '</article>'
     );
@@ -436,6 +437,20 @@
     const numLabel = formatHadithNumber(num) +
       (Number.isFinite(Number(num)) && !Number.isInteger(Number(num)) ? ' (رقمه في المصدر ' + num + ')' : '');
     window.NoorApp.copyText(window.NoorSearch.tidyPunct(item.text) + '\n[' + item.sourceAr + ' - حديث رقم ' + numLabel + ']');
+  }
+
+  function shareCardByKey(key, btnEl) {
+    const item = currentList.find(function (h) { return h.ed + ':' + h.hadithnumber === key; }) ||
+      window.NoorApp.S.fav.h.find(function (x) { return typeof x === 'object' && x.k === key; });
+    if (!item || !window.NoorShareCard) return;
+    const num = item.hadithnumber !== undefined && item.hadithnumber !== null ? item.hadithnumber : item.num;
+    window.NoorShareCard.open({
+      kindLabel: 'حديث نبوي',
+      text: window.NoorSearch.tidyPunct(item.text),
+      attribution: item.sourceAr + (item.bookAr ? ' · ' + item.bookAr : '') +
+        ' · حديث رقم ' + window.NoorApp.N(formatHadithNumber(num)),
+      fileName: 'noor-hadith-' + String(key).replace(/[^a-zA-Z0-9-]/g, '-') + '.png'
+    }, btnEl);
   }
 
   function renderFavorites() {
@@ -683,6 +698,7 @@
     filterCurrent: filterCurrent,
     toggleFav: toggleFav,
     copyByKey: copyByKey,
+    shareCardByKey: shareCardByKey,
     renderFavorites: renderFavorites,
     searchCachedHadiths: searchCachedHadiths,
     getOfflineStats: getOfflineStats,

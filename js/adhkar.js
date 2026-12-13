@@ -368,6 +368,7 @@
               '<button class="btn btn-outline" type="button" aria-label="إعادة عدّاد الذكر" onclick="NoorAdhkar.resetDhikr(\'' + k + '\',' + max + ')">' + ic('refresh', 16) + '</button>' +
               '<button class="btn btn-outline" type="button" aria-label="نسخ الذكر" onclick="NoorAdhkar.copyDhikr(' + cat.id + ',' + item.id + ')">' + ic('copy', 16) + '</button>' +
               '<button class="btn btn-outline" type="button" aria-label="مشاركة الذكر" onclick="NoorAdhkar.shareDhikr(' + cat.id + ',' + item.id + ')">' + ic('share', 16) + '</button>' +
+              '<button class="btn btn-outline" type="button" aria-label="بطاقة صورة للذكر" onclick="NoorAdhkar.shareCardDhikr(' + cat.id + ',' + item.id + ',this)">' + ic('image', 16) + '</button>' +
             '</div>' +
             '<button class="btn dhikr-nav-btn" type="button" ' + (hasNext ? '' : 'disabled ') + 'onclick="NoorAdhkar.stepFocus(1)">التالي</button>' +
           '</div>' +
@@ -392,6 +393,7 @@
               '<button class="btn btn-outline" type="button" onclick="NoorAdhkar.resetDhikr(\'' + k + '\',' + max + ')">' + ic('refresh', 16) + ' إعادة</button>' +
               '<button class="btn btn-outline" type="button" onclick="NoorAdhkar.copyDhikr(' + cat.id + ',' + item.id + ')">' + ic('copy', 16) + ' نسخ</button>' +
               '<button class="btn btn-outline" type="button" onclick="NoorAdhkar.shareDhikr(' + cat.id + ',' + item.id + ')">' + ic('share', 16) + ' مشاركة</button>' +
+            '<button class="btn btn-outline" type="button" onclick="NoorAdhkar.shareCardDhikr(' + cat.id + ',' + item.id + ',this)">' + ic('image', 16) + ' صورة</button>' +
             '</div>' +
           '</article>'
         );
@@ -526,6 +528,18 @@
   function shareDhikr(catId, itemId) {
     const item = findDhikr(catId, itemId);
     if (item) window.NoorApp.shareText(window.NoorSearch.tidyPunct(item.text), 'ذكر من حصن المسلم');
+  }
+
+  function shareCardDhikr(catId, itemId, btnEl) {
+    const cat = adhkarData ? adhkarData.find(function (c) { return c.id === catId; }) : null;
+    const item = findDhikr(catId, itemId);
+    if (!item || !window.NoorShareCard) return;
+    window.NoorShareCard.open({
+      kindLabel: 'ذكر',
+      text: window.NoorSearch.tidyPunct(item.text),
+      attribution: 'من حصن المسلم' + (cat ? ' — باب «' + cat.category + '»' : ''),
+      fileName: 'noor-dhikr-' + catId + '-' + itemId + '.png'
+    }, btnEl);
   }
 
   const TASBEEH_PHRASES = [
@@ -919,6 +933,7 @@
     resetDhikr: resetDhikr, openName: openName, closeName: closeName,
     copyDhikr: copyDhikr,
     shareDhikr: shareDhikr,
+    shareCardDhikr: shareCardDhikr,
     renderTasbeeh: renderTasbeeh,
     tapTasbeeh: tapTasbeeh,
     renderNames: renderNames,

@@ -16,6 +16,8 @@
   <meta name="theme-color" content="#0b3d2e">
   <title>اختبر حفظك – نور الإسلام</title>
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="./fonts/scheherazade-new-arabic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./fonts/UthmanicHafs1-Ver09.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./styles.css">
   <script src="./js/tasmie-store.js"></script>
   <script src="./js/worklet-fix.js"></script>
@@ -29,7 +31,7 @@
     .q-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 0.9rem; }
     .q-bar { height: 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; margin-top: 10px; }
     .q-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #d4af37, #14604a); transition: width 0.3s ease; }
-    .q-ayah { font-family: 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; font-size: var(--fs); line-height: 2.25; word-spacing: 0.12em; }
+    .q-ayah { font-family: 'QuranMarks', 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; font-size: var(--fs); line-height: 2.25; word-spacing: 0.12em; }
     .q-word { display: inline-block; padding: 2px 5px; margin: 2px; border-radius: 6px; transition: all 0.15s ease; }
     .q-word.masked { filter: blur(7px); opacity: 0.3; user-select: none; }
     .q-word.ok { background: rgba(31,138,91,0.22); color: var(--primary); font-weight: 700; }
@@ -39,7 +41,7 @@
     body.dark .q-word.ok { color: #8af0bf; }
     body.dark .q-word.err { color: #ff8a80; background: rgba(224,90,74,0.28); }
     body.dark .q-word.err-h { color: #f6dc84; }
-    .opt { display: block; width: 100%; text-align: start; margin-top: 10px; min-height: 52px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-family: 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; font-size: calc(var(--fs) * 0.85); font-weight: 700; padding: 10px 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: all 0.15s ease; }
+    .opt { display: block; width: 100%; text-align: start; margin-top: 10px; min-height: 52px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-family: 'QuranMarks', 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; font-size: calc(var(--fs) * 0.85); font-weight: 700; padding: 10px 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: all 0.15s ease; }
     .opt.correct { background: rgba(31,138,91,0.20); border-color: #1f8a5b; color: var(--primary); }
     .opt.wrong { background: rgba(192,57,43,0.18); border-color: #c0392b; color: #b3261e; }
     .opt:disabled { opacity: 0.85; }
@@ -47,7 +49,7 @@
     body.dark .opt.wrong { color: #ff8a80; }
     .res-big { direction: ltr; font-size: 2.6rem; font-weight: 800; color: var(--accent); text-align: center; margin: 6px 0; }
     .res-sub { text-align: center; color: var(--muted); margin-bottom: 10px; }
-    .rev-row { font-family: 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; border: 1px solid var(--border); background: var(--surface-2); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+    .rev-row { font-family: 'QuranMarks', 'UthmanicHafs', 'Scheherazade', 'AmiriQuran', 'Cairo', serif; border: 1px solid var(--border); background: var(--surface-2); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
     .rev-row b { color: #b3261e; }
     .rev-row s { color: var(--muted); }
     .hint-strip[hidden] { display: none !important; }

@@ -575,6 +575,7 @@
       }
       const tom = calculateForOffset(1);
       const tomFajr = tom && tom.length ? tom[0] : null;
+      const S = window.NoorApp.S;
       const payload = {
         cityName: loc.shortName || loc.name,
         fullLocation: loc.name,
@@ -582,7 +583,18 @@
         updatedAt: Date.now(),
         prayers: prayers,
         tomorrowFajrTime12: tomFajr ? N(tomFajr.time) : '',
-        tomorrowFajrEpochMs: tomFajr ? tomFajr.date.getTime() : 0
+        tomorrowFajrEpochMs: tomFajr ? tomFajr.date.getTime() : 0,
+        // مدخلات الحساب نفسها: الودجت الأصلي يعيد حساب مواقيت كل
+        // يوم بنفسه من هذه القيم، فلا يتجمد على لقطة يوم واحد إذا
+        // لم يُفتح التطبيق أيامًا. اللقطة أعلاه تبقى احتياطًا فقط
+        // لنسخة ودجت أقدم أو مدخلات ناقصة.
+        calc: {
+          lat: loc.lat,
+          lng: loc.lng,
+          tz: getTz(),
+          methodId: Number(S.m || 5),
+          madhab: S.madhab === 'hanafi' ? 'hanafi' : 'shafi'
+        }
       };
       prefs.set({
         key: 'noor_widget_prayer_v1',
@@ -624,45 +636,6 @@
     if (mins === 2) return name + ' قبل دقيقتين';
     if (mins <= 10) return name + ' قبل ' + mins + ' دقائق';
     return name + ' قبل ' + mins + ' دقيقة';
-  }
-
-  /* ===== صياغة المدة بالعربية =====
-     مفرد / مثنى / جمع ٣-١٠ / مفرد ١١+ — نفس القاعدة للدقائق والساعات والثواني.
-     الأرقام عربية (arDigits) لأن N() في app.js لا تحوّل شيئًا. */
-  const AR_MIN = ['دقيقة', 'دقيقتين', 'دقائق', 'دقيقة'];
-  const AR_HOUR = ['ساعة', 'ساعتين', 'ساعات', 'ساعة'];
-  const AR_SEC = ['ثانية', 'ثانيتين', 'ثوانٍ', 'ثانية'];
-
-  function arUnit(n, forms) {
-    if (n === 1) return forms[0];
-    if (n === 2) return forms[1];
-    if (n >= 3 && n <= 10) return arDigits(n) + ' ' + forms[2];
-    return arDigits(n) + ' ' + forms[3];
-  }
-
-  // «ساعتين و١٥ دقيقة» / «١٠ دقائق» / «٤٥ ثانية»
-  function arSpan(h, m, s) {
-    if (h > 0) {
-      const t = arUnit(h, AR_HOUR);
-      return m > 0 ? t + ' و' + arUnit(m, AR_MIN) : t;
-    }
-    if (m > 0) return arUnit(m, AR_MIN);
-    return arUnit(Math.max(1, s), AR_SEC);
-  }
-
-  /* نص كبسولة كارت الصلاة — مصدر واحد للمقدمة وصفحة المواقيت:
-       قبل الأذان            → «باقي ١٠ دقائق على صلاة الظهر»
-       أول ٣٠ دقيقة بعده     → «صلاة الظهر من ١٠ دقائق»
-       عند الصفر             → «الآن» / «صلاة الظهر الآن»
-     الشروق ليس صلاة: elapsed لا يُحسب له (يُستثنى في getNextPrayerInfo)،
-     ولا يظهر في «الصلاة القادمة». */
-  function statusText(nextName, elapsed, h, m, s, remSec) {
-    if (elapsed) {
-      if (elapsed.minutes <= 0) return 'صلاة ' + elapsed.name + ' الآن';
-      return 'صلاة ' + elapsed.name + ' من ' + arUnit(elapsed.minutes, AR_MIN);
-    }
-    if (remSec <= 0) return 'الآن';
-    return 'باقي ' + arSpan(h, m, s) + ' على صلاة ' + nextName;
   }
 
   function getNextPrayerInfo() {
@@ -712,7 +685,6 @@
       time: next.time,
       countdown: pad(h) + ':' + pad(m) + ':' + pad(s),
       countdownShort: h > 0 ? (arDigits(h) + ' س ' + arDigits(m) + ' د') : (m > 0 ? arDigits(m) + ' د' : arDigits(s) + ' ث'),
-      statusText: statusText(next.name, elapsed, h, m, s, remSec),
       elapsed: elapsed,
       nowParts: now
     };
@@ -1177,14 +1149,18 @@
     const homeNpCd = document.getElementById('home-np-cd');
     const N = window.NoorApp.N;
     const tmEl = document.getElementById('prayer-next-time');
-    if (cdEl) cdEl.innerHTML = N(info.statusText);
+    if (cdEl) cdEl.innerHTML = info.elapsed
+      ? '<bdi>' + N(info.elapsed.text) + '</bdi>'
+      : 'باقي <bdi>' + info.countdownShort + '</bdi>';
     if (nmEl) nmEl.textContent = info.displayName || info.name;
     if (tmEl) tmEl.innerHTML = '<bdi dir="ltr">' + N(info.time) + '</bdi>';
     if (homeEl) homeEl.textContent = 'الصلاة القادمة: ' + (info.displayName || info.name) + ' (' + N(info.time) + ') · ' +
-      N(info.statusText);
+      (info.elapsed ? N(info.elapsed.text) : 'باقي ' + info.countdownShort);
     if (homeNpName) homeNpName.textContent = info.displayName || info.name;
     if (homeNpTime) homeNpTime.innerHTML = '<bdi dir="ltr">' + N(info.time) + '</bdi>';
-    if (homeNpCd) homeNpCd.innerHTML = N(info.statusText);
+    if (homeNpCd) homeNpCd.innerHTML = info.elapsed
+      ? '<bdi>' + N(info.elapsed.text) + '</bdi>'
+      : 'باقي <bdi>' + info.countdownShort + '</bdi>';
     checkNotifications(info.nowParts);
   }
 
@@ -1958,13 +1934,11 @@
             '<div class="ph-qib"><div class="ph-compass"><div class="ph-needle" style="transform:rotate(' + (qDeg === null ? 0 : qDeg) + 'deg)"></div></div>' +
               '<div class="ph-deg">القبلة ' + (qDeg === null ? '—' : '<bdi dir="ltr">' + N(String(qDeg)) + '°</bdi>') + '</div></div>' +
           '</div>' +
-          '<div class="ph-block">' +
-            '<div class="ph-mid">' +
-              '<div><div class="ph-lbl">الصلاة القادمة</div>' +
-                '<div class="ph-nm" id="prayer-next-name">' + (info ? (info.displayName || info.name) : '—') + '</div></div>' +
-              '<div class="ph-time" id="prayer-next-time"><bdi dir="ltr">' + (info ? N(info.time) : '—') + '</bdi></div>' +
-            '</div>' +
-            '<div class="ph-pills"><div class="ph-pill"><span id="prayer-countdown">' + (info ? N(info.statusText) : '—') + '</span></div></div>' +
+          '<div class="ph-mid">' +
+            '<div><div class="ph-lbl">الصلاة القادمة</div>' +
+              '<div class="ph-nm" id="prayer-next-name">' + (info ? (info.displayName || info.name) : '—') + '</div>' +
+              '<div class="ph-pill"><span id="prayer-countdown">' + (info ? (info.elapsed ? '<bdi>' + N(info.elapsed.text) + '</bdi>' : 'باقي <bdi>' + info.countdownShort + '</bdi>') : '—') + '</span></div></div>' +
+            '<div class="ph-time" id="prayer-next-time"><bdi dir="ltr">' + (info ? N(info.time) : '—') + '</bdi></div>' +
           '</div>' +
         '</div>' +
         KAABA_SVG +
