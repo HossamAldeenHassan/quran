@@ -1,3 +1,5 @@
+setup-android-update.js
+
 'use strict';
 
 // يضيف النصف الأصلي (Java) لتحديث التطبيق من داخل نفسه:
@@ -190,45 +192,131 @@ public class ApkUpdaterPlugin extends Plugin {
                     conn.setRequestProperty("User-Agent", "NoorAlIslam-Android");
                     activeConnection = conn;
 
-                    int code = conn.getResponseCode();
-                    if (code < 200 || code >= 300) {
-                        fail(call, "http-" + code, "السيرفر رد بالكود " + code);
-                        return;
-                    }
-                    long total = parseContentLength(conn.getHeaderField("Content-Length"));
-                    in = conn.getInputStream();
-                    out = new FileOutputStream(part);
-
-                    byte[] buf = new byte[BUFFER_SIZE];
+                    long total = 0L;
                     long done = 0L;
                     long lastEmit = 0L;
                     int lastPercent = -1;
-                    int n;
-                    while ((n = in.read(buf)) != -1) {
+                    final int MAX_ATTEMPTS = 3;
+                    int attempt = 0;
+                    byte[] buf = new byte[BUFFER_SIZE];
+
+                    while (true) {
+                        attempt++;
+                        try {
+                            if (attempt > 1) {
+                                conn = (HttpURLConnection) new URL(url).openConnection();
+                                conn.setInstanceFollowRedirects(true);
+                                conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
+                                conn.setReadTimeout(READ_TIMEOUT_MS);
+                                conn.setRequestProperty("Accept", "application/octet-stream");
+                                conn.setRequestProperty("User-Agent", "NoorAlIslam-Android");
+                                if (done > 0L) {
+                                    conn.setRequestProperty("Range", "bytes=" + done + "-");
+                                }
+                                activeConnection = conn;
+                            }
+                            int code = conn.getResponseCode();
+                            if (code == 416) {
+                                break;
+                            }
+                            if (code < 200 || code >= 300) {
+                                fail(call, "http-" + code, "السيرفر رد بالكود " + code);
+                                return;
+                            }
+                            long len = parseContentLength(conn.getHeaderField("Content-Length"));
+                            if (code == 206 && len > 0L) {
+                                total = done + len;
+                            } else if (code != 206) {
+                                if (done > 0L) {
+                                    done = 0L;
+                                }
+                                total = len;
+                            }
+                            in = conn.getInputStream();
+                            out = new FileOutputStream(part, done > 0L);
+                            int n;
+                            while ((n = in.read(buf)) != -1) {
+                                if (cancelled) {
+                                    fail(call, "cancelled", "تم إلغاء التنزيل");
+                                    return;
+                                }
+                                out.write(buf, 0, n);
+                                done += n;
+                                int percent = total > 0L
+                                    ? (int) Math.min(100L, (done * 100L) / total)
+                                    : -1;
+                                long now = SystemClock.elapsedRealtime();
+                                if (now - lastEmit >= PROGRESS_INTERVAL_MS && percent != lastPercent) {
+                                    lastPercent = percent;
+                                    lastEmit = now;
+                                    emitProgress(percent, done, total);
+                                }
+                            }
+                            out.flush();
+                            out.close();
+                            out = null;
+                            in.close();
+                            in = null;
+                        } catch (java.io.IOException ioe) {
+                            if (out != null) {
+                                try { out.close(); } catch (Throwable t) { /* ignore */ }
+                                out = null;
+                            }
+                            if (in != null) {
+                                try { in.close(); } catch (Throwable t) { /* ignore */ }
+                                in = null;
+                            }
+                            if (attempt >= MAX_ATTEMPTS) {
+                                throw ioe;
+                            }
+                        }
                         if (cancelled) {
                             fail(call, "cancelled", "تم إلغاء التنزيل");
                             return;
                         }
-                        out.write(buf, 0, n);
-                        done += n;
-                        int percent = total > 0L
-                            ? (int) Math.min(100L, (done * 100L) / total)
-                            : -1;
-                        long now = SystemClock.elapsedRealtime();
-                        if (now - lastEmit >= PROGRESS_INTERVAL_MS && percent != lastPercent) {
-                            lastPercent = percent;
-                            lastEmit = now;
-                            emitProgress(percent, done, total);
+                        if (total <= 0L) {
+                            // مفيش طول معلن، فمفيش حاجة نقارن بيها: نعتبر الاتصال اللي قفل هو النهاية.
+                            break;
+                        }
+                        if (done >= total) {
+                            break;
+                        }
+                        if (attempt >= MAX_ATTEMPTS) {
+                            break;
                         }
                     }
-                    out.flush();
-                    out.close();
-                    out = null;
-                    in.close();
-                    in = null;
 
-                    if (part.length() <= 0L) {
+                    long got = part.length();
+                    if (got <= 0L) {
                         fail(call, "write-failed", "الملف المنزّل فارغ");
+                        return;
+                    }
+                    // التنزيل المقطوع كان بيفتح شاشة التثبيت بملف ناقص،
+                    // فيرد أندرويد: There was a problem while parsing the package.
+                    if (total > 0L && got < total) {
+                        part.delete();
+                        fail(call, "incomplete", "التنزيل ما اكتملش (" + got + " من " + total + " بايت). جرّب تاني.");
+                        return;
+                    }
+                    // توقيع ZIP: يمنع تثبيت صفحة HTML لو الرابط رجّع صفحة خطأ بدل الملف.
+                    boolean looksApk = false;
+                    java.io.FileInputStream fis = null;
+                    try {
+                        fis = new java.io.FileInputStream(part);
+                        byte[] head = new byte[4];
+                        looksApk = fis.read(head) == 4
+                            && head[0] == 0x50 && head[1] == 0x4B
+                            && head[2] == 0x03 && head[3] == 0x04;
+                    } catch (Throwable t) {
+                        looksApk = false;
+                    } finally {
+                        if (fis != null) {
+                            try { fis.close(); } catch (Throwable t) { /* ignore */ }
+                        }
+                    }
+                    if (!looksApk) {
+                        part.delete();
+                        fail(call, "bad-file", "الملف اللي اتنزّل مش APK صالح. جرّب تاني.");
                         return;
                     }
                     if (!part.renameTo(target)) {
@@ -327,6 +415,22 @@ public class ApkUpdaterPlugin extends Plugin {
             i.setDataAndType(uri, "application/vnd.android.package-archive");
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            // مثبّت الحزم في بعض الأجهزة (سامسونج بالأخص) مش بيورّث إذن
+            // قراءة الـcontent URI من الفلاج لوحده، فيقرا الملف فاضي ويرد
+            // «There was a problem while parsing the package» مع إن الملف
+            // سليم. الحل: نحط الـURI في ClipData كمان ونمنح الإذن صريحًا
+            // لكل تطبيق هيستقبل الـintent.
+            i.setClipData(android.content.ClipData.newRawUri("", uri));
+            try {
+                java.util.List<android.content.pm.ResolveInfo> targets =
+                    getContext().getPackageManager().queryIntentActivities(i, 0);
+                for (int k = 0; k < targets.size(); k++) {
+                    String pkg = targets.get(k).activityInfo.packageName;
+                    try {
+                        getContext().grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } catch (Throwable t) { /* ignore */ }
+                }
+            } catch (Throwable t) { /* ignore */ }
             getContext().startActivity(i);
             JSObject ret = new JSObject();
             ret.put("launched", true);
@@ -517,3 +621,5 @@ fs.writeFileSync(manifestPath, manifestXml, 'utf8');
 console.log(
   'Injected ApkUpdaterPlugin (in-app APK download + install) into: ' + androidRoot
 );
+
+Displaying setup-android-update.js.
