@@ -241,6 +241,20 @@
           if (isDateKey(o.postponed[k])) out.overrides.postponed[k] = o.postponed[k];
         });
       }
+      out.overrides.custom = [];
+      if (Array.isArray(o.custom)) {
+        o.custom.slice(0, 20).forEach(function (t) {
+          if (!t || typeof t !== 'object') return;
+          const title = String(t.title || '').trim().slice(0, 120);
+          if (!title) return;
+          out.overrides.custom.push({
+            id: cleanId(t.id, 40) || ('c' + out.overrides.custom.length),
+            title: title,
+            surah: clampInt(t.surah, 0, 114, 0),
+            done: t.done === true
+          });
+        });
+      }
     }
     out.lastSeenDate = isDateKey(raw.lastSeenDate) ? raw.lastSeenDate : null;
     out.planDone = raw.planDone === true;
@@ -657,6 +671,7 @@
         date: today, hasPlan: false, config: null,
         sabqi: null, manzil: null, sabaq: null,
         totalEstMinutes: 0, restDay: false, shrunk: false,
+        custom: (state.overrides && state.overrides.date === today && state.overrides.custom) || [],
         returnPlan: null, note: 'لا خطة حفظ بعد'
       };
     }
@@ -744,6 +759,7 @@
       sabqi: sabqi, manzil: manzil, sabaq: sabaq,
       totalEstMinutes: total, restDay: restDay, shrunk: shrunk,
       planComplete: planComplete,
+      custom: ov.custom || [],
       returnPlan: state.returnPlan,
       cursor: state.cursor,
       unitsCount: state.units.length,
@@ -852,6 +868,64 @@
     return { ok: true, today: getToday({ date: today }) };
   }
 
+  // ---------- مهام اليوم المخصصة وتحرير اليوم (1.9.5) ----------
+  // اليوم الخفيف لا يقفل الخطة: يمكن إلغاؤه، وإعادة ضبط اليوم
+  // (مسح التخفيف والتأجيلات)، وإضافة مهمة خاصة مثل «قراءة سورة
+  // الفتح» تبقى لليوم فقط ولا تمس جدولة الحفظ.
+  function todayOverrides(state, today) {
+    if (!state.overrides || state.overrides.date !== today) {
+      state.overrides = { date: today, shrink: false, postponed: {}, custom: [] };
+    }
+    if (!Array.isArray(state.overrides.custom)) state.overrides.custom = [];
+    if (!state.overrides.postponed) state.overrides.postponed = {};
+    return state.overrides;
+  }
+  function addCustomTask(title, surah, opts) {
+    const today = (opts && isDateKey(opts.date)) ? opts.date : todayKey();
+    const clean = String(title || '').trim().slice(0, 120);
+    if (!clean) return { ok: false, reason: 'empty-title' };
+    const state = read();
+    const ov = todayOverrides(state, today);
+    if (ov.custom.length >= 20) return { ok: false, reason: 'too-many' };
+    ov.custom.push({
+      id: 'c' + Date.now().toString(36) + ov.custom.length,
+      title: clean, surah: clampInt(surah, 0, 114, 0), done: false
+    });
+    write(state);
+    return { ok: true, today: getToday({ date: today }) };
+  }
+  function toggleCustomTask(id, opts) {
+    const today = (opts && isDateKey(opts.date)) ? opts.date : todayKey();
+    const state = read();
+    const ov = todayOverrides(state, today);
+    const t = ov.custom.filter(function (x) { return x.id === id; })[0];
+    if (!t) return { ok: false, reason: 'unknown-task' };
+    t.done = !t.done;
+    write(state);
+    return { ok: true, done: t.done, today: getToday({ date: today }) };
+  }
+  function removeCustomTask(id, opts) {
+    const today = (opts && isDateKey(opts.date)) ? opts.date : todayKey();
+    const state = read();
+    const ov = todayOverrides(state, today);
+    const before = ov.custom.length;
+    ov.custom = ov.custom.filter(function (x) { return x.id !== id; });
+    if (ov.custom.length === before) return { ok: false, reason: 'unknown-task' };
+    write(state);
+    return { ok: true, today: getToday({ date: today }) };
+  }
+  // إعادة ضبط اليوم: إلغاء اليوم الخفيف والتأجيلات، والمهام
+  // المخصصة تبقى (تُحذف واحدة واحدة إن أراد).
+  function resetToday(opts) {
+    const today = (opts && isDateKey(opts.date)) ? opts.date : todayKey();
+    const state = read();
+    const ov = todayOverrides(state, today);
+    ov.shrink = false;
+    ov.postponed = {};
+    write(state);
+    return { ok: true, today: getToday({ date: today }) };
+  }
+
   // ---------- الإعدادات والنسخ الاحتياطي ----------
   function getSettings() {
     const state = read();
@@ -910,6 +984,10 @@
     completeTask: completeTask,
     postpone: postpone,
     shrinkToday: shrinkToday,
+    addCustomTask: addCustomTask,
+    toggleCustomTask: toggleCustomTask,
+    removeCustomTask: removeCustomTask,
+    resetToday: resetToday,
     getSettings: getSettings,
     setSettings: setSettings,
     exportBlob: exportBlob,

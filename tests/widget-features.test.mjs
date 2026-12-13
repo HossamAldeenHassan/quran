@@ -101,9 +101,9 @@ assert.equal(stats.rawatibRakah, 6, '2 before Fajr + 4 before Dhuhr');
 // --- Version lockstep (update-check.js bumped manually on GitHub) ---
 const pkg = JSON.parse(read('package.json'));
 const ver = JSON.parse(read('version.json'));
-assert.equal(pkg.version, '1.9.3');
+assert.equal(pkg.version, '1.9.5');
 assert.equal(ver.version, pkg.version);
-assert.match(read('sw.js'), /noor-static-v78/);
+assert.match(read('sw.js'), /noor-static-v79/);
 assert.ok(read('index.html').includes('js/share-card.js'));
 assert.ok(read('index.html').includes('js/word-audio.js'));
 

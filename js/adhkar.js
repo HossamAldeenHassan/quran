@@ -146,6 +146,121 @@
     return { catId: cat ? cat.id : 1, label: label, done: done, total: total, pct: pct };
   }
 
+  /* ===== استماع الأذكار (1.9.5) =====
+     قراءة صوتية بصوت الجهاز نفسه (SpeechSynthesis) — بلا ملفات
+     صوتية وبلا إنترنت وبلا أي خدمة مدفوعة. جودة الصوت ووجود صوت
+     عربي يختلفان من جهاز لآخر، ونقول ذلك للمستخدم صراحة. الاستماع
+     لا يزيد عدّاد الذكر: العدّ يبقى بيد المستخدم. */
+  let listenGen = 0;
+  let listenActive = false;
+
+  function cleanForSpeech(text) {
+    return String(text || '')
+      .replace(/ﷺ/g, 'صلى الله عليه وسلم')
+      .replace(/[﴿﴾«»\[\]{}]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // قائمة تشغيل الباب: كل ذكر يتكرر بعدده المطلوب، بترتيب الباب.
+  function buildListenQueue(cat) {
+    const out = [];
+    const arr = cat && Array.isArray(cat.array) ? cat.array : [];
+    for (let i = 0; i < arr.length; i++) {
+      const item = arr[i];
+      const text = cleanForSpeech(item.text);
+      if (!text) continue;
+      const reps = Math.max(1, Math.min(100, Number(item.count) || 1));
+      for (let r = 0; r < reps; r++) {
+        out.push({ catId: cat.id, itemId: item.id, idx: i, rep: r + 1, reps: reps, text: text });
+      }
+    }
+    return out;
+  }
+
+  function arabicVoice() {
+    try {
+      const voices = window.speechSynthesis.getVoices() || [];
+      return voices.find(function (v) { return /^ar[-_]/i.test(v.lang || ''); }) ||
+        voices.find(function (v) { return /arab/i.test(v.name || ''); }) || null;
+    } catch (e) { return null; }
+  }
+
+  function setListenStatus(msg) {
+    const el = document.getElementById('dhikr-listen-status');
+    if (el) el.textContent = msg || '';
+  }
+
+  function stopListening(silent) {
+    listenGen++;
+    listenActive = false;
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+    if (!silent) setListenStatus('');
+  }
+
+  function speakQueue(queue, label) {
+    if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+      window.NoorApp.toast('القراءة الصوتية غير متاحة على هذا الجهاز.');
+      return;
+    }
+    if (!queue.length) return;
+    stopListening(true);
+    const gen = ++listenGen;
+    listenActive = true;
+    const voice = arabicVoice();
+    if (!voice) {
+      window.NoorApp.toast('لا يوجد صوت عربي مثبت على الجهاز — قد تُقرأ الأذكار بصوت غير عربي أو لا تُقرأ.');
+    }
+    let pos = 0;
+    function next() {
+      if (gen !== listenGen) return;
+      if (pos >= queue.length) {
+        listenActive = false;
+        setListenStatus('انتهى الاستماع — تقبّل الله منك.');
+        return;
+      }
+      const cur = queue[pos++];
+      if (cur.catId === dhikrCtx.catId && window.NoorApp.S.dhikrView !== 'list' && dhikrCtx.idx !== cur.idx) {
+        dhikrCtx.idx = cur.idx;
+        renderCategory(cur.catId, true);
+      }
+      setListenStatus(label + ' — الذكر ' + window.NoorApp.N(cur.idx + 1) +
+        (cur.reps > 1 ? ' (مرة ' + window.NoorApp.N(cur.rep) + ' من ' + window.NoorApp.N(cur.reps) + ')' : '') +
+        ' · اضغط «إيقاف الاستماع» في أي وقت.');
+      const u = new SpeechSynthesisUtterance(cur.text);
+      u.lang = voice ? voice.lang : 'ar-SA';
+      if (voice) u.voice = voice;
+      u.rate = 0.92;
+      u.onend = next;
+      u.onerror = function (ev) {
+        if (gen !== listenGen) return;
+        if (ev && (ev.error === 'canceled' || ev.error === 'interrupted')) return;
+        next();
+      };
+      try { window.speechSynthesis.speak(u); } catch (e) { next(); }
+    }
+    next();
+  }
+
+  function listenDhikr(catId, itemId) {
+    const cat = adhkarData ? adhkarData.find(function (c) { return c.id === catId; }) : null;
+    const item = cat ? cat.array.find(function (x) { return x.id === itemId; }) : null;
+    if (!cat || !item) return;
+    const idx = cat.array.indexOf(item);
+    const reps = Math.max(1, Math.min(100, Number(item.count) || 1));
+    const queue = [];
+    for (let r = 0; r < reps; r++) {
+      queue.push({ catId: cat.id, itemId: item.id, idx: idx, rep: r + 1, reps: reps, text: cleanForSpeech(item.text) });
+    }
+    speakQueue(queue, 'استماع الذكر');
+  }
+
+  function listenCategory() {
+    const cat = adhkarData ? adhkarData.find(function (c) { return c.id === dhikrCtx.catId; }) : null;
+    if (!cat) return;
+    speakQueue(buildListenQueue(cat), 'استماع باب «' + cat.category + '»');
+  }
+
   async function renderAdhkar(selectedCatId) {
     return renderDhikrView('الأذكار اليومية', 'adhkar', selectedCatId);
   }
@@ -155,6 +270,7 @@
   }
 
   async function renderDhikrView(title, mode, selectedCatId) {
+    stopListening(true);
     const app = document.getElementById('app');
     const gen = window.NoorApp && window.NoorApp.getRouteGen ? window.NoorApp.getRouteGen() : 0;
     app.innerHTML = '<h1 class="page-title">' + title + '</h1><div class="card mut">جاري التحميل…</div>';
@@ -188,7 +304,13 @@
               '<button class="seg-pill" type="button" aria-label="تصغير خط الذكر" onclick="NoorAdhkar.zoomDhikr(-2)">أ-</button>' +
               '<button class="seg-pill" type="button" aria-label="تكبير خط الذكر" onclick="NoorAdhkar.zoomDhikr(2)">أ+</button>' +
             '</div>' +
+            '<div class="seg-group" role="group" aria-label="استماع الأذكار">' +
+              '<button class="seg-pill" type="button" onclick="NoorAdhkar.listenCategory()">استمع للباب</button>' +
+              '<button class="seg-pill" type="button" onclick="NoorAdhkar.stopListening()">إيقاف الاستماع</button>' +
+            '</div>' +
           '</div>' +
+          '<p class="mut" id="dhikr-listen-status" role="status" style="margin:8px 0 0"></p>' +
+          '<p class="mut" style="margin:4px 0 0;font-size:0.82rem">الاستماع قراءة صوتية بصوت جهازك نفسه، دون إنترنت؛ وجود صوت عربي وجودته يختلفان من جهاز لآخر، والاستماع لا يزيد عدّادك.</p>' +
         '</div>' +
         '<div id="dhikr-out"></div>';
       renderCategory(defaultCatId, false);
@@ -369,6 +491,7 @@
               '<button class="btn btn-outline" type="button" aria-label="نسخ الذكر" onclick="NoorAdhkar.copyDhikr(' + cat.id + ',' + item.id + ')">' + ic('copy', 16) + '</button>' +
               '<button class="btn btn-outline" type="button" aria-label="مشاركة الذكر" onclick="NoorAdhkar.shareDhikr(' + cat.id + ',' + item.id + ')">' + ic('share', 16) + '</button>' +
               '<button class="btn btn-outline" type="button" aria-label="بطاقة صورة للذكر" onclick="NoorAdhkar.shareCardDhikr(' + cat.id + ',' + item.id + ',this)">' + ic('image', 16) + '</button>' +
+              '<button class="btn btn-outline" type="button" aria-label="استمع للذكر" onclick="NoorAdhkar.listenDhikr(' + cat.id + ',' + item.id + ')">استمع</button>' +
             '</div>' +
             '<button class="btn dhikr-nav-btn" type="button" ' + (hasNext ? '' : 'disabled ') + 'onclick="NoorAdhkar.stepFocus(1)">التالي</button>' +
           '</div>' +
@@ -394,6 +517,7 @@
               '<button class="btn btn-outline" type="button" onclick="NoorAdhkar.copyDhikr(' + cat.id + ',' + item.id + ')">' + ic('copy', 16) + ' نسخ</button>' +
               '<button class="btn btn-outline" type="button" onclick="NoorAdhkar.shareDhikr(' + cat.id + ',' + item.id + ')">' + ic('share', 16) + ' مشاركة</button>' +
             '<button class="btn btn-outline" type="button" onclick="NoorAdhkar.shareCardDhikr(' + cat.id + ',' + item.id + ',this)">' + ic('image', 16) + ' صورة</button>' +
+              '<button class="btn btn-outline" type="button" onclick="NoorAdhkar.listenDhikr(' + cat.id + ',' + item.id + ')">استمع</button>' +
             '</div>' +
           '</article>'
         );
@@ -441,6 +565,7 @@
               '<div style="font-size:1.1rem;line-height:1.95">' + window.NoorSearch.wrapSalla(highlightArabic(window.NoorSearch.tidyPunct(h.item.text), q)) + '</div>' +
               '<div class="mut" style="margin-top:6px">التكرار: ' + N(h.item.count) + '</div>' +
               sourceLineHtml(h.cat, h.item) +
+              '<div class="actions-row"><button class="btn btn-outline" type="button" onclick="NoorAdhkar.listenDhikr(' + h.cat.id + ',' + h.item.id + ')">استمع</button></div>' +
             '</div>'
           );
         }).join('')
@@ -931,6 +1056,11 @@
     searchInline: searchInline,
     incDhikr: incDhikr,
     resetDhikr: resetDhikr, openName: openName, closeName: closeName,
+    listenDhikr: listenDhikr,
+    listenCategory: listenCategory,
+    stopListening: stopListening,
+    _cleanForSpeech: cleanForSpeech,
+    _buildListenQueue: buildListenQueue,
     copyDhikr: copyDhikr,
     shareDhikr: shareDhikr,
     shareCardDhikr: shareCardDhikr,

@@ -23,7 +23,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.9.4';
+  var APP_VERSION = '1.9.5';
   var VERSION_URL = 'https://raw.githubusercontent.com/HossamAldeenHassan/quran/main/version.json';
   // Fallback download page; also the only origin/prefix a remote
   // apkUrl is allowed to point at, so a tampered version.json cannot

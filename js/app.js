@@ -1222,6 +1222,29 @@
         '</div>';
       }
       const rows = planTaskRow(today.sabqi) + planTaskRow(today.manzil) + planTaskRow(today.sabaq);
+      const customRows = (today.custom || []).map(function (t) {
+        return '<div class="plan-task"><div class="row" style="gap:8px">' +
+          '<b' + (t.done ? ' style="text-decoration:line-through;opacity:.65"' : '') + '>' + escHtml(t.title) + '</b>' +
+          '<span class="mut" style="font-size:0.84rem">مهمة خاصة اليوم</span></div>' +
+          '<div class="actions-row plan-actions">' +
+          (t.surah ? '<button class="btn hm-sm-btn" type="button" onclick="NoorApp.go(\'quran\',\'' + t.surah + '-1\')">' + icon('play', 14) + ' ابدأ</button>' : '') +
+          '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.planToggleCustom(\'' + escHtml(t.id) + '\')">' + (t.done ? 'لم تُنجز بعد' : 'أنجزتها') + '</button>' +
+          '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.planRemoveCustom(\'' + escHtml(t.id) + '\')">حذف</button>' +
+          '</div></div>';
+      }).join('');
+      const surahOptsAll = '<option value="0">بدون سورة</option>' + window.NoorPlan.SURAH_NAMES.map(function (name, i) {
+        return '<option value="' + (i + 1) + '"' + (i + 1 === 48 ? ' selected' : '') + '>' + escHtml(name) + '</option>';
+      }).join('');
+      const planEditor =
+        '<details class="calm-disclosure" style="margin-top:8px"><summary>تعديل خطة اليوم</summary>' +
+          '<div class="plan-setup" style="margin-top:8px">' +
+            '<label>مهمة خاصة<input id="plan-custom-title" type="text" maxlength="120" placeholder="مثال: قراءة سورة الفتح" aria-label="عنوان المهمة الخاصة"></label>' +
+            '<label>سورة (اختياري)<select id="plan-custom-surah" aria-label="سورة المهمة الخاصة">' + surahOptsAll + '</select></label>' +
+            '<button class="btn hm-sm-btn" type="button" onclick="NoorApp.planAddCustom()">أضف لليوم</button>' +
+            '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.planResetToday()">إعادة ضبط اليوم</button>' +
+          '</div>' +
+          '<p class="mut" style="margin:6px 0 0;font-size:0.82rem">إعادة الضبط تلغي اليوم الخفيف والتأجيلات، وتبقى مهامك الخاصة. اليوم الخفيف لا يقفل الخطة: بدّله بـ«يوم كامل» في أي وقت.</p>' +
+        '</details>';
       const emptyNote = rows ? '' :
         '<p class="mut" style="margin:6px 0 0;font-size:0.85rem">' +
         (today.planComplete ? 'مبارك! أتممت مقدار خطتك، والمراجعة مستمرة بمواعيدها.'
@@ -1236,7 +1259,7 @@
             : '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.planShrink(true)">يوم خفيف</button>') +
         '</div>' +
         (today.note ? '<p class="mut" style="margin:4px 0 0;font-size:0.82rem">' + escHtml(today.note) + '</p>' : '') +
-        rows + emptyNote +
+        rows + customRows + (rows || customRows ? '' : emptyNote) + planEditor +
       '</div>';
     } catch (e) {
       return '';
@@ -1282,9 +1305,39 @@
     toast(on ? 'يوم خفيف: المراجعة أولًا ولا جديد اليوم' : 'عدنا لليوم الكامل');
     renderHome();
   }
+  function planAddCustom() {
+    if (!window.NoorPlan) return;
+    const titleEl = document.getElementById('plan-custom-title');
+    const surahEl = document.getElementById('plan-custom-surah');
+    const title = titleEl ? titleEl.value.trim() : '';
+    const surah = surahEl ? Number(surahEl.value) || 0 : 0;
+    const res = window.NoorPlan.addCustomTask(
+      title || (surah ? 'قراءة سورة ' + window.NoorPlan.surahName(surah) : ''), surah);
+    if (!res.ok) { toast('اكتب عنوان المهمة أولًا'); return; }
+    toast('أُضيفت مهمة خاصة لليوم');
+    renderHome();
+  }
+  function planToggleCustom(id) {
+    if (!window.NoorPlan) return;
+    const res = window.NoorPlan.toggleCustomTask(id);
+    if (res.ok) toast(res.done ? 'أحسنت، أُنجزت مهمة اليوم الخاصة' : 'أُعيدت المهمة لليوم');
+    renderHome();
+  }
+  function planRemoveCustom(id) {
+    if (!window.NoorPlan) return;
+    window.NoorPlan.removeCustomTask(id);
+    toast('حُذفت المهمة الخاصة');
+    renderHome();
+  }
+  function planResetToday() {
+    if (!window.NoorPlan) return;
+    window.NoorPlan.resetToday();
+    toast('أُعيد ضبط اليوم: لا تخفيف ولا تأجيلات');
+    renderHome();
+  }
 
-  function serviceTile(route, label, sub, ic) {
-    return '<button class="service-tile" type="button" data-service-name="' + escHtml(label + ' ' + sub) +
+  function serviceTile(route, label, sub, ic, keywords) {
+    return '<button class="service-tile" type="button" data-service-name="' + escHtml(label + ' ' + sub + (keywords ? ' ' + keywords : '')) +
       '" onclick="NoorApp.go(\'' + route + '\')"><span class="qic">' + ic +
       '</span><span><b>' + label + '</b><small>' + sub + '</small></span></button>';
   }
@@ -1556,6 +1609,7 @@
       '<div class="service-group" data-service-group><h2>قرآن وحفظ</h2><div class="service-grid">' +
         serviceTile('mushaf','المصحف','604 صفحة',IC_MUSHAF) +
         serviceTile('quran','القرآن','قراءة وتفسير',icon('bookOpen',22)) +
+        serviceTile('khatmah','الختمة','ورد يومي وخطة قراءة',icon('target',22),'ختم ختمة ورد اليوم خطة قراءة جزء صفحات متابعة') +
         serviceTile('mutashabihat','المتشابهات','مواضع متشابهة',icon('target',22)) +
         serviceTile('athar','وقفة مع آية','تدبر قصير',icon('sparkles',22)) +
         '<a class="service-tile" data-service-name="التسميع الذكي حفظ اختبار" href="./tarteel-test.html"><span class="qic">' + icon('beads',22) + '</span><span><b>التسميع الذكي</b><small>حفظ ومتابعة</small></span></a>' +
@@ -2435,6 +2489,10 @@
     planDone: planDone,
     planPostpone: planPostpone,
     planShrink: planShrink,
+    planAddCustom: planAddCustom,
+    planToggleCustom: planToggleCustom,
+    planRemoveCustom: planRemoveCustom,
+    planResetToday: planResetToday,
     filterServices: filterServices,
     exportUserData: exportUserData,
     importUserData: importUserData,
