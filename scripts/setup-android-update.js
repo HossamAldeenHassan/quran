@@ -1,5 +1,3 @@
-setup-android-update.js
-
 'use strict';
 
 // يضيف النصف الأصلي (Java) لتحديث التطبيق من داخل نفسه:
@@ -621,5 +619,3 @@ fs.writeFileSync(manifestPath, manifestXml, 'utf8');
 console.log(
   'Injected ApkUpdaterPlugin (in-app APK download + install) into: ' + androidRoot
 );
-
-Displaying setup-android-update.js.
