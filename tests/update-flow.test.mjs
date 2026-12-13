@@ -1,0 +1,153 @@
+// محاكاة آلة حالة المحدّث: بانر -> تنزيل -> busy/فحص ثانٍ أثناء
+// التنزيل -> اكتمال في الخلفية -> تثبيت عند العودة. + تطابق الإصدارات.
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert';
+
+const root = new URL('..', import.meta.url).pathname;
+const src = fs.readFileSync(root + 'js/update-check.js', 'utf8');
+const nativeSrc = fs.readFileSync(root + 'scripts/setup-android-update.js', 'utf8');
+
+// ملفات الإصدار الثلاثة + الرابط المباشر
+const versionJson = JSON.parse(fs.readFileSync(root + 'version.json', 'utf8'));
+const pkg = JSON.parse(fs.readFileSync(root + 'package.json', 'utf8'));
+assert.equal(versionJson.version, '1.9.6');
+assert.equal(pkg.version, '1.9.6');
+assert.match(src, /APP_VERSION = '1\.9\.6'/);
+assert.equal(versionJson.apkUrl,
+  'https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.6.apk');
+// الأصلي: التحاق بالتنزيل الجاري لا رفض busy، ودالة status للاكتشاف
+assert.match(nativeSrc, /waitingCalls/);
+assert.match(nativeSrc, /public void status\(PluginCall call\)/);
+assert.doesNotMatch(nativeSrc, /call\.reject\("هناك تنزيل جارٍ بالفعل", "busy"\)/);
+
+class El {
+  constructor(tag) {
+    this.tagName = tag; this.children = []; this.dataset = {};
+    this.style = {}; this.className = ''; this.textContent = '';
+    this.parentNode = null; this.listeners = {};
+    this.classList = { add() {}, remove() {} };
+  }
+  appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+  removeChild(c) { this.children = this.children.filter(x => x !== c); c.parentNode = null; }
+  setAttribute() {}
+  addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
+  click() { (this.listeners.click || []).forEach(fn => fn()); }
+  querySelector(sel) {
+    const cls = sel.slice(1);
+    const walk = el => {
+      for (const c of el.children) {
+        if ((c.className || '').split(' ').includes(cls)) return c;
+        const hit = walk(c); if (hit) return hit;
+      }
+      return null;
+    };
+    return walk(this);
+  }
+  findButtons() {
+    const out = [];
+    const walk = el => { for (const c of el.children) { if (c.tagName === 'button') out.push(c); walk(c); } };
+    walk(this); return out;
+  }
+}
+
+function makeSandbox(updater) {
+  const body = new El('body');
+  const store = new Map();
+  const docListeners = {};
+  const document = {
+    body, hidden: false, readyState: 'complete',
+    createElement: t => new El(t),
+    getElementById: id => body.children.find(c => c.id === id) || null,
+    addEventListener: (ev, fn) => { (docListeners[ev] ||= []).push(fn); },
+  };
+  const sandbox = {
+    console, setTimeout, clearTimeout, setInterval, clearInterval, Promise, JSON, Date, Number, String,
+    navigator: { onLine: true },
+    document,
+    fetch: async () => ({
+      ok: true,
+      json: async () => ({ version: '1.9.7', notes: 'test',
+        apkUrl: 'https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.7.apk' }),
+    }),
+  };
+  sandbox.window = sandbox;
+  sandbox.localStorage = {
+    getItem: k => store.has(k) ? store.get(k) : null,
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k),
+  };
+  sandbox.Capacitor = {
+    isNativePlatform: () => true,
+    Plugins: { ApkUpdater: updater, App: { addListener() {} } },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(src, sandbox);
+  return { sandbox, body, document, docListeners, store };
+}
+const tick = () => new Promise(r => setTimeout(r, 10));
+
+// --- سيناريو ١: ضغط مزدوج + فحص أثناء التنزيل + اكتمال في الخلفية
+{
+  let resolveDownload; let downloadCalls = 0; let installCalls = 0;
+  const updater = {
+    canInstall: async () => ({ granted: true, downloading: downloadCalls > 0 && !resolveDownload.done }),
+    status: async () => ({}),
+    addListener: async () => ({ remove() {} }),
+    download: () => { downloadCalls++; return new Promise(res => { resolveDownload = res; }); },
+    install: async () => { installCalls++; return { launched: true }; },
+    cancel() {}, openInstallSettings() {},
+  };
+  const { sandbox, body, document, docListeners, store } = makeSandbox(updater);
+  await sandbox.NoorUpdate.check(true);
+  const banner = body.children.find(c => c.id === 'update-banner');
+  assert.ok(banner, 'banner shown');
+  banner.findButtons()[0].click(); // تحديث الآن
+  await tick();
+  assert.equal(downloadCalls, 1);
+  assert.equal(sandbox.NoorUpdate._getState(), 'downloading');
+  assert.ok(body.children.find(c => c.id === 'update-progress'), 'progress card');
+
+  // الاستدعاءات المتنافسة التي كانت تسبب busy + بديل يدوي
+  sandbox.NoorUpdate.startUpdate({ version: '1.9.7', notes: '' });
+  await sandbox.NoorUpdate.check(true);
+  await tick();
+  assert.equal(downloadCalls, 1, 'no second download');
+  assert.ok(body.children.find(c => c.id === 'update-progress'), 'progress kept');
+  assert.ok(!body.children.find(c => c.id === 'update-banner'), 'no manual fallback banner');
+  assert.equal(store.has('noorUpdate.snoozeUntil'), false, 'no snooze on press');
+
+  // اكتمل في الخلفية: لا تثبيت حتى العودة للمقدمة
+  document.hidden = true;
+  resolveDownload({ path: '/cache/updates/noor-al-islam-v1.9.7.apk' });
+  await tick();
+  assert.equal(installCalls, 0, 'install deferred while hidden');
+  assert.ok(store.has('noorUpdate.pendingApk'), 'pending apk persisted');
+  document.hidden = false;
+  (docListeners.visibilitychange || []).forEach(fn => fn());
+  await tick();
+  assert.equal(installCalls, 1, 'install on return to foreground');
+}
+
+// --- سيناريو ٢: busy من نسخة أصلية أقدم -> مراقبة ثم تثبيت، لا بديل يدوي
+{
+  let polls = 0; let installCalls = 0;
+  const updater = {
+    canInstall: async () => ({ granted: true, downloading: ++polls < 3 }),
+    status: async () => ({ path: '/cache/updates/noor-al-islam-v1.9.7.apk',
+      name: 'noor-al-islam-v1.9.7.apk', bytes: 123 }),
+    addListener: async () => ({ remove() {} }),
+    download: async () => { const e = new Error('busy'); e.code = 'busy'; throw e; },
+    install: async () => { installCalls++; return { launched: true }; },
+    cancel() {}, openInstallSettings() {},
+  };
+  const { sandbox, body } = makeSandbox(updater);
+  await sandbox.NoorUpdate.check(true);
+  body.children.find(c => c.id === 'update-banner').findButtons()[0].click();
+  // انتظر دورات المراقبة (٢ ثانية لكل دورة)
+  for (let i = 0; i < 40 && installCalls === 0; i++) await new Promise(r => setTimeout(r, 250));
+  assert.equal(installCalls, 1, 'busy path ends in install, not manual fallback');
+  assert.ok(!body.children.find(c => c.id === 'update-banner'), 'no fallback banner after busy');
+}
+
+console.log('update-flow tests passed');

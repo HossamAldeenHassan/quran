@@ -212,6 +212,18 @@
       window.NoorApp.toast('لا يوجد صوت عربي مثبت على الجهاز — قد تُقرأ الأذكار بصوت غير عربي أو لا تُقرأ.');
     }
     let pos = 0;
+    // بلا صوت عربي/محرك معطّل كان onerror يتقدم للذكر التالي عبر
+    // القائمة كلها (مئات المقاطع) بصمت. ٣ أخطاء متتالية = توقف
+    // ورسالة واضحة؛ نجاح واحد يصفّر العدّاد.
+    let consecutiveErrors = 0;
+    function failListening() {
+      listenGen++;
+      listenActive = false;
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+      const msg = 'تعذّرت القراءة الصوتية — يبدو أنه لا يوجد صوت عربي متاح على الجهاز. ثبّت صوتًا عربيًا من إعدادات تحويل النص إلى كلام ثم جرّب مرة أخرى.';
+      setListenStatus(msg);
+      window.NoorApp.toast(msg);
+    }
     function next() {
       if (gen !== listenGen) return;
       if (pos >= queue.length) {
@@ -231,13 +243,28 @@
       u.lang = voice ? voice.lang : 'ar-SA';
       if (voice) u.voice = voice;
       u.rate = 0.92;
-      u.onend = next;
-      u.onerror = function (ev) {
-        if (gen !== listenGen) return;
-        if (ev && (ev.error === 'canceled' || ev.error === 'interrupted')) return;
+      let settled = false;
+      u.onend = function () {
+        if (settled || gen !== listenGen) return;
+        settled = true;
+        consecutiveErrors = 0;
         next();
       };
-      try { window.speechSynthesis.speak(u); } catch (e) { next(); }
+      u.onerror = function (ev) {
+        if (settled || gen !== listenGen) return;
+        if (ev && (ev.error === 'canceled' || ev.error === 'interrupted')) return;
+        settled = true;
+        consecutiveErrors++;
+        if (consecutiveErrors >= 3) { failListening(); return; }
+        next();
+      };
+      try { window.speechSynthesis.speak(u); } catch (e) {
+        if (!settled) {
+          settled = true;
+          consecutiveErrors++;
+          if (consecutiveErrors >= 3) failListening(); else next();
+        }
+      }
     }
     next();
   }
@@ -1061,6 +1088,7 @@
     stopListening: stopListening,
     _cleanForSpeech: cleanForSpeech,
     _buildListenQueue: buildListenQueue,
+    _speakQueue: speakQueue,
     copyDhikr: copyDhikr,
     shareDhikr: shareDhikr,
     shareCardDhikr: shareCardDhikr,

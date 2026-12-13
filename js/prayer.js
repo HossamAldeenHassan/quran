@@ -634,8 +634,8 @@
     if (mins <= 0) return name + ' الآن';
     if (mins === 1) return name + ' قبل دقيقة';
     if (mins === 2) return name + ' قبل دقيقتين';
-    if (mins <= 10) return name + ' قبل ' + mins + ' دقائق';
-    return name + ' قبل ' + mins + ' دقيقة';
+    if (mins <= 10) return name + ' قبل ' + arDigits(mins) + ' دقائق';
+    return name + ' قبل ' + arDigits(mins) + ' دقيقة';
   }
 
   function getNextPrayerInfo() {
@@ -1150,16 +1150,16 @@
     const N = window.NoorApp.N;
     const tmEl = document.getElementById('prayer-next-time');
     if (cdEl) cdEl.innerHTML = info.elapsed
-      ? '<bdi>' + N(info.elapsed.text) + '</bdi>'
+      ? '<bdi>' + arDigits(info.elapsed.text) + '</bdi>'
       : 'باقي <bdi>' + info.countdownShort + '</bdi>';
     if (nmEl) nmEl.textContent = info.displayName || info.name;
-    if (tmEl) tmEl.innerHTML = '<bdi dir="ltr">' + N(info.time) + '</bdi>';
-    if (homeEl) homeEl.textContent = 'الصلاة القادمة: ' + (info.displayName || info.name) + ' (' + N(info.time) + ') · ' +
-      (info.elapsed ? N(info.elapsed.text) : 'باقي ' + info.countdownShort);
+    if (tmEl) tmEl.innerHTML = '<bdi dir="ltr">' + arDigits(info.time) + '</bdi>';
+    if (homeEl) homeEl.textContent = 'الصلاة القادمة: ' + (info.displayName || info.name) + ' (' + arDigits(info.time) + ') · ' +
+      (info.elapsed ? arDigits(info.elapsed.text) : 'باقي ' + info.countdownShort);
     if (homeNpName) homeNpName.textContent = info.displayName || info.name;
-    if (homeNpTime) homeNpTime.innerHTML = '<bdi dir="ltr">' + N(info.time) + '</bdi>';
+    if (homeNpTime) homeNpTime.innerHTML = '<bdi dir="ltr">' + arDigits(info.time) + '</bdi>';
     if (homeNpCd) homeNpCd.innerHTML = info.elapsed
-      ? '<bdi>' + N(info.elapsed.text) + '</bdi>'
+      ? '<bdi>' + arDigits(info.elapsed.text) + '</bdi>'
       : 'باقي <bdi>' + info.countdownShort + '</bdi>';
     checkNotifications(info.nowParts);
   }
@@ -1720,7 +1720,7 @@
       // Some devices silently substitute another calendar; never
       // present that as Umm al-Qura.
       if (fmt.resolvedOptions().calendar !== 'islamic-umalqura') return '';
-      return fmt.format(d);
+      return arDigits(fmt.format(d));
     } catch (e) { return ''; }
   }
 
@@ -1932,13 +1932,13 @@
             '<div><div class="ph-city">' + escHtml(loc.name) + '</div>' +
               '<div class="ph-hij"><bdi>' + hijriFull(new Date()) + '</bdi></div></div>' +
             '<div class="ph-qib"><div class="ph-compass"><div class="ph-needle" style="transform:rotate(' + (qDeg === null ? 0 : qDeg) + 'deg)"></div></div>' +
-              '<div class="ph-deg">القبلة ' + (qDeg === null ? '—' : '<bdi dir="ltr">' + N(String(qDeg)) + '°</bdi>') + '</div></div>' +
+              '<div class="ph-deg">القبلة ' + (qDeg === null ? '—' : '<bdi dir="ltr">' + arDigits(String(qDeg)) + '°</bdi>') + '</div></div>' +
           '</div>' +
           '<div class="ph-mid">' +
             '<div><div class="ph-lbl">الصلاة القادمة</div>' +
               '<div class="ph-nm" id="prayer-next-name">' + (info ? (info.displayName || info.name) : '—') + '</div>' +
-              '<div class="ph-pill"><span id="prayer-countdown">' + (info ? (info.elapsed ? '<bdi>' + N(info.elapsed.text) + '</bdi>' : 'باقي <bdi>' + info.countdownShort + '</bdi>') : '—') + '</span></div></div>' +
-            '<div class="ph-time" id="prayer-next-time"><bdi dir="ltr">' + (info ? N(info.time) : '—') + '</bdi></div>' +
+              '<div class="ph-pill"><span id="prayer-countdown">' + (info ? (info.elapsed ? '<bdi>' + arDigits(info.elapsed.text) + '</bdi>' : 'باقي <bdi>' + info.countdownShort + '</bdi>') : '—') + '</span></div></div>' +
+            '<div class="ph-time" id="prayer-next-time"><bdi dir="ltr">' + (info ? arDigits(info.time) : '—') + '</bdi></div>' +
           '</div>' +
         '</div>' +
         KAABA_SVG +

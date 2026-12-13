@@ -1,20 +1,20 @@
-// Noor 1.9.5 — adhkar listening queue + version consistency.
+// Noor 1.9.6 — adhkar listening queue + version consistency.
 // Run: node tests/adhkar-listen.test.mjs
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert';
 
 const root = new URL('..', import.meta.url).pathname;
 
-// --- version files agree on 1.9.5, apkUrl is a direct asset link ---
+// --- version files agree on 1.9.6, apkUrl is a direct asset link ---
 const pkg = JSON.parse(readFileSync(root + 'package.json', 'utf8'));
 const ver = JSON.parse(readFileSync(root + 'version.json', 'utf8'));
 const upd = readFileSync(root + 'js/update-check.js', 'utf8');
-assert.equal(pkg.version, '1.9.5');
-assert.equal(ver.version, '1.9.5');
-assert.ok(upd.includes("APP_VERSION = '1.9.5'"), 'APP_VERSION bumped');
+assert.equal(pkg.version, '1.9.6');
+assert.equal(ver.version, '1.9.6');
+assert.ok(upd.includes("APP_VERSION = '1.9.6'"), 'APP_VERSION bumped');
 assert.equal(
   ver.apkUrl,
-  'https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.5.apk',
+  'https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.6.apk',
   'apkUrl is direct .apk asset, not release page'
 );
 
@@ -94,5 +94,38 @@ assert.equal(reset.today.shrunk, false, 'reset clears light day');
 assert.equal(reset.today.custom.length, 1, 'reset keeps custom tasks');
 assert.equal(P.removeCustomTask(cid).today.custom.length, 0);
 assert.equal(P.addCustomTask('   ', 0).ok, false);
+
+// --- TTS بلا صوت عربي: ٣ أخطاء متتالية توقف الاستماع برسالة واضحة ---
+{
+  let speakCalls = 0; let toastMsg = ''; let statusMsg = '';
+  globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  globalThis.window.speechSynthesis = {
+    getVoices: () => [],
+    cancel() {},
+    speak(u) { speakCalls++; u.onerror({ error: 'language-unavailable' }); }
+  };
+  globalThis.window.NoorApp.toast = (m) => { toastMsg = m; };
+  globalThis.window.NoorApp.S.dhikrView = 'list';
+  globalThis.document.getElementById = (id) =>
+    id === 'dhikr-listen-status' ? { set textContent(v) { statusMsg = v; }, get textContent() { return statusMsg; } } : null;
+  const queue = Array.from({ length: 10 }, (_, i) =>
+    ({ catId: 99, itemId: i, idx: i, rep: 1, reps: 1, text: 'ذكر ' + i }));
+  A._speakQueue(queue, 'استماع');
+  assert.equal(speakCalls, 3, 'stops after 3 consecutive TTS errors, not whole queue');
+  assert.match(statusMsg, /لا يوجد صوت عربي/);
+  assert.match(toastMsg, /لا يوجد صوت عربي/);
+}
+
+// --- أرقام بطاقة الصلاة عربية مشرقية (وقت/هجري/قبلة/شروق/منقضي) ---
+{
+  const prayerJs = readFileSync(root + 'js/prayer.js', 'utf8');
+  assert.ok(prayerJs.includes('arDigits(info.time)'), 'prayer time Arabic numerals');
+  assert.ok(prayerJs.includes('arDigits(fmt.format(d))'), 'hijri Arabic numerals');
+  assert.ok(prayerJs.includes('arDigits(String(qDeg))'), 'qibla Arabic numerals');
+  assert.ok(prayerJs.includes('arDigits(mins)'), 'elapsed Arabic numerals');
+  assert.ok(appJs.includes('toArDigits(nextPrayer.time)'), 'home card time Arabic numerals');
+  assert.ok(appJs.includes('toArDigits(homeSunrise)'), 'home sunrise Arabic numerals');
+  assert.ok(appJs.includes('toArDigits(hijriStr)'), 'home hijri Arabic numerals');
+}
 
 console.log('adhkar-listen.test.mjs: all assertions passed, real queue =', real.length);

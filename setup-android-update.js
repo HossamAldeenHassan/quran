@@ -64,6 +64,8 @@ import java.net.UnknownHostException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * تحديث التطبيق من داخل نفسه (ApkUpdater).
@@ -97,6 +99,16 @@ public class ApkUpdaterPlugin extends Plugin {
     private final AtomicBoolean downloading = new AtomicBoolean(false);
     private volatile HttpURLConnection activeConnection = null;
     private volatile boolean cancelled = false;
+    // استدعاءات download المنتظرة لنفس التنزيل الجاري. رفض الثاني
+    // بـ busy كان يصل الواجهة كفشل نهائي فتخفي التقدم وتعرض تنزيلًا
+    // يدويًا بينما التنزيل الحقيقي يكمل صامتًا؛ الآن يلتحق المنتظر
+    // بنفس التنزيل ويستلم نتيجته.
+    private final List<PluginCall> waitingCalls = new ArrayList<PluginCall>();
+    // خيط التنزيل الحالي: لو مات قبل finally وبقي علم التنزيل معلّقًا
+    // نصفّره عند الإلغاء بدل busy للأبد. workerStarted يمنع تصفير
+    // علم تنزيل لم يبدأ خيطه بعد (مجدول في المنفّذ) فيتنافس تنزيلان.
+    private volatile Thread worker = null;
+    private volatile boolean workerStarted = false;
 
     private File updatesDir() {
         File dir = new File(getContext().getCacheDir(), "updates");
@@ -155,6 +167,32 @@ public class ApkUpdaterPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    // حالة المحدّث + ملف منزَّل جاهز في مجلد التحديثات إن وُجد،
+    // لتعرض الواجهة «تثبيت الآن» بدل إعادة التنزيل بعد إغلاق/حجب.
+    @PluginMethod
+    public void status(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("downloading", downloading.get());
+        File best = null;
+        File[] files = updatesDir().listFiles();
+        if (files != null) {
+            for (int i = 0; i < files.length; i++) {
+                File f = files[i];
+                if (f != null && f.isFile() && f.length() > 0L
+                        && f.getName().toLowerCase().endsWith(".apk")
+                        && (best == null || f.length() > best.length())) {
+                    best = f;
+                }
+            }
+        }
+        if (best != null) {
+            ret.put("path", best.getAbsolutePath());
+            ret.put("name", best.getName());
+            ret.put("bytes", (double) best.length());
+        }
+        call.resolve(ret);
+    }
+
     @PluginMethod
     public void download(final PluginCall call) {
         final String url = call.getString("url");
@@ -163,11 +201,18 @@ public class ApkUpdaterPlugin extends Plugin {
             call.reject("رابط التنزيل غير مسموح", "bad-url");
             return;
         }
-        if (!downloading.compareAndSet(false, true)) {
-            call.reject("هناك تنزيل جارٍ بالفعل", "busy");
-            return;
+        call.setKeepAlive(true);
+        synchronized (waitingCalls) {
+            waitingCalls.add(call);
+            if (downloading.get()) {
+                // التحاق بالتنزيل الجاري بدل الرفض: النتيجة نفسها
+                // تصل كل المنتظرين عند الاكتمال أو الفشل.
+                return;
+            }
+            downloading.set(true);
         }
         cancelled = false;
+        workerStarted = false;
         final File dir = updatesDir();
         final File target = new File(dir, fileName);
         final File part = new File(dir, fileName + ".part");
@@ -175,6 +220,8 @@ public class ApkUpdaterPlugin extends Plugin {
         executor.execute(new Runnable() {
             @Override
             public void run() {
+                worker = Thread.currentThread();
+                workerStarted = true;
                 HttpURLConnection conn = null;
                 InputStream in = null;
                 FileOutputStream out = null;
@@ -244,7 +291,8 @@ public class ApkUpdaterPlugin extends Plugin {
                                     ? (int) Math.min(100L, (done * 100L) / total)
                                     : -1;
                                 long now = SystemClock.elapsedRealtime();
-                                if (now - lastEmit >= PROGRESS_INTERVAL_MS && percent != lastPercent) {
+                                if ((now - lastEmit >= PROGRESS_INTERVAL_MS && percent != lastPercent)
+                                        || now - lastEmit >= 1000L) {
                                     lastPercent = percent;
                                     lastEmit = now;
                                     emitProgress(percent, done, total);
@@ -326,7 +374,7 @@ public class ApkUpdaterPlugin extends Plugin {
                     ret.put("path", target.getAbsolutePath());
                     ret.put("name", target.getName());
                     ret.put("bytes", (double) target.length());
-                    resolveOnMain(call, ret);
+                    resolveAllOnMain(ret);
                 } catch (Throwable t) {
                     Log.e(TAG, "APK download failed", t);
                     if (cancelled) {
@@ -357,6 +405,8 @@ public class ApkUpdaterPlugin extends Plugin {
                         part.delete();
                     }
                     activeConnection = null;
+                    worker = null;
+                    workerStarted = false;
                     downloading.set(false);
                 }
             }
@@ -366,6 +416,14 @@ public class ApkUpdaterPlugin extends Plugin {
     @PluginMethod
     public void cancel(PluginCall call) {
         cancelled = true;
+        // علم معلّق من خيط مات قبل finally: صفّره وارفض المنتظرين
+        // حتى تنجح المحاولة التالية بدل busy دائم.
+        Thread w = worker;
+        if (downloading.get() && workerStarted && (w == null || !w.isAlive())) {
+            downloading.set(false);
+            workerStarted = false;
+            fail(null, "cancelled", "تم إلغاء التنزيل");
+        }
         HttpURLConnection conn = activeConnection;
         if (conn != null) {
             try { conn.disconnect(); } catch (Throwable t) { /* ignore */ }
@@ -444,6 +502,7 @@ public class ApkUpdaterPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         cancelled = true;
+        fail(null, "cancelled", "تم إلغاء التنزيل");
         HttpURLConnection conn = activeConnection;
         if (conn != null) {
             try { conn.disconnect(); } catch (Throwable t) { /* ignore */ }
@@ -504,20 +563,44 @@ public class ApkUpdaterPlugin extends Plugin {
         });
     }
 
-    private void resolveOnMain(final PluginCall call, final JSObject ret) {
+    private List<PluginCall> drainWaitingCalls() {
+        synchronized (waitingCalls) {
+            List<PluginCall> drained = new ArrayList<PluginCall>(waitingCalls);
+            waitingCalls.clear();
+            return drained;
+        }
+    }
+
+    private void releaseCall(PluginCall call) {
+        try {
+            if (getBridge() != null) getBridge().releaseCall(call);
+        } catch (Throwable t) { /* ignore */ }
+    }
+
+    private void resolveAllOnMain(final JSObject ret) {
+        final List<PluginCall> calls = drainWaitingCalls();
         main.post(new Runnable() {
             @Override
             public void run() {
-                call.resolve(ret);
+                for (int i = 0; i < calls.size(); i++) {
+                    calls.get(i).resolve(ret);
+                    releaseCall(calls.get(i));
+                }
             }
         });
     }
 
+    // كل فشل تنزيل يصل كل المنتظرين، لا أول مستدعٍ فقط.
     private void fail(final PluginCall call, final String code, final String message) {
+        final List<PluginCall> calls = drainWaitingCalls();
+        if (calls.isEmpty() && call != null) calls.add(call);
         main.post(new Runnable() {
             @Override
             public void run() {
-                call.reject(message, code);
+                for (int i = 0; i < calls.size(); i++) {
+                    calls.get(i).reject(message, code);
+                    releaseCall(calls.get(i));
+                }
             }
         });
     }

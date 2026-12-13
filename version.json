@@ -1,5 +1,5 @@
 {
-  "apkUrl": "https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.5.apk",
-  "notes": "استماع للأذكار بقراءة صوتية من جهازك، وبلاطة «الختمة» ظاهرة وتظهر ببحث «ختم»، وتحرير خطة اليوم: مهمة خاصة مثل قراءة سورة الفتح وإعادة ضبط اليوم فلا يقفله اليوم الخفيف، وإصلاح رابط تنزيل التحديث.",
-  "version": "1.9.5"
+  "apkUrl": "https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.6.apk",
+  "notes": "إصلاح التحديث من داخل التطبيق: لا تنزيلان متنافسان، ولا رسالة «تنزيل جارٍ» تنتهي بتنزيل يدوي، والتثبيت يظهر عند عودة التطبيق للمقدمة، والملف المنزَّل يُثبَّت دون إعادة تنزيل.",
+  "version": "1.9.6"
 }

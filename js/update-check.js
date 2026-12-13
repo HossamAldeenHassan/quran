@@ -6,7 +6,7 @@
  *    Bump it together with version.json (repo root) and package.json
  *    on every release — see إصدار-وتحديثات.md. CI fails the build if
  *    the three disagree.
- *  - At most once per day, and only while online, the app fetches the
+ *  - At most once every 6 hours while the app is open, and only while online, the app fetches the
  *    public version.json from the project's GitHub repo and compares
  *    versions. The request carries no identifiers, no cookies and no
  *    referrer; it only downloads that one small file. Any failure is
@@ -23,7 +23,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.9.5';
+  var APP_VERSION = '1.9.6';
   var VERSION_URL = 'https://raw.githubusercontent.com/HossamAldeenHassan/quran/main/version.json';
   // Fallback download page; also the only origin/prefix a remote
   // apkUrl is allowed to point at, so a tampered version.json cannot
@@ -35,11 +35,12 @@
   // و releases/latest لا يشير أبدًا إلى prerelease، فنسخة debug لا
   // تُعرض كتحديث فوق نسخة موقّعة.
   var APK_ASSET_BASE = 'https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v';
-  var CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000; // at most once a day
+  var CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // at most once every 6 hours, only while the app is open
   var SNOOZE_MS = 3 * 24 * 60 * 60 * 1000;     // «لاحقًا» = 3 days
   var LS_LAST_CHECK = 'noorUpdate.lastCheck';
   var LS_SNOOZE_UNTIL = 'noorUpdate.snoozeUntil';
   var LS_DISMISSED = 'noorUpdate.dismissedVersion';
+  var LS_PENDING_APK = 'noorUpdate.pendingApk';
 
   function isNative() {
     return !!(window.Capacitor && window.Capacitor.isNativePlatform &&
@@ -200,12 +201,25 @@
 
   function showVersionBanner(remote) {
     currentRemote = remote;
+    // تنزيل جارٍ فعلًا: لا بانر جديد فوقه ولا استدعاء تنزيل ثانٍ يصطدم
+    // بـ busy الأصلي فيُعامل كفشل نهائي (سبب رسالة «هناك تنزيل جارٍ
+    // بالفعل» ثم التوجيه للتنزيل اليدوي). نعيد إظهار شريط التقدم فقط.
+    if (updateState === 'downloading') {
+      showProgressCard();
+      setStatus('جاري تنزيل التحديث… انتظر حتى تظهر شاشة التثبيت.');
+      return;
+    }
+    var alreadyDownloaded = !!(pendingApk && pendingApk.path &&
+      pendingApk.version === remote.version);
     var notes = typeof remote.notes === 'string' ? remote.notes.slice(0, 500) : '';
     var native = isNative();
     var inApp = native && !!updater() && resolveApkUrl(remote).direct;
+    if (alreadyDownloaded) inApp = true;
     var body = 'إصدارك الحالي ' + APP_VERSION + '، والجديد ' + remote.version + '.' +
       (notes ? ' ' + notes : '') +
-      (inApp
+      (alreadyDownloaded
+        ? ' التحديث منزَّل على الجهاز بالفعل — اضغط «تثبيت الآن» وستظهر شاشة التثبيت مباشرة دون تنزيل جديد.'
+        : inApp
         ? ' ينزّل التطبيق الملف بنفسه بشريط تقدّم، وبعدها تظهر شاشة التثبيت بضغطة واحدة — بياناتك تبقى كما هي.'
         : native
           ? ' نزّل ملف APK وثبّته فوق التطبيق الحالي دون حذفه، وستبقى بياناتك كما هي.'
@@ -214,15 +228,17 @@
       kind: 'version',
       title: 'يوجد تحديث جديد لنور الإسلام',
       body: body,
-      primaryLabel: native ? (inApp ? 'تحديث الآن' : 'تنزيل التحديث') : 'إعادة تحميل',
+      primaryLabel: native ? (alreadyDownloaded ? 'تثبيت الآن' : inApp ? 'تحديث الآن' : 'تنزيل التحديث') : 'إعادة تحميل',
       primaryHref: native && !inApp ? safeApkUrl(remote.apkUrl) : null,
       onPrimary: function () {
         if (!native) {
           window.location.reload();
           return;
         }
-        // Remind again in 3 days if the update was not installed.
-        lsSet(LS_SNOOZE_UNTIL, Date.now() + SNOOZE_MS);
+        // لا تأجيل عند مجرد الضغط: التأجيل كان يخفي البانر ٣ أيام حتى
+        // لو فشل التنزيل، فيبدو للمستخدم أنه «لا يوجد تحديث». التأجيل
+        // لزر «لاحقًا» الصريح فقط.
+        if (alreadyDownloaded) { bindResume(); installApk(); return; }
         if (inApp) startUpdate(remote);
       },
       onLater: function () { lsSet(LS_SNOOZE_UNTIL, Date.now() + SNOOZE_MS); },
@@ -234,6 +250,13 @@
   // snooze and the per-version dismissal, and reports the outcome.
   // Automatic checks are completely silent on any failure.
   function check(manual) {
+    if (updateState === 'downloading') {
+      if (manual) {
+        setStatus('جاري تنزيل التحديث… انتظر حتى تظهر شاشة التثبيت.');
+        showProgressCard();
+      }
+      return Promise.resolve(currentRemote);
+    }
     var now = Date.now();
     if (!manual) {
       var last = Number(lsGet(LS_LAST_CHECK) || 0);
@@ -242,6 +265,11 @@
       if (snooze && now < snooze) return Promise.resolve(null);
     }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (manual && pendingApk && compareVersions(pendingApk.version, APP_VERSION) > 0) {
+        showVersionBanner(currentRemote && currentRemote.version === pendingApk.version
+          ? currentRemote : { version: pendingApk.version, notes: '' });
+        return Promise.resolve(null);
+      }
       if (manual) {
         setStatus('لا يوجد اتصال بالإنترنت حاليًا — جرّب مرة أخرى عند الاتصال.');
         toast('لا يوجد اتصال بالإنترنت');
@@ -269,7 +297,12 @@
       if (compareVersions(remote.version, APP_VERSION) > 0) {
         if (!manual && lsGet(LS_DISMISSED) === remote.version) return remote;
         if (manual) setStatus('يوجد إصدار جديد: ' + remote.version + ' (إصدارك ' + APP_VERSION + ').');
-        showVersionBanner(remote);
+        // ملف منزَّل من محاولة سابقة (أُغلق التطبيق أو حُجبت شاشة
+        // التثبيت في الخلفية): نعرض التثبيت مباشرة بدل إعادة التنزيل.
+        return discoverDownloaded(remote).then(function () {
+          showVersionBanner(remote);
+          return remote;
+        });
       } else if (manual) {
         setStatus('أنت على أحدث إصدار (' + APP_VERSION + ') ✓');
         toast('أنت على أحدث إصدار ✓');
@@ -288,10 +321,55 @@
 
   var currentRemote = null;  // آخر إصدار عُرض، لرسائل الخطأ
   var pendingRemote = null;  // إصدار توقف عند إذن التثبيت
-  var pendingApk = null;     // {version, path}: نُزّل ولم يُثبَّت بعد
+  var pendingApk = loadPendingApk(); // {version, path}: نُزّل ولم يُثبَّت بعد
+  // آلة حالة واحدة للمحدّث: idle | checking-permission |
+  // awaiting-permission | downloading | installing. غيابها كان جذر
+  // العطل: الرجوع من شاشة الإذن أو الفحص اليدوي أثناء التنزيل كان
+  // يبدأ تنزيلًا ثانيًا يرفضه الأصلي بـ busy، فتخفي الواجهة التقدم
+  // وتعرض التنزيل اليدوي بينما التنزيل الحقيقي يكمل صامتًا.
+  var updateState = 'idle';
   var progressEl = null;
   var progressHandle = null;
   var resumeBound = false;
+  var busyPollTimer = null;
+
+  function loadPendingApk() {
+    try {
+      var raw = lsGet(LS_PENDING_APK);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (!parsed || !parsed.path || !strictVersion(parsed.version)) return null;
+      if (compareVersions(parsed.version, APP_VERSION) <= 0) {
+        try { window.localStorage.removeItem(LS_PENDING_APK); } catch (e) {}
+        return null;
+      }
+      return parsed;
+    } catch (e) { return null; }
+  }
+  function persistPendingApk() {
+    try {
+      if (pendingApk) lsSet(LS_PENDING_APK, JSON.stringify(pendingApk));
+      else window.localStorage.removeItem(LS_PENDING_APK);
+    } catch (e) {}
+  }
+  // يسأل النصف الأصلي عن ملف منزَّل جاهز لهذا الإصدار (إن وُجدت
+  // الدالة؛ النسخ الأقدم لا تعرفها فنكمل بلا اكتشاف).
+  function discoverDownloaded(remote) {
+    var up = updater();
+    if (!isNative() || !up || typeof up.status !== 'function') {
+      return Promise.resolve(null);
+    }
+    var asking;
+    try { asking = up.status(); } catch (e) { return Promise.resolve(null); }
+    if (!asking || typeof asking.then !== 'function') return Promise.resolve(null);
+    return asking.then(function (st) {
+      if (st && st.path && st.name === 'noor-al-islam-v' + remote.version + '.apk') {
+        pendingApk = { version: remote.version, path: st.path };
+        persistPendingApk();
+      }
+      return st;
+    }).catch(function () { return null; });
+  }
 
   function updater() {
     var cap = window.Capacitor;
@@ -307,6 +385,9 @@
     if (code === 'no-space') return 'المساحة على الجهاز لا تكفي.';
     if (code === 'network') return 'تعذّر الاتصال بالإنترنت.';
     if (code === 'busy') return 'هناك تنزيل جارٍ بالفعل.';
+    if (code === 'incomplete') return 'التنزيل لم يكتمل — تحقق من الاتصال وجرّب مرة أخرى.';
+    if (code === 'bad-file') return 'الملف المنزَّل ليس ملف تحديث صالحًا.';
+    if (code === 'write-failed') return 'تعذّر حفظ ملف التحديث على الجهاز.';
     if (code === 'http-404' || code === 'http-403') return 'ملف التحديث ليس متاحًا على السيرفر بعد.';
     if (code.indexOf('http-') === 0) return 'السيرفر رفض تنزيل الملف (' + code.slice(5) + ').';
     return 'حدث خطأ أثناء التنزيل.';
@@ -394,6 +475,7 @@
   }
 
   function cancelDownload() {
+    if (busyPollTimer) { clearInterval(busyPollTimer); busyPollTimer = null; }
     var up = updater();
     try { if (up) up.cancel(); } catch (e) {}
   }
@@ -407,6 +489,7 @@
   // حزم. البانر يشرح، وشاشة الإذن تُفتح معه مباشرة (نقرة واحدة)،
   // وعند الرجوع يكمل التنزيل أو التثبيت وحده.
   function showInstallPermission(remote) {
+    if (updateState !== 'downloading') updateState = 'awaiting-permission';
     pendingRemote = remote || pendingRemote;
     showBanner({
       kind: 'version',
@@ -416,10 +499,12 @@
       onPrimary: function () { openInstallSettings(); },
       onLater: function () {
         pendingRemote = null;
+        updateState = 'idle';
         lsSet(LS_SNOOZE_UNTIL, Date.now() + SNOOZE_MS);
       },
       onDismiss: function () {
         pendingRemote = null;
+        updateState = 'idle';
         if (remote && remote.version) lsSet(LS_DISMISSED, remote.version);
       }
     });
@@ -436,7 +521,8 @@
         'تقدر تنزّله من صفحة الإصدار وتثبّته فوق التطبيق الحالي — بياناتك تبقى كما هي.',
       primaryLabel: 'فتح صفحة الإصدار',
       primaryHref: safeApkUrl(r.apkUrl),
-      onPrimary: function () { lsSet(LS_SNOOZE_UNTIL, Date.now() + SNOOZE_MS); },
+      // فتح الصفحة لا يؤجل البانر: لو رجع المستخدم يجد التحديث معروضًا.
+      onPrimary: function () {},
       onLater: function () { lsSet(LS_SNOOZE_UNTIL, Date.now() + SNOOZE_MS); }
     });
   }
@@ -450,60 +536,142 @@
     resumeBound = true;
     App.addListener('appStateChange', function (state) {
       if (!state || state.isActive !== true) return;
-      if (pendingApk) { installApk(); return; }
-      if (pendingRemote) startUpdate(pendingRemote);
+      resumePending();
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) resumePending();
     });
   }
 
+  // يُستدعى عند عودة التطبيق للمقدمة. يفرّغ الانتظار قبل البدء حتى
+  // لا يطلق حدثا عودة متتاليان تنزيلين متنافسين.
+  function resumePending() {
+    if (updateState === 'downloading' || updateState === 'installing' ||
+        updateState === 'checking-permission') return;
+    if (pendingApk) { installApk(); return; }
+    if (pendingRemote) {
+      var remote = pendingRemote;
+      pendingRemote = null;
+      startUpdate(remote);
+    }
+  }
+
   function installApk() {
+    if (updateState === 'installing' || updateState === 'downloading') return;
     var up = updater();
     var apk = pendingApk;
     if (!up || !apk || !apk.path) {
-      pendingApk = null;
       showReleaseFallback(currentRemote, 'تعذّر تشغيل شاشة التثبيت.');
       return;
     }
+    updateState = 'installing';
     up.install({ path: apk.path }).then(function () {
-      // الشاشة فتحت. الملف يُترك في الكاش حتى ينتهي التثبيت، وتذكير
-      // بعد ٣ أيام إن لم يُثبَّت فعلًا.
-      pendingApk = null;
+      // الشاشة فتحت. نبقي pendingApk محفوظًا: لو ألغى المستخدم
+      // التثبيت يجد «تثبيت الآن» جاهزًا دون إعادة تنزيل، ولو ثبّت
+      // فعلًا يُمسح عند إقلاع النسخة الجديدة (إصداره لم يعد أحدث).
+      updateState = 'idle';
       pendingRemote = null;
-      lsSet(LS_SNOOZE_UNTIL, Date.now() + SNOOZE_MS);
       toast('اضغط «تثبيت» في الشاشة التالية');
     }).catch(function (err) {
       var code = err && err.code ? String(err.code) : '';
       if (code === 'install-permission') {
+        updateState = 'awaiting-permission';
         // الملف محفوظ: يكفي منح الإذن ثم يكمل تلقائيًا عند العودة.
         showInstallPermission(currentRemote || { version: apk.version });
         openInstallSettings();
         return;
       }
-      pendingApk = null;
-      showReleaseFallback(currentRemote, 'تعذّر فتح شاشة التثبيت.');
+      updateState = 'idle';
+      if (code === 'file-missing') {
+        pendingApk = null;
+        persistPendingApk();
+        showVersionBanner(currentRemote || { version: apk.version, notes: '' });
+        return;
+      }
+      showVersionBanner(currentRemote || { version: apk.version, notes: '' });
+      toast('تعذّر فتح شاشة التثبيت — جرّب «تثبيت الآن» مرة أخرى');
     });
   }
 
+  // busy من نسخة أصلية أقدم لا يعني فشلًا: تنزيل حقيقي جارٍ في
+  // الخلفية. نبقي شريط التقدم ونراقب حتى ينتهي، ثم نثبّت من الملف
+  // الجاهز أو نعيد عرض البانر للمحاولة — لا توجيه لتنزيل يدوي.
+  function pollBusyDownload(remote) {
+    if (busyPollTimer) return;
+    var up = updater();
+    busyPollTimer = setInterval(function () {
+      var asking;
+      try { asking = up && up.canInstall(); } catch (e) { asking = null; }
+      if (!asking || typeof asking.then !== 'function') {
+        clearInterval(busyPollTimer); busyPollTimer = null;
+        updateState = 'idle'; hideProgressCard(); showVersionBanner(remote);
+        return;
+      }
+      asking.then(function (res) {
+        if (res && res.downloading === true) return;
+        clearInterval(busyPollTimer); busyPollTimer = null;
+        updateState = 'idle';
+        detachProgress(); hideProgressCard();
+        discoverDownloaded(remote).then(function () {
+          if (pendingApk && pendingApk.version === remote.version) installApk();
+          else showVersionBanner(remote);
+        });
+      }).catch(function () {});
+    }, 2000);
+  }
+
   function beginDownload(remote, url) {
+    if (updateState === 'downloading') { showProgressCard(); return; }
     var up = updater();
     var v = strictVersion(remote.version);
     pendingRemote = null;
+    updateState = 'downloading';
     showProgressCard();
     if (!progressHandle && typeof up.addListener === 'function') {
-      progressHandle = up.addListener('progress', function (p) { setProgress(p); });
+      // addListener في Capacitor يرجع Promise<handle> لا handle مباشرة؛
+      // معاملته كـ handle كان يجعل detachProgress بلا أثر.
+      var added = up.addListener('progress', function (p) { setProgress(p); });
+      if (added && typeof added.then === 'function') {
+        added.then(function (handle) {
+          if (updateState === 'downloading') progressHandle = handle;
+          else if (handle && typeof handle.remove === 'function') handle.remove();
+        }).catch(function () {});
+      } else {
+        progressHandle = added;
+      }
     }
     up.download({ url: url, fileName: 'noor-al-islam-v' + v + '.apk' }).then(function (res) {
       detachProgress();
       hideProgressCard();
+      updateState = 'idle';
       if (!res || !res.path) {
         showReleaseFallback(remote, 'تعذّر حفظ الملف على الجهاز.');
         return;
       }
       pendingApk = { version: remote.version, path: res.path };
+      persistPendingApk();
+      bindResume();
+      // اكتمل التنزيل والتطبيق في الخلفية (المستخدم فتح صفحة الإصدار
+      // مثلًا): إطلاق المثبّت من الخلفية تحجبه أندرويد/سامسونج بصمت.
+      // نؤجل لعودة التطبيق للمقدمة فيُفتح المثبّت وحده.
+      if (typeof document !== 'undefined' && document.hidden) {
+        setStatus('اكتمل تنزيل التحديث — سيظهر التثبيت عند عودتك للتطبيق.');
+        toast('اكتمل تنزيل التحديث');
+        return;
+      }
       installApk();
     }).catch(function (err) {
+      var code = err && err.code ? String(err.code) : '';
+      if (code === 'busy') {
+        // لا نخفي التقدم ولا نفصل المستمع ولا نعرض بديلًا يدويًا.
+        showProgressCard();
+        setStatus('جاري تنزيل التحديث… انتظر حتى تظهر شاشة التثبيت.');
+        pollBusyDownload(remote);
+        return;
+      }
       detachProgress();
       hideProgressCard();
-      var code = err && err.code ? String(err.code) : '';
+      updateState = 'idle';
       if (code === 'cancelled') {
         showVersionBanner(remote);
         return;
@@ -515,17 +683,22 @@
   // نقطة الدخول: تُطلب مرة من بانر التحديث، وتُستأنف وحدها بعد منح الإذن.
   function startUpdate(remote) {
     if (!remote) return;
+    if (updateState === 'downloading') { showProgressCard(); return; }
+    if (updateState === 'checking-permission' || updateState === 'installing') return;
     currentRemote = remote;
     var up = updater();
     var target = resolveApkUrl(remote);
     if (!isNative() || !up || typeof up.download !== 'function' || !target.direct) {
+      updateState = 'idle';
       showReleaseFallback(remote, '');
       return;
     }
     bindResume();
+    updateState = 'checking-permission';
     var asking;
     try { asking = up.canInstall(); } catch (e) { asking = null; }
     if (!asking || typeof asking.then !== 'function') {
+      updateState = 'idle';
       showReleaseFallback(remote, '');
       return;
     }
@@ -557,7 +730,7 @@
         '<button class="btn btn-outline" type="button" onclick="window.NoorUpdate && NoorUpdate.check(true)">التحقق من التحديثات</button>' +
       '</div>' +
       '<p class="mut" id="update-check-status" role="status" style="margin-bottom:0"></p>' +
-      '<p class="mut" style="margin-bottom:0">الخصوصية: التحقق من التحديثات يحدث مرة واحدة يوميًا على الأكثر وعند وجود إنترنت فقط، وينزّل ملف إصدار صغيرًا (version.json) من مستودع المشروع على GitHub دون إرسال أي معرّفات أو بيانات عنك أو عن جهازك، ودون حسابات أو تتبع.</p>' +
+      '<p class="mut" style="margin-bottom:0">الخصوصية: التحقق من التحديثات يحدث مرة كل ٦ ساعات على الأكثر وأثناء فتح التطبيق وعند وجود إنترنت فقط، وينزّل ملف إصدار صغيرًا (version.json) من مستودع المشروع على GitHub دون إرسال أي معرّفات أو بيانات عنك أو عن جهازك، ودون حسابات أو تتبع.</p>' +
     '</div>';
   }
 
@@ -570,7 +743,8 @@
     hideBanner: hideBanner,
     resolveApkUrl: resolveApkUrl,
     startUpdate: startUpdate,
-    settingsCardHtml: settingsCardHtml
+    settingsCardHtml: settingsCardHtml,
+    _getState: function () { return updateState; }
   };
 
   // Automatic check shortly after boot so it never competes with
