@@ -11,15 +11,21 @@ const nativeSrc = fs.readFileSync(root + 'scripts/setup-android-update.js', 'utf
 // ملفات الإصدار الثلاثة + الرابط المباشر
 const versionJson = JSON.parse(fs.readFileSync(root + 'version.json', 'utf8'));
 const pkg = JSON.parse(fs.readFileSync(root + 'package.json', 'utf8'));
-assert.equal(versionJson.version, '1.9.6');
-assert.equal(pkg.version, '1.9.6');
-assert.match(src, /APP_VERSION = '1\.9\.6'/);
+assert.equal(versionJson.version, '1.9.8');
+assert.equal(pkg.version, '1.9.8');
+assert.match(src, /APP_VERSION = '1\.9\.8'/);
 assert.equal(versionJson.apkUrl,
-  'https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.6.apk');
+  'https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.8.apk');
 // الأصلي: التحاق بالتنزيل الجاري لا رفض busy، ودالة status للاكتشاف
 assert.match(nativeSrc, /waitingCalls/);
 assert.match(nativeSrc, /public void status\(PluginCall call\)/);
 assert.doesNotMatch(nativeSrc, /call\.reject\("هناك تنزيل جارٍ بالفعل", "busy"\)/);
+// تحقق أرشيف حقيقي + حارس هوية الملف عند الاستئناف (خلط رأس/ذيل ملفين)
+assert.match(nativeSrc, /getPackageArchiveInfo/);
+assert.match(nativeSrc, /isValidApk\(part\)/);
+assert.match(nativeSrc, /isValidApk\(file\)/);
+assert.match(nativeSrc, /Content-Range/);
+assert.match(nativeSrc, /respEtag/);
 
 class El {
   constructor(tag) {
@@ -67,8 +73,8 @@ function makeSandbox(updater) {
     document,
     fetch: async () => ({
       ok: true,
-      json: async () => ({ version: '1.9.7', notes: 'test',
-        apkUrl: 'https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.7.apk' }),
+      json: async () => ({ version: '1.9.9', notes: 'test',
+        apkUrl: 'https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.9.apk' }),
     }),
   };
   sandbox.window = sandbox;
@@ -109,7 +115,7 @@ const tick = () => new Promise(r => setTimeout(r, 10));
   assert.ok(body.children.find(c => c.id === 'update-progress'), 'progress card');
 
   // الاستدعاءات المتنافسة التي كانت تسبب busy + بديل يدوي
-  sandbox.NoorUpdate.startUpdate({ version: '1.9.7', notes: '' });
+  sandbox.NoorUpdate.startUpdate({ version: '1.9.9', notes: '' });
   await sandbox.NoorUpdate.check(true);
   await tick();
   assert.equal(downloadCalls, 1, 'no second download');
@@ -119,7 +125,7 @@ const tick = () => new Promise(r => setTimeout(r, 10));
 
   // اكتمل في الخلفية: لا تثبيت حتى العودة للمقدمة
   document.hidden = true;
-  resolveDownload({ path: '/cache/updates/noor-al-islam-v1.9.7.apk' });
+  resolveDownload({ path: '/cache/updates/noor-al-islam-v1.9.9.apk' });
   await tick();
   assert.equal(installCalls, 0, 'install deferred while hidden');
   assert.ok(store.has('noorUpdate.pendingApk'), 'pending apk persisted');
@@ -134,8 +140,8 @@ const tick = () => new Promise(r => setTimeout(r, 10));
   let polls = 0; let installCalls = 0;
   const updater = {
     canInstall: async () => ({ granted: true, downloading: ++polls < 3 }),
-    status: async () => ({ path: '/cache/updates/noor-al-islam-v1.9.7.apk',
-      name: 'noor-al-islam-v1.9.7.apk', bytes: 123 }),
+    status: async () => ({ path: '/cache/updates/noor-al-islam-v1.9.9.apk',
+      name: 'noor-al-islam-v1.9.9.apk', bytes: 123 }),
     addListener: async () => ({ remove() {} }),
     download: async () => { const e = new Error('busy'); e.code = 'busy'; throw e; },
     install: async () => { installCalls++; return { launched: true }; },
@@ -148,6 +154,63 @@ const tick = () => new Promise(r => setTimeout(r, 10));
   for (let i = 0; i < 40 && installCalls === 0; i++) await new Promise(r => setTimeout(r, 250));
   assert.equal(installCalls, 1, 'busy path ends in install, not manual fallback');
   assert.ok(!body.children.find(c => c.id === 'update-banner'), 'no fallback banner after busy');
+}
+
+
+// --- سيناريو ٣: تنزيل تالف (bad-file) -> بانر إعادة محاولة، لا صفحة إصدار
+{
+  let downloadCalls = 0; let installCalls = 0;
+  const updater = {
+    canInstall: async () => ({ granted: true, downloading: false }),
+    status: async () => ({}),
+    addListener: async () => ({ remove() {} }),
+    download: async () => {
+      downloadCalls++;
+      if (downloadCalls === 1) { const e = new Error('bad'); e.code = 'bad-file'; throw e; }
+      return { path: '/cache/updates/noor-al-islam-v1.9.9.apk' };
+    },
+    install: async () => { installCalls++; return { launched: true }; },
+    cancel() {}, openInstallSettings() {},
+  };
+  const { sandbox, body } = makeSandbox(updater);
+  await sandbox.NoorUpdate.check(true);
+  body.children.find(c => c.id === 'update-banner').findButtons()[0].click();
+  await tick(); await tick();
+  const retry = body.children.find(c => c.id === 'update-banner');
+  assert.ok(retry, 'retry banner after bad-file');
+  assert.equal(retry.findButtons()[0].textContent, 'حاول مرة أخرى');
+  retry.findButtons()[0].click();
+  await tick(); await tick();
+  assert.equal(downloadCalls, 2, 'retry re-downloads in-app');
+  assert.equal(installCalls, 1, 'valid retry ends in install');
+}
+
+// --- سيناريو ٤: ملف محفوظ تالف عند التثبيت -> يُمسح الانتظار ويُعرض التنزيل
+{
+  let installCalls = 0;
+  const updater = {
+    canInstall: async () => ({ granted: true, downloading: false }),
+    status: async () => ({ path: '/cache/updates/noor-al-islam-v1.9.9.apk',
+      name: 'noor-al-islam-v1.9.9.apk', bytes: 123 }),
+    addListener: async () => ({ remove() {} }),
+    download: async () => ({ path: '/cache/updates/noor-al-islam-v1.9.9.apk' }),
+    install: async () => {
+      installCalls++;
+      const e = new Error('bad'); e.code = 'bad-file'; throw e;
+    },
+    cancel() {}, openInstallSettings() {},
+  };
+  const { sandbox, body, store } = makeSandbox(updater);
+  await sandbox.NoorUpdate.check(true);
+  const banner = body.children.find(c => c.id === 'update-banner');
+  assert.equal(banner.findButtons()[0].textContent, 'تثبيت الآن');
+  banner.findButtons()[0].click();
+  await tick(); await tick();
+  assert.equal(installCalls, 1);
+  assert.equal(store.has('noorUpdate.pendingApk'), false, 'corrupt pending cleared');
+  const again = body.children.find(c => c.id === 'update-banner');
+  assert.ok(again, 'banner re-shown');
+  assert.equal(again.findButtons()[0].textContent, 'تحديث الآن', 'offers re-download');
 }
 
 console.log('update-flow tests passed');

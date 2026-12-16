@@ -179,9 +179,16 @@ public class ApkUpdaterPlugin extends Plugin {
             for (int i = 0; i < files.length; i++) {
                 File f = files[i];
                 if (f != null && f.isFile() && f.length() > 0L
-                        && f.getName().toLowerCase().endsWith(".apk")
-                        && (best == null || f.length() > best.length())) {
-                    best = f;
+                        && f.getName().toLowerCase().endsWith(".apk")) {
+                    // ملف تالف من محاولة سابقة لا يُعرض كجاهز للتثبيت
+                    // أبدًا؛ يُحذف فيُعاد تنزيله بدل حلقة parsing error.
+                    if (!isValidApk(f)) {
+                        f.delete();
+                        continue;
+                    }
+                    if (best == null || f.length() > best.length()) {
+                        best = f;
+                    }
                 }
             }
         }
@@ -241,7 +248,9 @@ public class ApkUpdaterPlugin extends Plugin {
                     long done = 0L;
                     long lastEmit = 0L;
                     int lastPercent = -1;
-                    final int MAX_ATTEMPTS = 3;
+                    final int MAX_ATTEMPTS = 5;
+                    String etag = null;
+                    int restarts = 0;
                     int attempt = 0;
                     byte[] buf = new byte[BUFFER_SIZE];
 
@@ -268,6 +277,31 @@ public class ApkUpdaterPlugin extends Plugin {
                                 fail(call, "http-" + code, "السيرفر رد بالكود " + code);
                                 return;
                             }
+                            // حارس هوية الملف عند الاستئناف: لو أُعيد بناء
+                            // الإصدار ونُشر أصل جديد بنفس الاسم أثناء تنزيل
+                            // على اتصال ضعيف، فإلحاق ذيل الجديد برأس القديم
+                            // يصنع APK مخلوطًا يرفضه المثبّت بـ parsing error
+                            // رغم سلامة الطول وتوقيع ZIP. أي تغيّر في ETag أو
+                            // الحجم الكلي أو بداية النطاق = ابدأ من الصفر.
+                            String respEtag = conn.getHeaderField("ETag");
+                            if (code == 206 && done > 0L) {
+                                String range = conn.getHeaderField("Content-Range");
+                                long rangeStart = parseContentRangeStart(range);
+                                long rangeTotal = parseContentRangeTotal(range);
+                                boolean changed =
+                                    (etag != null && respEtag != null && !etag.equals(respEtag))
+                                    || (rangeTotal > 0L && total > 0L && rangeTotal != total)
+                                    || (rangeStart >= 0L && rangeStart != done);
+                                if (changed && restarts < 2) {
+                                    restarts++;
+                                    done = 0L;
+                                    total = 0L;
+                                    etag = null;
+                                    try { conn.disconnect(); } catch (Throwable t) { /* ignore */ }
+                                    continue;
+                                }
+                            }
+                            if (respEtag != null) etag = respEtag;
                             long len = parseContentLength(conn.getHeaderField("Content-Length"));
                             if (code == 206 && len > 0L) {
                                 total = done + len;
@@ -365,6 +399,14 @@ public class ApkUpdaterPlugin extends Plugin {
                         fail(call, "bad-file", "الملف اللي اتنزّل مش APK صالح. جرّب تاني.");
                         return;
                     }
+                    // تحقق أرشيف حقيقي بنفس قارئ المثبّت: ملف مخلوط أو
+                    // مقطوع داخليًا يجتاز PK والطول لكنه يسقط هنا، فلا
+                    // يصل شاشة التثبيت أصلًا ولا يُحفظ كجاهز.
+                    if (!isValidApk(part)) {
+                        part.delete();
+                        fail(call, "bad-file", "الملف المنزّل تالف أو غير مكتمل. جرّب التنزيل مرة أخرى.");
+                        return;
+                    }
                     if (!part.renameTo(target)) {
                         fail(call, "write-failed", "تعذّر حفظ الملف النهائي");
                         return;
@@ -457,6 +499,11 @@ public class ApkUpdaterPlugin extends Plugin {
             call.reject("ملف التحديث غير موجود", "file-missing");
             return;
         }
+        if (!isValidApk(file)) {
+            file.delete();
+            call.reject("ملف التحديث تالف، نزّله مرة أخرى", "bad-file");
+            return;
+        }
         if (!hasInstallPermission()) {
             call.reject("التطبيق غير مسموح له بتثبيت التطبيقات", "install-permission");
             return;
@@ -535,6 +582,49 @@ public class ApkUpdaterPlugin extends Plugin {
         if (out.length() == 0 || out.charAt(0) == '.') out = "noor-update.apk";
         if (!out.toLowerCase().endsWith(".apk")) out = out + ".apk";
         return out;
+    }
+
+    // "bytes 123-456/789" -> 123 ؛ غياب/فساد الترويسة -> -1
+    private static long parseContentRangeStart(String header) {
+        if (header == null) return -1L;
+        try {
+            String h = header.trim();
+            int sp = h.indexOf(' ');
+            int dash = h.indexOf('-', sp + 1);
+            if (sp < 0 || dash < 0) return -1L;
+            return Long.parseLong(h.substring(sp + 1, dash).trim());
+        } catch (Throwable t) {
+            return -1L;
+        }
+    }
+
+    // "bytes 123-456/789" -> 789 ؛ "*" أو فساد -> -1
+    private static long parseContentRangeTotal(String header) {
+        if (header == null) return -1L;
+        try {
+            int slash = header.lastIndexOf('/');
+            if (slash < 0) return -1L;
+            String tail = header.substring(slash + 1).trim();
+            if (tail.equals("*") || tail.length() == 0) return -1L;
+            return Long.parseLong(tail);
+        } catch (Throwable t) {
+            return -1L;
+        }
+    }
+
+    // نفس تحليل الحزمة الذي يجريه مثبّت أندرويد: ملف لا يقرأه
+    // PackageManager كحزمة لهذا التطبيق نفسه لا يُثبَّت ولا يُعرض جاهزًا.
+    private boolean isValidApk(File file) {
+        try {
+            PackageManager pm = getContext().getPackageManager();
+            if (pm == null) return false;
+            android.content.pm.PackageInfo info =
+                pm.getPackageArchiveInfo(file.getAbsolutePath(), 0);
+            return info != null
+                && getContext().getPackageName().equals(info.packageName);
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private static long parseContentLength(String header) {

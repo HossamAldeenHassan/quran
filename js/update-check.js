@@ -23,7 +23,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.9.7';
+  var APP_VERSION = '1.9.8';
   var VERSION_URL = 'https://raw.githubusercontent.com/HossamAldeenHassan/quran/main/version.json';
   // Fallback download page; also the only origin/prefix a remote
   // apkUrl is allowed to point at, so a tampered version.json cannot
@@ -527,6 +527,20 @@
     });
   }
 
+  // فشل تنزيل قابل للإعادة (اتصال/نقص/تلف): زر إعادة محاولة داخل
+  // التطبيق بدل توجيه المستخدم لصفحة الإصدار والتنزيل اليدوي.
+  function showRetryBanner(remote, reason) {
+    showBanner({
+      kind: 'version',
+      title: 'تعذّر تنزيل التحديث',
+      body: (reason ? reason + ' ' : '') +
+        'اضغط «حاول مرة أخرى» وسيُعاد التنزيل من داخل التطبيق — بياناتك تبقى كما هي.',
+      primaryLabel: 'حاول مرة أخرى',
+      onPrimary: function () { startUpdate(remote); },
+      onLater: function () { lsSet(LS_SNOOZE_UNTIL, Date.now() + SNOOZE_MS); }
+    });
+  }
+
   // العودة من شاشة الإذن أو من شاشة التثبيت: نكمل من حيث توقفنا.
   function bindResume() {
     if (resumeBound) return;
@@ -582,6 +596,15 @@
         return;
       }
       updateState = 'idle';
+      if (code === 'bad-file') {
+        // الملف المحفوظ تالف وحذفه النصف الأصلي: نمسح الانتظار
+        // فيعرض البانر التنزيل من جديد بدل إعادة تثبيت التالف.
+        pendingApk = null;
+        persistPendingApk();
+        showVersionBanner(currentRemote || { version: apk.version, notes: '' });
+        toast('ملف التحديث كان تالفًا وتم حذفه — نزّله مرة أخرى');
+        return;
+      }
       if (code === 'file-missing') {
         pendingApk = null;
         persistPendingApk();
@@ -674,6 +697,11 @@
       updateState = 'idle';
       if (code === 'cancelled') {
         showVersionBanner(remote);
+        return;
+      }
+      if (code === 'incomplete' || code === 'bad-file' ||
+          code === 'network' || code === 'download-failed') {
+        showRetryBanner(remote, downloadErrorText(code));
         return;
       }
       showReleaseFallback(remote, downloadErrorText(code));
