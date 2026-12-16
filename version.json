@@ -1,5 +1,5 @@
 {
-  "apkUrl": "https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.6.apk",
-  "notes": "إصلاح التحديث من داخل التطبيق: لا تنزيلان متنافسان، ولا رسالة «تنزيل جارٍ» تنتهي بتنزيل يدوي، والتثبيت يظهر عند عودة التطبيق للمقدمة، والملف المنزَّل يُثبَّت دون إعادة تنزيل.",
-  "version": "1.9.6"
+  "apkUrl": "https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.7.apk",
+  "notes": "الودجت يحدّث العدّ التنازلي كل دقيقة بدل كل ١٥ دقيقة، ورقم الإصدار ظاهر أعلى الإعدادات، وصياغة أوضح للثقة والخصوصية ومصدر النص.",
+  "version": "1.9.7"
 }

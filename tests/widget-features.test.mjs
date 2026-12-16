@@ -101,10 +101,27 @@ assert.equal(stats.rawatibRakah, 6, '2 before Fajr + 4 before Dhuhr');
 // --- Version lockstep (update-check.js bumped manually on GitHub) ---
 const pkg = JSON.parse(read('package.json'));
 const ver = JSON.parse(read('version.json'));
-assert.equal(pkg.version, '1.9.6');
+assert.equal(pkg.version, '1.9.7');
 assert.equal(ver.version, pkg.version);
-assert.match(read('sw.js'), /noor-static-v80/);
+assert.match(read('sw.js'), /noor-static-v81/);
 assert.ok(read('index.html').includes('js/share-card.js'));
 assert.ok(read('index.html').includes('js/word-audio.js'));
+
+// --- 1.9.7: minute-boundary widget countdown, visible version, trust wording ---
+assert.ok(widgetScript.includes('PERIODIC_MS = 60000L'), 'widget cadence is 1 minute, not 15');
+assert.ok(!widgetScript.includes('900000'), 'no 15-minute widget cadence left');
+assert.ok(widgetScript.includes('((nowMs / 60000L) + 1L) * 60000L + 500L'),
+  'countdown repaints on the minute boundary');
+const appJs = read('js/app.js');
+assert.ok(appJs.indexOf('الإصدار <bdi') > appJs.indexOf('page-title') &&
+  appJs.indexOf('الإصدار <bdi') < appJs.indexOf('المظهر العام'),
+  'version line sits atop settings, before appearance options');
+assert.ok(appJs.includes('باختصار — الثقة والخصوصية'), 'plain trust/privacy summary');
+assert.ok(appJs.includes('مرة كل ٦ ساعات على الأكثر وأثناء فتح التطبيق فقط'),
+  'privacy wording matches the real 6-hour check');
+assert.ok(!appJs.includes('مرة واحدة يوميًا'), 'stale daily-check wording removed');
+assert.ok(read('js/update-check.js').includes("APP_VERSION = '1.9.7'"), 'APP_VERSION 1.9.7');
+assert.equal(ver.apkUrl,
+  'https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.7.apk');
 
 console.log('widget-features tests passed');

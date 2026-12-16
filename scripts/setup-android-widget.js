@@ -1242,18 +1242,18 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
     private static final String PREFS_FILE = "CapacitorStorage";
     private static final String PREFS_KEY = "noor_widget_prayer_v1";
     // Refresh cadence (single exact-alarm chain, request code 402):
-    //  - outside the elapsed window: every 15 min, and exactly at the next
-    //    prayer (+1s) so the display flips to the elapsed phrase on time;
-    //  - inside the 30-min elapsed window: every minute (at prevPrayer +
-    //    k minutes + 0.5s), which also lands the +30min switch back to the
-    //    countdown. That is at most 30 extra wakeups per prayer, each just
-    //    a RemoteViews repaint. In Doze, setExactAndAllowWhileIdle may be
-    //    batched/deferred by the system; the text is always recomputed from
-    //    epochMs, so a deferred wakeup only delays the repaint, never shows
-    //    a wrong minute after it fires.
-    //  - updatePeriodMillis (30 min) in the provider XML is only the system
-    //    floor/fallback; the alarm chain above drives the real cadence.
-    private static final long PERIODIC_MS = 900000L; // 15 minutes
+    //  - countdown AND the 30-min elapsed window: repaint on every minute
+    //    boundary (+0.5s), so «باقي ٣٥ د» can never sit ~15 min stale the
+    //    way the old 15-min cadence allowed (reported 2026-12-15: widget
+    //    said 35 min while the app said ~22). Also exactly at the next
+    //    prayer (+1s) so the display flips to the elapsed phrase on time.
+    //  - Each wakeup is just a RemoteViews repaint recomputed from
+    //    epochMs. In Doze / under OEM battery limits the system may batch
+    //    or defer setExactAndAllowWhileIdle; a deferred wakeup only delays
+    //    the repaint, it never shows a wrong minute after it fires, and
+    //    the 30-min inexact safety net + updatePeriodMillis fallback in
+    //    the provider XML re-arm this chain if it ever dies.
+    private static final long PERIODIC_MS = 60000L; // 1 minute
     private static final long ELAPSED_WINDOW_MS = 30L * 60000L;
 
     // sky states follow the app: fajr, sunrise, day, asr, maghrib, isha
@@ -1811,7 +1811,7 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
         String rawJson = prefs.getString(PREFS_KEY, null);
         PendingIntent launchPi = createLaunchIntent(context);
         long nowMs = System.currentTimeMillis();
-        long nextWakeupMs = nowMs + PERIODIC_MS;
+        long nextWakeupMs = ((nowMs / 60000L) + 1L) * 60000L + 500L; // next minute boundary
 
         for (int appWidgetId : appWidgetIds) {
             int layoutId = pickLayout(context, appWidgetId, base);
@@ -1921,6 +1921,12 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
                         } else {
                             setText(context, views, layoutId, R.id.widget_countdown,
                                     formatRemaining(nextEpoch - nowMs));
+                            // العدّ التنازلي يتحدث كل دقيقة على حدّ الدقيقة،
+                            // لا كل ١٥ دقيقة كما كان — فلا يبدو متجمدًا.
+                            long minuteWakeup = ((nowMs / 60000L) + 1L) * 60000L + 500L;
+                            if (minuteWakeup < nextWakeupMs) {
+                                nextWakeupMs = minuteWakeup;
+                            }
                         }
                         setText(context, views, layoutId, R.id.widget_city, cityName);
                         setText(context, views, layoutId, R.id.widget_date, dateStr);
