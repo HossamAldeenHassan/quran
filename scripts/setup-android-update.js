@@ -33,9 +33,11 @@ function writeOut(filePath, content) {
 
 const pluginJava = `package com.nooralislam.app;
 
+import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -54,7 +56,9 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.io.InputStream;
 import java.net.ConnectException;
 import java.net.HttpURLConnection;
@@ -65,7 +69,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /**
  * تحديث التطبيق من داخل نفسه (ApkUpdater).
@@ -459,7 +466,7 @@ public class ApkUpdaterPlugin extends Plugin {
                     // تحقق أرشيف حقيقي بنفس قارئ المثبّت: ملف مخلوط أو
                     // مقطوع داخليًا يجتاز PK والطول لكنه يسقط هنا، فلا
                     // يصل شاشة التثبيت أصلًا ولا يُحفظ كجاهز.
-                    if (!isValidApk(part, expectedVersion)) {
+                    if (!isValidApk(part, expectedVersion) || !verifyZipIntegrity(part)) {
                         part.delete();
                         fail(call, "bad-file", "الملف المنزّل تالف أو غير مكتمل. جرّب التنزيل مرة أخرى.");
                         return;
@@ -571,6 +578,91 @@ public class ApkUpdaterPlugin extends Plugin {
             call.reject("التطبيق غير مسموح له بتثبيت التطبيقات", "install-permission");
             return;
         }
+        // التثبيت عبر جلسة PackageInstaller الرسمية: نكتب بايتات الـAPK
+        // للنظام مباشرة، فلا يعتمد المثبّت على قراءة content URI من
+        // FileProvider. على جهاز حسام (سامسونج) كان الملف سليمًا
+        // (isValidApk اجتاز: حزمة/إصدار/توقيع) والأصل المنشور سليمًا
+        // (نفس شهادة 1.9.9، versionCode أعلى)، ومع ذلك رد المثبّت
+        // parsing error — أي أنه لم يقرأ الملف عبر الـURI. الجلسة
+        // تلغي هذا المسار كله. فحص ZIP الكامل قبلها يكشف أي خلط
+        // رأس/ذيل لا يراه فحص المانيفست وحده.
+        final File apkFile = file;
+        final PluginCall installCall = call;
+        executor.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (!verifyZipIntegrity(apkFile)) {
+                    apkFile.delete();
+                    main.post(new Runnable() {
+                        @Override public void run() {
+                            installCall.reject("ملف التحديث تالف، نزّله مرة أخرى", "bad-file");
+                        }
+                    });
+                    return;
+                }
+                try {
+                    installViaSession(apkFile);
+                    main.post(new Runnable() {
+                        @Override public void run() {
+                            JSObject ret = new JSObject();
+                            ret.put("launched", true);
+                            ret.put("via", "session");
+                            installCall.resolve(ret);
+                        }
+                    });
+                } catch (Throwable t) {
+                    Log.e(TAG, "PackageInstaller session failed, falling back to intent", t);
+                    main.post(new Runnable() {
+                        @Override public void run() {
+                            installViaIntent(apkFile, installCall);
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    private void installViaSession(File file) throws Exception {
+        Context ctx = getContext();
+        PackageInstaller installer = ctx.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+            PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(ctx.getPackageName());
+        params.setSize(file.length());
+        int sessionId = installer.createSession(params);
+        PackageInstaller.Session session = null;
+        try {
+            session = installer.openSession(sessionId);
+            OutputStream out = session.openWrite("noor-update.apk", 0, file.length());
+            try {
+                FileInputStream in = new FileInputStream(file);
+                try {
+                    byte[] buf = new byte[BUFFER_SIZE];
+                    int n;
+                    while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                } finally { in.close(); }
+                session.fsync(out);
+            } finally { out.close(); }
+            Intent statusIntent = new Intent(ctx, InstallStatusReceiver.class);
+            statusIntent.setAction("com.nooralislam.app.INSTALL_STATUS");
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
+            PendingIntent pending = PendingIntent.getBroadcast(
+                ctx, sessionId, statusIntent, flags);
+            session.commit(pending.getIntentSender());
+        } catch (Throwable t) {
+            try { installer.abandonSession(sessionId); } catch (Throwable t2) { /* ignore */ }
+            if (t instanceof Exception) throw (Exception) t;
+            throw new Exception(t);
+        } finally {
+            if (session != null) {
+                try { session.close(); } catch (Throwable t) { /* ignore */ }
+            }
+        }
+    }
+
+    // بديل أخير فقط لو فشلت الجلسة قبل الالتزام: مسار FileProvider القديم.
+    private void installViaIntent(File file, PluginCall call) {
         try {
             Uri uri = FileProvider.getUriForFile(
                 getContext(),
@@ -581,11 +673,6 @@ public class ApkUpdaterPlugin extends Plugin {
             i.setDataAndType(uri, "application/vnd.android.package-archive");
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            // مثبّت الحزم في بعض الأجهزة (سامسونج بالأخص) مش بيورّث إذن
-            // قراءة الـcontent URI من الفلاج لوحده، فيقرا الملف فاضي ويرد
-            // «There was a problem while parsing the package» مع إن الملف
-            // سليم. الحل: نحط الـURI في ClipData كمان ونمنح الإذن صريحًا
-            // لكل تطبيق هيستقبل الـintent.
             i.setClipData(android.content.ClipData.newRawUri("", uri));
             try {
                 java.util.List<android.content.pm.ResolveInfo> targets =
@@ -600,12 +687,53 @@ public class ApkUpdaterPlugin extends Plugin {
             getContext().startActivity(i);
             JSObject ret = new JSObject();
             ret.put("launched", true);
+            ret.put("via", "intent");
             call.resolve(ret);
         } catch (ActivityNotFoundException e) {
             call.reject("لا يوجد مثبّت تطبيقات على الجهاز", "no-installer");
         } catch (Throwable t) {
             Log.e(TAG, "Failed to launch the package installer", t);
             call.reject("تعذّر فتح شاشة التثبيت", "install-failed");
+        }
+    }
+
+    // آخر نتيجة تثبيت سجّلها InstallStatusReceiver (سبب فشل حقيقي من
+    // النظام بدل تخمين parsing error).
+    @PluginMethod
+    public void installStatus(PluginCall call) {
+        android.content.SharedPreferences sp = getContext()
+            .getSharedPreferences("noor_install_status", Context.MODE_PRIVATE);
+        JSObject ret = new JSObject();
+        ret.put("status", sp.getInt("status", -999));
+        ret.put("message", sp.getString("message", ""));
+        ret.put("at", (double) sp.getLong("at", 0L));
+        call.resolve(ret);
+    }
+
+    // قراءة كل مدخلات ZIP حتى النهاية: CRC كل ملف يُفحص، فأي خلط
+    // رأس/ذيل من تنزيل مستأنف يسقط هنا لا عند شاشة المثبّت.
+    private boolean verifyZipIntegrity(File file) {
+        ZipFile zip = null;
+        try {
+            zip = new ZipFile(file);
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            byte[] buf = new byte[BUFFER_SIZE];
+            while (entries.hasMoreElements()) {
+                ZipEntry e = entries.nextElement();
+                if (e.isDirectory()) continue;
+                InputStream in = zip.getInputStream(e);
+                try {
+                    while (in.read(buf) != -1) { /* CRC check on read */ }
+                } finally { in.close(); }
+            }
+            return true;
+        } catch (Throwable t) {
+            Log.e(TAG, "APK zip integrity check failed", t);
+            return false;
+        } finally {
+            if (zip != null) {
+                try { zip.close(); } catch (Throwable t) { /* ignore */ }
+            }
         }
     }
 
@@ -835,6 +963,44 @@ public class ApkUpdaterPlugin extends Plugin {
 
 writeOut(path.join(javaPkgDir, 'ApkUpdaterPlugin.java'), pluginJava);
 
+// مستقبل نتيجة جلسة التثبيت: يفتح شاشة تأكيد النظام عند الطلب ويسجّل
+// آخر حالة/سبب فشل لتعرضه الواجهة بدل رسالة parsing الغامضة.
+const receiverJava = `package com.nooralislam.app;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInstaller;
+import android.util.Log;
+
+public class InstallStatusReceiver extends BroadcastReceiver {
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999);
+        String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+        try {
+            context.getSharedPreferences("noor_install_status", Context.MODE_PRIVATE)
+                .edit()
+                .putInt("status", status)
+                .putString("message", message == null ? "" : message)
+                .putLong("at", System.currentTimeMillis())
+                .apply();
+        } catch (Throwable t) { /* ignore */ }
+        Log.i("NoorApkUpdater", "install status=" + status + " " + message);
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirm != null) {
+                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try { context.startActivity(confirm); } catch (Throwable t) {
+                    Log.e("NoorApkUpdater", "Could not open install confirmation", t);
+                }
+            }
+        }
+    }
+}
+`;
+writeOut(path.join(javaPkgDir, 'InstallStatusReceiver.java'), receiverJava);
+
 // FileProvider paths: cache/updates فقط — لا شيء من مجلدات المستخدم.
 writeOut(
   path.join(resXmlDir, 'noor_apk_paths.xml'),
@@ -919,6 +1085,18 @@ const providerSnippet =
   '                android:name="android.support.FILE_PROVIDER_PATHS"\n' +
   '                android:resource="@xml/noor_apk_paths" />\n' +
   '        </provider>\n';
+
+const receiverSnippet =
+  '    <receiver\n' +
+  '            android:name=".InstallStatusReceiver"\n' +
+  '            android:exported="false">\n' +
+  '            <intent-filter>\n' +
+  '                <action android:name="com.nooralislam.app.INSTALL_STATUS" />\n' +
+  '            </intent-filter>\n' +
+  '        </receiver>\n';
+if (manifestXml.indexOf('InstallStatusReceiver') === -1) {
+  manifestXml = manifestXml.replace('</application>', receiverSnippet + '    </application>');
+}
 
 if (manifestXml.indexOf('${applicationId}.apkprovider') === -1) {
   manifestXml = manifestXml.replace('</application>', providerSnippet + '    </application>');

@@ -1,5 +1,5 @@
 {
-  "apkUrl": "https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.10.apk",
-  "notes": "تحديث إصلاحي شامل: محدّث أأمن (لا خلط ملفات عند تبدّل الإصدار أثناء التنزيل، إعادة محاولة داخل التطبيق، لا حلقة شاشة إذن أو مثبّت)، فحص أمان وخصوصية (موافقة الموقع لا تُستورد من نسخة احتياطية، تأكيد قبل الاستيراد، تقريب إحداثيات GPS)، تحميلات بلا تكرار، وتنظيم SOLID بمحوّلات تخزين/تحديث. شريط التقدّم 0–100٪ كما هو.",
-  "version": "1.9.10"
+  "apkUrl": "https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.11.apk",
+  "notes": "إصلاح التثبيت من داخل التطبيق: التثبيت الآن عبر جلسة PackageInstaller الرسمية بدل تمرير ملف عبر FileProvider (سبب رسالة parsing على بعض أجهزة سامسونج رغم سلامة الملف)، مع فحص سلامة ZIP كامل قبل التثبيت وتسجيل سبب أي فشل. بياناتك تبقى كما هي.",
+  "version": "1.9.11"
 }
