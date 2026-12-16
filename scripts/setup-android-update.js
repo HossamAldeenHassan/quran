@@ -47,7 +47,6 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
 
-import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -664,7 +663,7 @@ public class ApkUpdaterPlugin extends Plugin {
     // بديل أخير فقط لو فشلت الجلسة قبل الالتزام: مسار FileProvider القديم.
     private void installViaIntent(File file, PluginCall call) {
         try {
-            Uri uri = FileProvider.getUriForFile(
+            Uri uri = ApkFileProvider.getUriForFile(
                 getContext(),
                 getContext().getPackageName() + AUTHORITY_SUFFIX,
                 file
@@ -1001,6 +1000,18 @@ public class InstallStatusReceiver extends BroadcastReceiver {
 `;
 writeOut(path.join(javaPkgDir, 'InstallStatusReceiver.java'), receiverJava);
 
+// مزوّد ملفات خاص بالتحديث: اسم فئة مستقل ضروري، لأن Capacitor
+// يعرّف FileProvider بنفس android:name؛ تكرار الاسم يجعل المثبّت
+// يربط بالمزوّد الخاطئ (بلا مسار updates) فيظهر parsing error.
+const apkFileProviderJava = `package com.nooralislam.app;
+
+import androidx.core.content.FileProvider;
+
+public class ApkFileProvider extends FileProvider {
+}
+`;
+writeOut(path.join(javaPkgDir, 'ApkFileProvider.java'), apkFileProviderJava);
+
 // FileProvider paths: cache/updates فقط — لا شيء من مجلدات المستخدم.
 writeOut(
   path.join(resXmlDir, 'noor_apk_paths.xml'),
@@ -1077,7 +1088,7 @@ for (const perm of neededPerms) {
 
 const providerSnippet =
   '    <provider\n' +
-  '            android:name="androidx.core.content.FileProvider"\n' +
+  '            android:name=".ApkFileProvider"\n' +
   '            android:authorities="${applicationId}.apkprovider"\n' +
   '            android:exported="false"\n' +
   '            android:grantUriPermissions="true">\n' +
@@ -1100,6 +1111,25 @@ if (manifestXml.indexOf('InstallStatusReceiver') === -1) {
 
 if (manifestXml.indexOf('${applicationId}.apkprovider') === -1) {
   manifestXml = manifestXml.replace('</application>', providerSnippet + '    </application>');
+} else {
+  // ترحيل مانيفست قديم: نفس authority لكن باسم فئة Capacitor المكرر.
+  manifestXml = manifestXml.replace(
+    /(<provider[^>]*android:name=)"androidx\.core\.content\.FileProvider"([^>]*android:authorities="\$\{applicationId\}\.apkprovider")/,
+    '$1".ApkFileProvider"$2'
+  );
+}
+
+// Android 11+: بدون queries ترجع queryIntentActivities فارغة فلا
+// تصل منحة قراءة URI إلى المثبّت في مسار البديل.
+if (manifestXml.indexOf('application/vnd.android.package-archive') === -1) {
+  const queriesSnippet =
+    '    <queries>\n' +
+    '        <intent>\n' +
+    '            <action android:name="android.intent.action.VIEW" />\n' +
+    '            <data android:mimeType="application/vnd.android.package-archive" />\n' +
+    '        </intent>\n' +
+    '    </queries>\n    ';
+  manifestXml = manifestXml.replace('<application', queriesSnippet + '<application');
 }
 
 fs.writeFileSync(manifestPath, manifestXml, 'utf8');

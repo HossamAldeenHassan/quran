@@ -1,5 +1,5 @@
 {
-  "apkUrl": "https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.11.apk",
-  "notes": "إصلاح التثبيت من داخل التطبيق: التثبيت الآن عبر جلسة PackageInstaller الرسمية بدل تمرير ملف عبر FileProvider (سبب رسالة parsing على بعض أجهزة سامسونج رغم سلامة الملف)، مع فحص سلامة ZIP كامل قبل التثبيت وتسجيل سبب أي فشل. بياناتك تبقى كما هي.",
-  "version": "1.9.11"
+  "apkUrl": "https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.12.apk",
+  "notes": "إصلاح التثبيت من داخل التطبيق: جلسة PackageInstaller الرسمية، وإصلاح تعارض FileProvider المكرر الذي سبب رسالة parsing رغم سلامة الملف، مع فحص سلامة ZIP كامل قبل التثبيت وتسجيل سبب أي فشل. بياناتك تبقى كما هي.",
+  "version": "1.9.12"
 }
