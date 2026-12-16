@@ -101,9 +101,9 @@ assert.equal(stats.rawatibRakah, 6, '2 before Fajr + 4 before Dhuhr');
 // --- Version lockstep (update-check.js bumped manually on GitHub) ---
 const pkg = JSON.parse(read('package.json'));
 const ver = JSON.parse(read('version.json'));
-assert.equal(pkg.version, '1.9.7');
+assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
 assert.equal(ver.version, pkg.version);
-assert.match(read('sw.js'), /noor-static-v81/);
+assert.match(read('sw.js'), /noor-static-v\d+/);
 assert.ok(read('index.html').includes('js/share-card.js'));
 assert.ok(read('index.html').includes('js/word-audio.js'));
 
@@ -120,8 +120,8 @@ assert.ok(appJs.includes('باختصار — الثقة والخصوصية'), 'p
 assert.ok(appJs.includes('مرة كل ٦ ساعات على الأكثر وأثناء فتح التطبيق فقط'),
   'privacy wording matches the real 6-hour check');
 assert.ok(!appJs.includes('مرة واحدة يوميًا'), 'stale daily-check wording removed');
-assert.ok(read('js/update-check.js').includes("APP_VERSION = '1.9.7'"), 'APP_VERSION 1.9.7');
+assert.ok(read('js/update-check.js').includes(`APP_VERSION = '${pkg.version}'`), 'APP_VERSION current');
 assert.equal(ver.apkUrl,
-  'https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.7.apk');
+  `https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v${pkg.version}.apk`);
 
 console.log('widget-features tests passed');

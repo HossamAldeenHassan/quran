@@ -1,20 +1,21 @@
-// Noor 1.9.6 — adhkar listening queue + version consistency.
+// Noor current — adhkar listening queue + version consistency.
 // Run: node tests/adhkar-listen.test.mjs
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 
-// --- version files agree on 1.9.6, apkUrl is a direct asset link ---
+// --- version files agree, apkUrl is a direct asset link ---
 const pkg = JSON.parse(readFileSync(root + 'package.json', 'utf8'));
 const ver = JSON.parse(readFileSync(root + 'version.json', 'utf8'));
 const upd = readFileSync(root + 'js/update-check.js', 'utf8');
-assert.equal(pkg.version, '1.9.6');
-assert.equal(ver.version, '1.9.6');
-assert.ok(upd.includes("APP_VERSION = '1.9.6'"), 'APP_VERSION bumped');
+assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+assert.equal(ver.version, pkg.version);
+assert.ok(upd.includes(`APP_VERSION = '${pkg.version}'`), 'APP_VERSION bumped');
 assert.equal(
   ver.apkUrl,
-  'https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.6.apk',
+  `https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v${pkg.version}.apk`,
   'apkUrl is direct .apk asset, not release page'
 );
 
