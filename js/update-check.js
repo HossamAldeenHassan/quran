@@ -23,7 +23,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.9.9';
+  var APP_VERSION = '1.9.10';
   var VERSION_URL = 'https://raw.githubusercontent.com/HossamAldeenHassan/quran/main/version.json';
   // Fallback download page; also the only origin/prefix a remote
   // apkUrl is allowed to point at, so a tampered version.json cannot
@@ -42,17 +42,60 @@
   var LS_DISMISSED = 'noorUpdate.dismissedVersion';
   var LS_PENDING_APK = 'noorUpdate.pendingApk';
 
-  function isNative() {
-    return !!(window.Capacitor && window.Capacitor.isNativePlatform &&
-      window.Capacitor.isNativePlatform());
-  }
+  function isNative() { return NativeUpdateAdapter.isNative(); }
 
-  function lsGet(key) {
-    try { return window.localStorage.getItem(key); } catch (e) { return null; }
+  // SOLID/DIP: الواجهة تعتمد على محوّلات صغيرة (ISP) لا على
+  // localStorage/Capacitor/fetch مباشرة؛ استبدال أيٍّ منها في
+  // الاختبار أو مستقبلًا لا يلمس آلة حالة المحدّث (OCP).
+  var StorageAdapter = {
+    get: function (key) {
+      try { return window.localStorage.getItem(key); } catch (e) { return null; }
+    },
+    set: function (key, value) {
+      try { window.localStorage.setItem(key, String(value)); } catch (e) {}
+    },
+    remove: function (key) {
+      try { window.localStorage.removeItem(key); } catch (e) {}
+    }
+  };
+  var NativeUpdateAdapter = {
+    plugin: function () {
+      var cap = window.Capacitor;
+      return (cap && cap.Plugins && cap.Plugins.ApkUpdater) || null;
+    },
+    isNative: function () {
+      return !!(window.Capacitor && window.Capacitor.isNativePlatform &&
+        window.Capacitor.isNativePlatform());
+    }
+  };
+  var VersionFeedAdapter = {
+    fetchJson: function (url, timeoutMs) {
+      var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs || 15000) : null;
+      return fetch(url, {
+        cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (res) {
+        if (timer) clearTimeout(timer);
+        return res;
+      }, function (err) {
+        if (timer) clearTimeout(timer);
+        throw err;
+      });
+    }
+  };
+  // OCP: أكواد فشل قابلة لإعادة المحاولة داخل التطبيق؛ إضافة كود
+  // جديد سطر واحد هنا بدل تعديل منطق التفرّع.
+  var RETRYABLE_CODES = {
+    'incomplete': true, 'bad-file': true, 'network': true,
+    'download-failed': true, 'no-space': true, 'write-failed': true,
+    'busy': true
+  };
+  function isRetryableCode(code) {
+    return !!RETRYABLE_CODES[code] || code.indexOf('http-') === 0;
   }
-  function lsSet(key, value) {
-    try { window.localStorage.setItem(key, String(value)); } catch (e) {}
-  }
+  function lsGet(key) { return StorageAdapter.get(key); }
+  function lsSet(key, value) { StorageAdapter.set(key, value); }
 
   // "1.2.3" / "v1.2" -> [1,2,3]; anything unparseable -> null.
   function parseVersion(v) {
@@ -74,7 +117,8 @@
   }
 
   function safeApkUrl(url) {
-    if (typeof url === 'string' && url.indexOf(APK_URL_PREFIX) === 0) return url;
+    if (typeof url === 'string' &&
+        /^https:\/\/github\.com\/HossamAldeenHassan\/quran\/releases\/(latest|download\/[^/]+\/noor-al-islam-v\d+\.\d+\.\d+\.apk)$/.test(url)) return url;
     return DEFAULT_APK_URL;
   }
 
@@ -90,13 +134,16 @@
   // may name an exact asset; otherwise the name is derived from the version
   // field, which CI keeps identical to the published file name.
   function resolveApkUrl(remote) {
-    var declared = remote && typeof remote.apkUrl === 'string' ? remote.apkUrl : '';
-    if (declared.indexOf(APK_URL_PREFIX) === 0 && declared.indexOf('/releases/download/') !== -1) {
-      return { url: declared, direct: true };
-    }
     var v = strictVersion(remote && remote.version);
     if (!v) return { url: DEFAULT_APK_URL, direct: false };
-    return { url: APK_ASSET_BASE + v + '.apk', direct: true };
+    // مطابقة تامة لاسم الأصل المتوقع لهذا الإصدار: رابط مُعلن
+    // لإصدار آخر أو مسار ملتف (../) لا يُقبل أبدًا.
+    var expected = APK_ASSET_BASE + v + '.apk';
+    var declared = remote && typeof remote.apkUrl === 'string' ? remote.apkUrl : '';
+    if (declared && declared !== expected) {
+      return { url: expected, direct: true };
+    }
+    return { url: expected, direct: true };
   }
 
   function toast(msg) {
@@ -249,7 +296,16 @@
   // manual=true (settings button) bypasses the daily throttle, the
   // snooze and the per-version dismissal, and reports the outcome.
   // Automatic checks are completely silent on any failure.
+  var checkInFlight = null;
   function check(manual) {
+    if (checkInFlight) return checkInFlight;
+    var p = checkOnce(manual);
+    checkInFlight = p;
+    var clear = function () { if (checkInFlight === p) checkInFlight = null; };
+    p.then(clear, clear);
+    return p;
+  }
+  function checkOnce(manual) {
     if (updateState === 'downloading') {
       if (manual) {
         setStatus('جاري تنزيل التحديث… انتظر حتى تظهر شاشة التثبيت.');
@@ -260,8 +316,10 @@
     var now = Date.now();
     if (!manual) {
       var last = Number(lsGet(LS_LAST_CHECK) || 0);
+      if (last > now) last = 0; // ساعة جهاز قفزت: لا كتم أبدي
       if (last && now - last < CHECK_INTERVAL_MS) return Promise.resolve(null);
       var snooze = Number(lsGet(LS_SNOOZE_UNTIL) || 0);
+      if (snooze > now + SNOOZE_MS) snooze = 0;
       if (snooze && now < snooze) return Promise.resolve(null);
     }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -278,11 +336,7 @@
     }
     if (manual) setStatus('جاري التحقق من وجود تحديثات…');
 
-    return fetch(VERSION_URL, {
-      cache: 'no-store',
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer'
-    }).then(function (res) {
+    return VersionFeedAdapter.fetchJson(VERSION_URL, 15000).then(function (res) {
       // A completed HTTP response counts as today's check even if it
       // is an error; a network failure (offline) does not, so the
       // next online launch can still check.
@@ -290,10 +344,11 @@
       if (!res.ok) throw new Error('version fetch ' + res.status);
       return res.json();
     }).then(function (remote) {
-      if (!remote || !parseVersion(remote.version)) {
+      if (!remote || !strictVersion(remote.version)) {
         if (manual) setStatus('تعذّر التحقق من التحديثات الآن — جرّب لاحقًا.');
         return null;
       }
+      remote.version = strictVersion(remote.version);
       if (compareVersions(remote.version, APP_VERSION) > 0) {
         if (!manual && lsGet(LS_DISMISSED) === remote.version) return remote;
         if (manual) setStatus('يوجد إصدار جديد: ' + remote.version + ' (إصدارك ' + APP_VERSION + ').');
@@ -369,18 +424,22 @@
     try { asking = up.status(); } catch (e) { return Promise.resolve(null); }
     if (!asking || typeof asking.then !== 'function') return Promise.resolve(null);
     return asking.then(function (st) {
-      if (st && st.path && st.name === 'noor-al-islam-v' + remote.version + '.apk') {
+      var match = st && st.path &&
+        st.name === 'noor-al-islam-v' + remote.version + '.apk' &&
+        (!st.versionName || st.versionName === remote.version);
+      if (match) {
         pendingApk = { version: remote.version, path: st.path };
+        persistPendingApk();
+      } else if (pendingApk && pendingApk.version === remote.version && st && !st.downloading) {
+        // حالة انتظار قديمة بلا ملف فعلي: لا ندّعي «منزَّل جاهز».
+        pendingApk = null;
         persistPendingApk();
       }
       return st;
     }).catch(function () { return null; });
   }
 
-  function updater() {
-    var cap = window.Capacitor;
-    return (cap && cap.Plugins && cap.Plugins.ApkUpdater) || null;
-  }
+  function updater() { return NativeUpdateAdapter.plugin(); }
 
   function formatMb(bytes) {
     var mb = (Number(bytes) || 0) / (1024 * 1024);
@@ -399,8 +458,10 @@
     return 'حدث خطأ أثناء التنزيل.';
   }
 
+  var lastProgressPercent = 0;
   function showProgressCard() {
     hideBanner();
+    if (progressEl && progressEl.parentNode) return progressEl; // لا تصفير للعدّاد
     hideProgressCard();
     var card = document.createElement('div');
     card.id = 'update-progress';
@@ -469,9 +530,11 @@
     var done = p && typeof p.bytes === 'number' ? p.bytes : 0;
     var total = p && typeof p.total === 'number' ? p.total : 0;
     if (percent >= 0) {
+      percent = Math.max(lastProgressPercent, Math.min(100, Math.round(percent)));
+      lastProgressPercent = percent;
       if (bar) {
         bar.classList.remove('is-indeterminate');
-        bar.style.width = Math.max(0, Math.min(100, percent)) + '%';
+        bar.style.width = percent + '%';
       }
       if (pct) pct.textContent = percent + '%';
       var trackEl = progressEl.querySelector('.update-progress-track');
@@ -493,6 +556,7 @@
   function hideProgressCard() {
     if (progressEl && progressEl.parentNode) progressEl.parentNode.removeChild(progressEl);
     progressEl = null;
+    lastProgressPercent = 0;
   }
 
   function detachProgress() {
@@ -506,6 +570,13 @@
     if (busyPollTimer) { clearInterval(busyPollTimer); busyPollTimer = null; }
     var up = updater();
     try { if (up) up.cancel(); } catch (e) {}
+    // لو لم يصل رفض التنزيل (اتصال معلّق) لا تبقى الواجهة محبوسة.
+    setTimeout(function () {
+      if (updateState === 'downloading') {
+        detachProgress(); hideProgressCard(); updateState = 'idle';
+        if (currentRemote) showVersionBanner(currentRemote);
+      }
+    }, 10000);
   }
 
   function openInstallSettings() {
@@ -603,7 +674,7 @@
     if (pendingRemote) {
       var remote = pendingRemote;
       pendingRemote = null;
-      startUpdate(remote);
+      startUpdate(remote, { fromResume: true });
     }
   }
 
@@ -616,7 +687,16 @@
       return;
     }
     updateState = 'installing';
-    up.install({ path: apk.path }).then(function () {
+    autoInstallTriedPath = apk.path;
+    var installing;
+    try {
+      installing = up.install({ path: apk.path, expectedVersion: apk.version });
+    } catch (e) {
+      updateState = 'idle';
+      showVersionBanner(currentRemote || { version: apk.version, notes: '' });
+      return;
+    }
+    installing.then(function () {
       // الشاشة فتحت. نبقي pendingApk محفوظًا: لو ألغى المستخدم
       // التثبيت يجد «تثبيت الآن» جاهزًا دون إعادة تنزيل، ولو ثبّت
       // فعلًا يُمسح عند إقلاع النسخة الجديدة (إصداره لم يعد أحدث).
@@ -629,7 +709,6 @@
         updateState = 'awaiting-permission';
         // الملف محفوظ: يكفي منح الإذن ثم يكمل تلقائيًا عند العودة.
         showInstallPermission(currentRemote || { version: apk.version });
-        openInstallSettings();
         return;
       }
       updateState = 'idle';
@@ -701,7 +780,17 @@
         progressHandle = added;
       }
     }
-    up.download({ url: url, fileName: 'noor-al-islam-v' + v + '.apk' }).then(function (res) {
+    var downloadingPromise;
+    try {
+      downloadingPromise = up.download({
+        url: url, fileName: 'noor-al-islam-v' + v + '.apk', expectedVersion: v
+      });
+    } catch (e) {
+      detachProgress(); hideProgressCard(); updateState = 'idle';
+      showRetryBanner(remote, downloadErrorText('download-failed'));
+      return;
+    }
+    downloadingPromise.then(function (res) {
       detachProgress();
       hideProgressCard();
       updateState = 'idle';
@@ -737,8 +826,7 @@
         showVersionBanner(remote);
         return;
       }
-      if (code === 'incomplete' || code === 'bad-file' ||
-          code === 'network' || code === 'download-failed') {
+      if (isRetryableCode(code)) {
         showRetryBanner(remote, downloadErrorText(code));
         return;
       }
@@ -747,7 +835,7 @@
   }
 
   // نقطة الدخول: تُطلب مرة من بانر التحديث، وتُستأنف وحدها بعد منح الإذن.
-  function startUpdate(remote) {
+  function startUpdate(remote, opts) {
     if (!remote) return;
     if (updateState === 'downloading') { showProgressCard(); return; }
     if (updateState === 'checking-permission' || updateState === 'installing') return;
@@ -774,7 +862,9 @@
         return;
       }
       showInstallPermission(remote);
-      openInstallSettings();
+      // عند الرجوع من الإعدادات بلا منح لا نعيد فتحها في حلقة؛
+      // الفتح التلقائي عند نقرة صريحة فقط.
+      if (!opts || !opts.fromResume) openInstallSettings();
     }).catch(function () {
       // تعذّر السؤال: نجرّب التنزيل، وإن كان الإذن ناقصًا فعلا
       // فـ install() سيبلغ عنه ويعرض شاشة الإذن.
@@ -816,7 +906,9 @@
   // Automatic check shortly after boot so it never competes with
   // first paint or offline data warm-up.
   function scheduleAutoCheck() {
+    bindResume();
     setTimeout(function () { check(false); }, 4000);
+    setInterval(function () { check(false); }, CHECK_INTERVAL_MS);
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', scheduleAutoCheck);

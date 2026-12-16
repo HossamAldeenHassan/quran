@@ -94,7 +94,7 @@
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     if (raw.v !== 1) return null;
     const iter = Math.round(Number(raw.iter));
-    if (!(iter >= 100000 && iter <= 2000000)) return null;
+    if (!(iter >= 600000 && iter <= 2000000)) return null;
     if (!isB64(raw.salt, 24, 24)) return null;      // 16 بايت
     if (!isB64(raw.verifier, 44, 44)) return null;  // 32 بايت
     if (!isB64(raw.iv, 16, 16)) return null;        // 12 بايت

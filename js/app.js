@@ -641,12 +641,22 @@
   }
 
   function exportUserData() {
+    if (typeof window.confirm === 'function' && !window.confirm(
+      'ملف النسخة الاحتياطية مقروء لمن يملكه (عدا دفتر «محاسبة النفس» المشفر): فيه ملاحظاتك وحساباتك وموقعك التقريبي. احفظه في مكان آمن. متابعة التصدير؟')) return;
     try {
       const payload = {
         app: 'NoorAlIslam',
         version: 1,
         exportedAt: new Date().toISOString(),
-        data: S,
+        data: (function () {
+          const copy = JSON.parse(JSON.stringify(S));
+          if (copy.gps) {
+            copy.gps.lat = Math.round(copy.gps.lat * 1000) / 1000;
+            copy.gps.lng = Math.round(copy.gps.lng * 1000) / 1000;
+          }
+          delete copy.geoNameConsent;
+          return copy;
+        })(),
         tasmie: window.NoorTasmieStore ? window.NoorTasmieStore.read() : { sessions: [], recurring: {}, totalSessionsLifetime: 0 },
         tasmieReview: readTasmieReviewList(),
         // «محاسبة النفس» تدخل مشفرة فقط كما هي على الجهاز؛
@@ -1037,6 +1047,25 @@
         const parsed = JSON.parse(String(reader.result || '{}'));
         const restored = parsed && parsed.app === 'NoorAlIslam' && parsed.data ? parsed.data : parsed;
         const clean = sanitizeImportedState(restored);
+        // موافقة إرسال الموقع قرار على هذا الجهاز، لا تُستورد
+        // من ملف قد يرسله غيرك.
+        clean.geoNameConsent = false;
+        if (clean.gps) {
+          clean.gps.lat = Math.round(clean.gps.lat * 1000) / 1000;
+          clean.gps.lng = Math.round(clean.gps.lng * 1000) / 1000;
+        }
+        const missing = [];
+        if (!parsed || !Object.prototype.hasOwnProperty.call(parsed, 'khalwa')) missing.push('دفتر «محاسبة النفس»');
+        if (!parsed || !Object.prototype.hasOwnProperty.call(parsed, 'hifzPlan')) missing.push('خطة الحفظ');
+        if (!parsed || !Object.prototype.hasOwnProperty.call(parsed, 'tasmie')) missing.push('إحصائيات التسميع');
+        const warn = 'الاستيراد استبدال كامل لبياناتك الحالية، لا دمج.' +
+          (missing.length ? '\nالنسخة بلا: ' + missing.join('، ') + ' — وسيُمسح مقابلها الحالي.' : '') +
+          '\nمتابعة؟';
+        if (typeof window.confirm === 'function' && !window.confirm(warn)) {
+          toast('أُلغي الاستيراد — لم يتغيّر شيء');
+          input.value = '';
+          return;
+        }
         Object.keys(S).forEach(function (k) { delete S[k]; });
         Object.keys(clean).forEach(function (k) { S[k] = clean[k]; });
         ensureDefaults();
@@ -1123,6 +1152,10 @@
       } catch (e) {
         toast('ملف النسخة الاحتياطية غير صالح');
       }
+      input.value = '';
+    };
+    reader.onerror = reader.onabort = function () {
+      toast('تعذّرت قراءة ملف النسخة الاحتياطية');
       input.value = '';
     };
     reader.readAsText(file, 'utf-8');

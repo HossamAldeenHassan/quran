@@ -1342,7 +1342,7 @@
     try {
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 3000) : null;
-      fetch('https://nominatim.openstreetmap.org/reverse?format=json&lat=' + encodeURIComponent(lat) + '&lon=' + encodeURIComponent(lng) + '&accept-language=ar', {
+      fetch('https://nominatim.openstreetmap.org/reverse?format=json&lat=' + encodeURIComponent(Math.round(lat * 1000) / 1000) + '&lon=' + encodeURIComponent(Math.round(lng * 1000) / 1000) + '&accept-language=ar', {
         signal: ctrl ? ctrl.signal : undefined
       }).then(function (res) {
         if (timer) clearTimeout(timer);
@@ -1380,8 +1380,10 @@
     navigator.geolocation.getCurrentPosition(
       function (pos) {
         if (myGen !== gpsGen) return;
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
+        // تقريب ~100م: يكفي للمواقيت والقبلة واسم المدينة،
+        // ولا يحفظ/يرسل إحداثيات دقيقة بلا حاجة.
+        const lat = Math.round(pos.coords.latitude * 1000) / 1000;
+        const lng = Math.round(pos.coords.longitude * 1000) / 1000;
         let localTz = 'Africa/Cairo';
         try {
           localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo';

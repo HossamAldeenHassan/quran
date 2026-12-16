@@ -93,6 +93,9 @@ public class ApkUpdaterPlugin extends Plugin {
     private static final int READ_TIMEOUT_MS = 45000;
     private static final long PROGRESS_INTERVAL_MS = 300L;
     private static final int BUFFER_SIZE = 64 * 1024;
+    private static final long MAX_APK_BYTES = 200L * 1024L * 1024L;
+    private volatile String activeUrl = null;
+    private volatile String activeFileName = null;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -111,7 +114,9 @@ public class ApkUpdaterPlugin extends Plugin {
     private volatile boolean workerStarted = false;
 
     private File updatesDir() {
-        File dir = new File(getContext().getCacheDir(), "updates");
+        // filesDir لا cacheDir: النظام قد يطهّر الكاش تحت ضغط
+        // المساحة فيختفي ملف «جاهز للتثبيت» بصمت.
+        File dir = new File(getContext().getFilesDir(), "updates");
         if (!dir.exists()) {
             dir.mkdirs();
         }
@@ -203,6 +208,8 @@ public class ApkUpdaterPlugin extends Plugin {
             ret.put("path", best.getAbsolutePath());
             ret.put("name", best.getName());
             ret.put("bytes", (double) best.length());
+            String vn = archiveVersionName(best);
+            if (vn != null) ret.put("versionName", vn);
         }
         call.resolve(ret);
     }
@@ -210,6 +217,7 @@ public class ApkUpdaterPlugin extends Plugin {
     @PluginMethod
     public void download(final PluginCall call) {
         final String url = call.getString("url");
+        final String expectedVersion = call.getString("expectedVersion");
         final String fileName = safeFileName(call.getString("fileName", "noor-update.apk"));
         if (url == null || url.indexOf(ALLOWED_PREFIX) != 0) {
             call.reject("رابط التنزيل غير مسموح", "bad-url");
@@ -217,16 +225,23 @@ public class ApkUpdaterPlugin extends Plugin {
         }
         call.setKeepAlive(true);
         synchronized (waitingCalls) {
-            waitingCalls.add(call);
             if (downloading.get()) {
-                // التحاق بالتنزيل الجاري بدل الرفض: النتيجة نفسها
-                // تصل كل المنتظرين عند الاكتمال أو الفشل.
+                // التحاق فقط لنفس الرابط والملف؛ غير ذلك busy صريح
+                // بدل تسليم مسار إصدار آخر موسومًا بهذا الإصدار.
+                if (url.equals(activeUrl) && fileName.equals(activeFileName)) {
+                    waitingCalls.add(call);
+                } else {
+                    call.reject("هناك تنزيل جارٍ بالفعل", "busy");
+                }
                 return;
             }
+            waitingCalls.add(call);
             downloading.set(true);
+            cancelled = false;
+            workerStarted = false;
+            activeUrl = url;
+            activeFileName = fileName;
         }
-        cancelled = false;
-        workerStarted = false;
         final File dir = updatesDir();
         final File target = new File(dir, fileName);
         final File part = new File(dir, fileName + ".part");
@@ -240,7 +255,7 @@ public class ApkUpdaterPlugin extends Plugin {
                 InputStream in = null;
                 FileOutputStream out = null;
                 try {
-                    clearUpdates(dir);
+                    // لا حذف للملف الجاهز السابق قبل نجاح الجديد.
                     emitProgress(0, 0L, 0L);
                     conn = (HttpURLConnection) new URL(url).openConnection();
                     // GitHub يرد 302 إلى objects.githubusercontent.com؛
@@ -274,12 +289,16 @@ public class ApkUpdaterPlugin extends Plugin {
                                 conn.setRequestProperty("User-Agent", "NoorAlIslam-Android");
                                 if (done > 0L) {
                                     conn.setRequestProperty("Range", "bytes=" + done + "-");
+                                    if (etag != null) conn.setRequestProperty("If-Range", etag);
                                 }
                                 activeConnection = conn;
                             }
                             int code = conn.getResponseCode();
                             if (code == 416) {
                                 break;
+                            }
+                            if (code == 429 || code >= 500) {
+                                throw new java.io.IOException("http-" + code);
                             }
                             if (code < 200 || code >= 300) {
                                 fail(call, "http-" + code, "السيرفر رد بالكود " + code);
@@ -296,11 +315,18 @@ public class ApkUpdaterPlugin extends Plugin {
                                 String range = conn.getHeaderField("Content-Range");
                                 long rangeStart = parseContentRangeStart(range);
                                 long rangeTotal = parseContentRangeTotal(range);
-                                boolean changed =
-                                    (etag != null && respEtag != null && !etag.equals(respEtag))
-                                    || (rangeTotal > 0L && total > 0L && rangeTotal != total)
-                                    || (rangeStart >= 0L && rangeStart != done);
-                                if (changed && restarts < 2) {
+                                boolean identityOk = etag != null && etag.equals(respEtag)
+                                    && total > 0L && rangeTotal == total && rangeStart == done;
+                                if (!identityOk) {
+                                    // فشل مغلق: لا إلحاق عند أي شك في
+                                    // هوية الملف، ونفاد الإعادات رفض
+                                    // صريح لا إلحاق لذيل مختلف.
+                                    if (restarts >= 2) {
+                                        try { conn.disconnect(); } catch (Throwable t) { /* ignore */ }
+                                        part.delete();
+                                        fail(call, "bad-file", "تبدّل ملف التحديث أثناء التنزيل. جرّب مرة أخرى.");
+                                        return;
+                                    }
                                     restarts++;
                                     done = 0L;
                                     total = 0L;
@@ -319,6 +345,14 @@ public class ApkUpdaterPlugin extends Plugin {
                                 }
                                 total = len;
                             }
+                            if (total > MAX_APK_BYTES) {
+                                fail(call, "bad-file", "ملف التحديث أكبر من الحد المسموح.");
+                                return;
+                            }
+                            if (total > 0L && dir.getUsableSpace() < (total - done) + 1048576L) {
+                                fail(call, "no-space", "المساحة على الجهاز لا تكفي.");
+                                return;
+                            }
                             in = conn.getInputStream();
                             out = new FileOutputStream(part, done > 0L);
                             int n;
@@ -329,6 +363,9 @@ public class ApkUpdaterPlugin extends Plugin {
                                 }
                                 out.write(buf, 0, n);
                                 done += n;
+                                if (done > MAX_APK_BYTES) {
+                                    throw new java.io.IOException("too-large");
+                                }
                                 int percent = total > 0L
                                     ? (int) Math.min(100L, (done * 100L) / total)
                                     : -1;
@@ -341,6 +378,7 @@ public class ApkUpdaterPlugin extends Plugin {
                                 }
                             }
                             out.flush();
+                            try { out.getFD().sync(); } catch (Throwable t) { /* ignore */ }
                             out.close();
                             out = null;
                             in.close();
@@ -356,6 +394,11 @@ public class ApkUpdaterPlugin extends Plugin {
                             }
                             if (attempt >= MAX_ATTEMPTS) {
                                 throw ioe;
+                            }
+                            try {
+                                Thread.sleep(Math.min(8000L, 1000L << Math.min(attempt, 3)));
+                            } catch (InterruptedException ie) {
+                                Thread.currentThread().interrupt();
                             }
                         }
                         if (cancelled) {
@@ -416,7 +459,7 @@ public class ApkUpdaterPlugin extends Plugin {
                     // تحقق أرشيف حقيقي بنفس قارئ المثبّت: ملف مخلوط أو
                     // مقطوع داخليًا يجتاز PK والطول لكنه يسقط هنا، فلا
                     // يصل شاشة التثبيت أصلًا ولا يُحفظ كجاهز.
-                    if (!isValidApk(part)) {
+                    if (!isValidApk(part, expectedVersion)) {
                         part.delete();
                         fail(call, "bad-file", "الملف المنزّل تالف أو غير مكتمل. جرّب التنزيل مرة أخرى.");
                         return;
@@ -425,6 +468,7 @@ public class ApkUpdaterPlugin extends Plugin {
                         fail(call, "write-failed", "تعذّر حفظ الملف النهائي");
                         return;
                     }
+                    clearUpdatesExcept(dir, target);
                     emitProgress(100, target.length(), target.length());
                     JSObject ret = new JSObject();
                     ret.put("path", target.getAbsolutePath());
@@ -461,6 +505,8 @@ public class ApkUpdaterPlugin extends Plugin {
                         part.delete();
                     }
                     activeConnection = null;
+                    activeUrl = null;
+                    activeFileName = null;
                     worker = null;
                     workerStarted = false;
                     downloading.set(false);
@@ -499,9 +545,12 @@ public class ApkUpdaterPlugin extends Plugin {
         File file;
         try {
             File dir = updatesDir().getCanonicalFile();
+            File legacyDir = new File(getContext().getCacheDir(), "updates").getCanonicalFile();
             file = new File(rawPath).getCanonicalFile();
-            // لا نثبّت إلا ملفًا نزّلناه نحن في مجلد التحديثات.
-            if (!file.getPath().startsWith(dir.getPath() + File.separator)) {
+            // لا نثبّت إلا ملفًا نزّلناه نحن في مجلد التحديثات
+            // (الحالي أو مجلد الكاش القديم لملف معلّق من إصدار سابق).
+            if (!file.getPath().startsWith(dir.getPath() + File.separator)
+                    && !file.getPath().startsWith(legacyDir.getPath() + File.separator)) {
                 call.reject("مسار الملف غير مسموح", "bad-path");
                 return;
             }
@@ -513,7 +562,7 @@ public class ApkUpdaterPlugin extends Plugin {
             call.reject("ملف التحديث غير موجود", "file-missing");
             return;
         }
-        if (!isValidApk(file)) {
+        if (!isValidApk(file, call.getString("expectedVersion"))) {
             file.delete();
             call.reject("ملف التحديث تالف، نزّله مرة أخرى", "bad-file");
             return;
@@ -570,6 +619,25 @@ public class ApkUpdaterPlugin extends Plugin {
         }
         executor.shutdownNow();
         super.handleOnDestroy();
+    }
+
+    private void clearUpdatesExcept(File dir, File keep) {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (int i = 0; i < files.length; i++) {
+            File f = files[i];
+            if (f != null && !f.equals(keep)) f.delete();
+        }
+    }
+
+    private String archiveVersionName(File file) {
+        try {
+            android.content.pm.PackageInfo info = getContext().getPackageManager()
+                .getPackageArchiveInfo(file.getAbsolutePath(), 0);
+            return info == null ? null : info.versionName;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private void clearUpdates(File dir) {
@@ -629,6 +697,10 @@ public class ApkUpdaterPlugin extends Plugin {
     // نفس تحليل الحزمة الذي يجريه مثبّت أندرويد: ملف لا يقرأه
     // PackageManager كحزمة لهذا التطبيق نفسه لا يُثبَّت ولا يُعرض جاهزًا.
     private boolean isValidApk(File file) {
+        return isValidApk(file, null);
+    }
+
+    private boolean isValidApk(File file, String expectedVersion) {
         try {
             PackageManager pm = getContext().getPackageManager();
             if (pm == null) return false;
@@ -642,6 +714,9 @@ public class ApkUpdaterPlugin extends Plugin {
                 pm.getPackageArchiveInfo(file.getAbsolutePath(), flags);
             if (info == null
                     || !getContext().getPackageName().equals(info.packageName)) {
+                return false;
+            }
+            if (expectedVersion != null && !expectedVersion.equals(info.versionName)) {
                 return false;
             }
             android.content.pm.PackageInfo installed =
@@ -765,6 +840,7 @@ writeOut(
   path.join(resXmlDir, 'noor_apk_paths.xml'),
   `<?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <files-path name="noor_updates_files" path="updates/" />
     <cache-path name="noor_updates" path="updates/" />
 </paths>
 `

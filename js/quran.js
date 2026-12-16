@@ -6,6 +6,7 @@
   let juzIndex = null;
   let hizbIndex = null;
   let muyassarData = null;
+  let loadMuyassarPromise = null;
   let mutaIndexCache = null;
   const externalTafsirCache = new Map();
 
@@ -229,11 +230,25 @@
     externalTafsirCache.clear();
   }
 
+  let loadQuranPromise = null;
   async function loadQuran() {
     if (quranData) return quranData;
+    if (loadQuranPromise) return loadQuranPromise;
+    loadQuranPromise = loadQuranOnce().catch(function (e) {
+      loadQuranPromise = null;
+      quranData = null;
+      throw e;
+    });
+    return loadQuranPromise;
+  }
+  async function loadQuranOnce() {
     const res = await fetch('./data/quran.json');
     if (!res.ok) throw new Error('تعذّر تحميل نص القرآن الكريم المحلي.');
-    quranData = await res.json();
+    const parsedQuran = await res.json();
+    if (!parsedQuran || !Array.isArray(parsedQuran.surahs) || parsedQuran.surahs.length !== 114) {
+      throw new Error('تعذّر تحميل نص القرآن الكريم المحلي.');
+    }
+    quranData = parsedQuran;
     pagesMap = new Array(605);
     for (let p = 1; p <= 604; p++) pagesMap[p] = [];
     const seenJuz = {};
@@ -284,9 +299,18 @@
     const ed = normalizeTafsirEdition(edition);
     if (ed === 'ar-tafsir-muyassar') {
       if (!muyassarData) {
-        const res = await fetch('./data/tafsir-muyassar.json');
-        if (!res.ok) throw new Error('تعذّر تحميل التفسير الميسر المحلي.');
-        muyassarData = await res.json();
+        if (!loadMuyassarPromise) {
+          loadMuyassarPromise = (async function () {
+            const res = await fetch('./data/tafsir-muyassar.json');
+            if (!res.ok) throw new Error('تعذّر تحميل التفسير الميسر المحلي.');
+            const parsed = await res.json();
+            if (!parsed || typeof parsed.surahs !== 'object') {
+              throw new Error('تعذّر تحميل التفسير الميسر المحلي.');
+            }
+            muyassarData = parsed;
+          })().catch(function (e) { loadMuyassarPromise = null; throw e; });
+        }
+        await loadMuyassarPromise;
       }
       return { map: muyassarData.surahs[String(surahNum)] || {}, sourceLabel: 'مدمج أوفلاين ✓' };
     }

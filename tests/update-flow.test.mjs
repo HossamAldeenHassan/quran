@@ -1,4 +1,4 @@
-// محاكاة آلة حالة المحدّث (1.9.9): بانر -> تنزيل -> busy/فحص ثانٍ أثناء
+// محاكاة آلة حالة المحدّث (1.9.10): بانر -> تنزيل -> busy/فحص ثانٍ أثناء
 // التنزيل -> اكتمال في الخلفية -> تثبيت عند العودة. + تطابق الإصدارات.
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -11,11 +11,11 @@ const nativeSrc = fs.readFileSync(root + 'scripts/setup-android-update.js', 'utf
 // ملفات الإصدار الثلاثة + الرابط المباشر
 const versionJson = JSON.parse(fs.readFileSync(root + 'version.json', 'utf8'));
 const pkg = JSON.parse(fs.readFileSync(root + 'package.json', 'utf8'));
-assert.equal(versionJson.version, '1.9.9');
-assert.equal(pkg.version, '1.9.9');
+assert.equal(versionJson.version, '1.9.10');
+assert.equal(pkg.version, '1.9.10');
 assert.match(src, /APP_VERSION = '1\.9\.9'/);
 assert.equal(versionJson.apkUrl,
-  'https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.9.apk');
+  'https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.10.apk');
 // الأصلي: التحاق بالتنزيل الجاري لا رفض busy، ودالة status للاكتشاف
 assert.match(nativeSrc, /waitingCalls/);
 assert.match(nativeSrc, /public void status\(PluginCall call\)/);
@@ -27,7 +27,7 @@ assert.match(nativeSrc, /isValidApk\(file\)/);
 assert.match(nativeSrc, /Content-Range/);
 assert.match(nativeSrc, /respEtag/);
 
-// 1.9.9: بطاقة تقدّم مرئية + حارس حلقة التثبيت + تحقق توقيع/حجم
+// 1.9.10: بطاقة تقدّم مرئية + حارس حلقة التثبيت + تحقق توقيع/حجم
 const css = fs.readFileSync(root + 'styles.css', 'utf8');
 assert.match(css, /\.update-progress\{[^}]*position:fixed/);
 assert.match(css, /\.update-progress-bar\{/);
@@ -225,3 +225,16 @@ const tick = () => new Promise(r => setTimeout(r, 10));
 }
 
 console.log('update-flow tests passed');
+
+// 1.9.10: هوية استئناف مغلقة، نسخة متوقعة، لا حلقة إذن، محوّلات SOLID
+assert.match(nativeSrc, /identityOk/);
+assert.match(nativeSrc, /If-Range/);
+assert.match(nativeSrc, /expectedVersion/);
+assert.match(nativeSrc, /MAX_APK_BYTES/);
+assert.match(nativeSrc, /getFilesDir/);
+assert.match(src, /StorageAdapter/);
+assert.match(src, /NativeUpdateAdapter/);
+assert.match(src, /VersionFeedAdapter/);
+assert.match(src, /isRetryableCode/);
+assert.match(src, /fromResume/);
+assert.match(src, /checkInFlight/);
