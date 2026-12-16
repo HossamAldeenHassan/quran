@@ -3077,3 +3077,36 @@ details.prayer-details .disclosure-body > .card { margin-block: var(--space-2); 
 .rawatib-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .rawatib-chip { min-height: 48px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
 .rawatib-chip.done { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: 700; }
+
+/* 1.9.9: بطاقة تقدّم تنزيل التحديث — كانت بلا تنسيق فتظهر أسفل
+   الصفحة خارج الشاشة، فيظن المستخدم أن التنزيل متوقف. ثابتة فوق
+   شريط التنقل السفلي، بنسبة كبيرة وشريط واضح من 0 إلى 100٪. */
+.update-progress{
+  position:fixed;inset-inline:12px;
+  bottom:calc(84px + env(safe-area-inset-bottom));
+  z-index:80;max-width:640px;margin-inline:auto;
+  background:var(--surface);color:var(--text);
+  border:2px solid var(--gold);border-radius:16px;
+  padding:14px 16px;box-shadow:0 12px 34px rgba(0,0,0,.35);
+}
+.update-progress b{font-size:1.05rem}
+.update-progress-sub{margin-top:4px;font-size:.92rem}
+.update-progress-track{
+  margin-top:12px;height:18px;border-radius:999px;overflow:hidden;
+  background:rgba(127,127,127,.25);border:1px solid var(--border-strong);
+}
+.update-progress-bar{
+  height:100%;width:0%;border-radius:999px;
+  background:var(--gold);transition:width .3s ease;
+}
+.update-progress-bar.is-indeterminate{width:40% !important;opacity:.7}
+.update-progress-row{
+  margin-top:10px;display:flex;align-items:center;
+  justify-content:space-between;gap:12px;
+}
+.update-progress-pct{
+  font-size:1.6rem;font-weight:800;line-height:1;
+  font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;
+}
+.update-progress-row .btn{min-height:44px}
+@media (min-width:900px){.update-progress{bottom:16px}}

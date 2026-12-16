@@ -23,7 +23,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.9.8';
+  var APP_VERSION = '1.9.9';
   var VERSION_URL = 'https://raw.githubusercontent.com/HossamAldeenHassan/quran/main/version.json';
   // Fallback download page; also the only origin/prefix a remote
   // apkUrl is allowed to point at, so a tampered version.json cannot
@@ -332,6 +332,12 @@
   var progressHandle = null;
   var resumeBound = false;
   var busyPollTimer = null;
+  // حارس حلقة التثبيت: فتح المثبّت تلقائيًا مرة واحدة لكل ملف في
+  // الجلسة. بدونه كان كل رجوع للتطبيق (visibility/appStateChange)
+  // يعيد فتح المثبّت على نفس الملف، فإذا رفضه أندرويد بـ parsing
+  // error تكررت الشاشة بلا نهاية. إعادة المحاولة بعدها يدوية من
+  // البانر («تثبيت الآن») فقط.
+  var autoInstallTriedPath = null;
 
   function loadPendingApk() {
     try {
@@ -394,11 +400,20 @@
   }
 
   function showProgressCard() {
+    hideBanner();
     hideProgressCard();
     var card = document.createElement('div');
     card.id = 'update-progress';
     card.className = 'update-progress';
     card.setAttribute('role', 'status');
+    // تنسيق حرج مضمّن: حتى لو وصلت نسخة styles.css قديمة من الكاش
+    // تبقى البطاقة ثابتة فوق شريط التنقل ومرئية أثناء العدّ.
+    card.style.cssText = 'position:fixed;inset-inline:12px;' +
+      'bottom:calc(84px + env(safe-area-inset-bottom));z-index:80;' +
+      'max-width:640px;margin-inline:auto;padding:14px 16px;' +
+      'border-radius:16px;border:2px solid #d4af37;' +
+      'background:var(--surface,#101e19);color:var(--text,#f2ece0);' +
+      'box-shadow:0 12px 34px rgba(0,0,0,.35)';
 
     var title = document.createElement('b');
     title.textContent = 'جاري تنزيل التحديث…';
@@ -411,9 +426,16 @@
 
     var track = document.createElement('div');
     track.className = 'update-progress-track';
+    track.setAttribute('role', 'progressbar');
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', '100');
+    track.setAttribute('aria-valuenow', '0');
+    track.style.cssText = 'margin-top:12px;height:18px;border-radius:999px;' +
+      'overflow:hidden;background:rgba(127,127,127,.25)';
     var bar = document.createElement('div');
     bar.className = 'update-progress-bar';
-    bar.style.width = '0%';
+    bar.style.cssText = 'height:100%;width:0%;border-radius:999px;' +
+      'background:#d4af37;transition:width .3s ease';
     track.appendChild(bar);
     card.appendChild(track);
 
@@ -421,7 +443,9 @@
     row.className = 'update-progress-row';
     var pct = document.createElement('span');
     pct.className = 'update-progress-pct';
-    pct.textContent = '0٪';
+    pct.textContent = '0%';
+    pct.style.cssText = 'font-size:1.6rem;font-weight:800;line-height:1;' +
+      'direction:ltr;unicode-bidi:isolate';
     row.appendChild(pct);
     var cancel = document.createElement('button');
     cancel.type = 'button';
@@ -449,7 +473,11 @@
         bar.classList.remove('is-indeterminate');
         bar.style.width = Math.max(0, Math.min(100, percent)) + '%';
       }
-      if (pct) pct.textContent = percent + '٪';
+      if (pct) pct.textContent = percent + '%';
+      var trackEl = progressEl.querySelector('.update-progress-track');
+      if (trackEl) trackEl.setAttribute('aria-valuenow', String(percent));
+      setStatus('جاري تنزيل التحديث… ' + percent + '% (' +
+        formatMb(done) + ' من ' + formatMb(total) + ')');
     } else if (bar) {
       // السيرفر لم يرسل حجم الملف: نعرض ما نُزّل بدل نسبة كاذبة.
       bar.classList.add('is-indeterminate');
@@ -562,7 +590,16 @@
   function resumePending() {
     if (updateState === 'downloading' || updateState === 'installing' ||
         updateState === 'checking-permission') return;
-    if (pendingApk) { installApk(); return; }
+    if (pendingApk) {
+      if (autoInstallTriedPath === pendingApk.path) {
+        showVersionBanner(currentRemote ||
+          { version: pendingApk.version, notes: '' });
+        return;
+      }
+      autoInstallTriedPath = pendingApk.path;
+      installApk();
+      return;
+    }
     if (pendingRemote) {
       var remote = pendingRemote;
       pendingRemote = null;
@@ -650,6 +687,7 @@
     pendingRemote = null;
     updateState = 'downloading';
     showProgressCard();
+    setProgress({ percent: 0, bytes: 0, total: 0 });
     if (!progressHandle && typeof up.addListener === 'function') {
       // addListener في Capacitor يرجع Promise<handle> لا handle مباشرة؛
       // معاملته كـ handle كان يجعل detachProgress بلا أثر.

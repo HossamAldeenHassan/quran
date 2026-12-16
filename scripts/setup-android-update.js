@@ -178,6 +178,13 @@ public class ApkUpdaterPlugin extends Plugin {
         if (files != null) {
             for (int i = 0; i < files.length; i++) {
                 File f = files[i];
+                if (f != null && f.isFile() && !downloading.get()
+                        && f.getName().toLowerCase().endsWith(".part")) {
+                    // بقايا تنزيل مقطوع من جلسة سابقة: لا تُستأنف ولا
+                    // تُعرض؛ حذفها يمنع أي خلط مع تنزيل جديد.
+                    f.delete();
+                    continue;
+                }
                 if (f != null && f.isFile() && f.length() > 0L
                         && f.getName().toLowerCase().endsWith(".apk")) {
                     // ملف تالف من محاولة سابقة لا يُعرض كجاهز للتثبيت
@@ -234,6 +241,7 @@ public class ApkUpdaterPlugin extends Plugin {
                 FileOutputStream out = null;
                 try {
                     clearUpdates(dir);
+                    emitProgress(0, 0L, 0L);
                     conn = (HttpURLConnection) new URL(url).openConnection();
                     // GitHub يرد 302 إلى objects.githubusercontent.com؛
                     // المتابعة تلقائية على نفس البروتوكول.
@@ -376,6 +384,12 @@ public class ApkUpdaterPlugin extends Plugin {
                     if (total > 0L && got < total) {
                         part.delete();
                         fail(call, "incomplete", "التنزيل ما اكتملش (" + got + " من " + total + " بايت). جرّب تاني.");
+                        return;
+                    }
+                    if (total > 0L && got > total) {
+                        // أكبر من المعلن = ملف مخلوط من محاولتين.
+                        part.delete();
+                        fail(call, "bad-file", "الملف المنزّل تالف. جرّب التنزيل مرة أخرى.");
                         return;
                     }
                     // توقيع ZIP: يمنع تثبيت صفحة HTML لو الرابط رجّع صفحة خطأ بدل الملف.
@@ -618,13 +632,60 @@ public class ApkUpdaterPlugin extends Plugin {
         try {
             PackageManager pm = getContext().getPackageManager();
             if (pm == null) return false;
+            int flags = 0;
+            if (Build.VERSION.SDK_INT >= 28) {
+                flags = PackageManager.GET_SIGNING_CERTIFICATES;
+            } else {
+                flags = PackageManager.GET_SIGNATURES;
+            }
             android.content.pm.PackageInfo info =
-                pm.getPackageArchiveInfo(file.getAbsolutePath(), 0);
-            return info != null
-                && getContext().getPackageName().equals(info.packageName);
+                pm.getPackageArchiveInfo(file.getAbsolutePath(), flags);
+            if (info == null
+                    || !getContext().getPackageName().equals(info.packageName)) {
+                return false;
+            }
+            android.content.pm.PackageInfo installed =
+                pm.getPackageInfo(getContext().getPackageName(), flags);
+            long archiveCode = Build.VERSION.SDK_INT >= 28
+                ? info.getLongVersionCode() : info.versionCode;
+            long installedCode = Build.VERSION.SDK_INT >= 28
+                ? installed.getLongVersionCode() : installed.versionCode;
+            // تحديث أقدم أو مساوٍ لا يُثبَّت فوق الحالي أصلًا.
+            if (archiveCode <= installedCode) return false;
+            // توقيع مختلف = المثبّت سيرفضه؛ نكتشفه هنا بدل شاشة خطأ.
+            return signaturesMatch(info, installed);
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    private boolean signaturesMatch(android.content.pm.PackageInfo a,
+                                    android.content.pm.PackageInfo b) {
+        try {
+            java.util.Set<String> sa = signatureDigests(a);
+            java.util.Set<String> sb = signatureDigests(b);
+            // تعذّر قراءة التوقيع من أي طرف: لا نرفض ملفًا سليمًا
+            // بسبب قيد جهاز؛ المثبّت نفسه هو الحكم الأخير.
+            if (sa.isEmpty() || sb.isEmpty()) return true;
+            return sa.equals(sb);
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    private java.util.Set<String> signatureDigests(
+            android.content.pm.PackageInfo info) {
+        java.util.Set<String> out = new java.util.HashSet<String>();
+        android.content.pm.Signature[] sigs = null;
+        if (Build.VERSION.SDK_INT >= 28 && info.signingInfo != null) {
+            sigs = info.signingInfo.getApkContentsSigners();
+        }
+        if (sigs == null) sigs = info.signatures;
+        if (sigs == null) return out;
+        for (int i = 0; i < sigs.length; i++) {
+            if (sigs[i] != null) out.add(sigs[i].toCharsString());
+        }
+        return out;
     }
 
     private static long parseContentLength(String header) {
