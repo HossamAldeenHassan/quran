@@ -1923,9 +1923,9 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
                                     formatRemaining(nextEpoch - nowMs));
                             // العدّ التنازلي يتحدث كل دقيقة على حدّ الدقيقة،
                             // لا كل ١٥ دقيقة كما كان — فلا يبدو متجمدًا.
-                            long minuteWakeup = ((nowMs / 60000L) + 1L) * 60000L + 500L;
-                            if (minuteWakeup < nextWakeupMs) {
-                                nextWakeupMs = minuteWakeup;
+                            long countdownMinuteWakeup = ((nowMs / 60000L) + 1L) * 60000L + 500L;
+                            if (countdownMinuteWakeup < nextWakeupMs) {
+                                nextWakeupMs = countdownMinuteWakeup;
                             }
                         }
                         setText(context, views, layoutId, R.id.widget_city, cityName);
