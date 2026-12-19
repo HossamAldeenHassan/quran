@@ -23,7 +23,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.9.13';
+  var APP_VERSION = '1.9.14';
   var VERSION_URL = 'https://raw.githubusercontent.com/HossamAldeenHassan/quran/main/version.json';
   // Fallback download page; also the only origin/prefix a remote
   // apkUrl is allowed to point at, so a tampered version.json cannot
@@ -459,6 +459,7 @@
   }
 
   var lastProgressPercent = 0;
+  var lastAnnouncedMilestone = 0;
   function showProgressCard() {
     hideBanner();
     if (progressEl && progressEl.parentNode) return progressEl; // لا تصفير للعدّاد
@@ -466,7 +467,11 @@
     var card = document.createElement('div');
     card.id = 'update-progress';
     card.className = 'update-progress';
-    card.setAttribute('role', 'status');
+    // لا role=status على البطاقة كلها: كان قارئ الشاشة ينطق كل
+    // تغيير في النسبة/الحجم. الإعلان على مراحل (٢٥/٥٠/٧٥/١٠٠٪)
+    // من منطقة حية مخفية، والتفاصيل في شريط التقدم نفسه.
+    card.setAttribute('role', 'region');
+    card.setAttribute('aria-label', 'تنزيل التحديث');
     // تنسيق حرج مضمّن: حتى لو وصلت نسخة styles.css قديمة من الكاش
     // تبقى البطاقة ثابتة فوق شريط التنقل ومرئية أثناء العدّ.
     card.style.cssText = 'position:fixed;inset-inline:12px;' +
@@ -482,15 +487,18 @@
 
     var sub = document.createElement('div');
     sub.className = 'mut update-progress-sub';
+    sub.setAttribute('aria-hidden', 'true');
     sub.textContent = 'لا تغلق التطبيق حتى ينتهي التنزيل.';
     card.appendChild(sub);
 
     var track = document.createElement('div');
     track.className = 'update-progress-track';
     track.setAttribute('role', 'progressbar');
+    track.setAttribute('aria-label', 'تقدّم تنزيل التحديث');
     track.setAttribute('aria-valuemin', '0');
     track.setAttribute('aria-valuemax', '100');
     track.setAttribute('aria-valuenow', '0');
+    track.setAttribute('aria-valuetext', '0%');
     track.style.cssText = 'margin-top:12px;height:18px;border-radius:999px;' +
       'overflow:hidden;background:rgba(127,127,127,.25)';
     var bar = document.createElement('div');
@@ -504,17 +512,25 @@
     row.className = 'update-progress-row';
     var pct = document.createElement('span');
     pct.className = 'update-progress-pct';
+    pct.setAttribute('aria-hidden', 'true');
     pct.textContent = '0%';
     pct.style.cssText = 'font-size:1.6rem;font-weight:800;line-height:1;' +
       'direction:ltr;unicode-bidi:isolate';
     row.appendChild(pct);
     var cancel = document.createElement('button');
     cancel.type = 'button';
-    cancel.className = 'btn btn-outline';
+    cancel.className = 'btn btn-outline update-progress-cancel';
     cancel.textContent = 'إلغاء';
     cancel.addEventListener('click', function () { cancelDownload(); });
     row.appendChild(cancel);
     card.appendChild(row);
+
+    var live = document.createElement('div');
+    live.className = 'update-progress-live';
+    live.setAttribute('aria-live', 'polite');
+    live.style.cssText = 'position:absolute;width:1px;height:1px;' +
+      'overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
+    card.appendChild(live);
 
     document.body.appendChild(card);
     progressEl = card;
@@ -538,12 +554,29 @@
       }
       if (pct) pct.textContent = percent + '%';
       var trackEl = progressEl.querySelector('.update-progress-track');
-      if (trackEl) trackEl.setAttribute('aria-valuenow', String(percent));
-      setStatus('جاري تنزيل التحديث… ' + percent + '% (' +
-        formatMb(done) + ' من ' + formatMb(total) + ')');
+      if (trackEl) {
+        trackEl.setAttribute('aria-valuenow', String(percent));
+        trackEl.setAttribute('aria-valuetext', percent + '%');
+      }
+      var milestone = percent >= 100 ? 100 : percent >= 75 ? 75 :
+        percent >= 50 ? 50 : percent >= 25 ? 25 : 0;
+      if (milestone > lastAnnouncedMilestone) {
+        lastAnnouncedMilestone = milestone;
+        var liveEl = progressEl.querySelector('.update-progress-live');
+        if (liveEl) liveEl.textContent = milestone >= 100
+          ? 'اكتمل تنزيل التحديث' : 'نُزّل ' + milestone + '% من التحديث';
+      }
+      setStatus('جاري تنزيل التحديث… ' + percent + '%' +
+        (total > 0 ? ' (' + formatMb(done) + ' من ' + formatMb(total) + ')' : ''));
     } else if (bar) {
-      // السيرفر لم يرسل حجم الملف: نعرض ما نُزّل بدل نسبة كاذبة.
+      // السيرفر لم يرسل حجم الملف: نعرض ما نُزّل بدل نسبة كاذبة،
+      // وشريط التقدم بلا قيمة حالية (غير محدد) لقارئ الشاشة.
       bar.classList.add('is-indeterminate');
+      var trackIndet = progressEl.querySelector('.update-progress-track');
+      if (trackIndet && typeof trackIndet.removeAttribute === 'function') {
+        trackIndet.removeAttribute('aria-valuenow');
+        trackIndet.removeAttribute('aria-valuetext');
+      }
       if (pct) pct.textContent = formatMb(done);
     }
     if (sub) {
@@ -557,6 +590,7 @@
     if (progressEl && progressEl.parentNode) progressEl.parentNode.removeChild(progressEl);
     progressEl = null;
     lastProgressPercent = 0;
+    lastAnnouncedMilestone = 0;
   }
 
   function detachProgress() {
@@ -567,6 +601,13 @@
   }
 
   function cancelDownload() {
+    var cancelBtn = progressEl &&
+      progressEl.querySelector('.update-progress-cancel');
+    if (cancelBtn) {
+      if (cancelBtn.disabled) return;
+      cancelBtn.disabled = true;
+      cancelBtn.textContent = 'جاري الإلغاء…';
+    }
     if (busyPollTimer) { clearInterval(busyPollTimer); busyPollTimer = null; }
     var up = updater();
     try { if (up) up.cancel(); } catch (e) {}

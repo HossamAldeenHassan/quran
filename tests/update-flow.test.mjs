@@ -14,7 +14,13 @@ const versionJson = JSON.parse(fs.readFileSync(root + 'version.json', 'utf8'));
 const pkg = JSON.parse(fs.readFileSync(root + 'package.json', 'utf8'));
 assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
 assert.equal(versionJson.version, pkg.version);
-assert.match(src, /APP_VERSION = '1\.9\.12'/);
+// APP_VERSION يطابق package.json ديناميكيًا (لا رقم ثابت يبلى كل إصدار)
+const appVersionMatch = src.match(/APP_VERSION = '([^']+)'/);
+assert.ok(appVersionMatch, 'APP_VERSION present`);
+assert.equal(appVersionMatch[1], pkg.version);
+// الإصدار «الجديد» في المحاكاة = الحالي + ١ دائمًا، فلا تنكسر
+// السيناريوهات عند كل رفع إصدار (كانت ثابتة برقم يبلى).
+const nextVersion = pkg.version.replace(/\.(\d+)$/, (_, n) => '.' + (Number(n) + 1));
 assert.equal(versionJson.apkUrl,
   `https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v${pkg.version}.apk`);
 // الأصلي: التحاق بالتنزيل الجاري لا رفض busy، ودالة status للاكتشاف
@@ -46,6 +52,14 @@ assert.match(css, /\.update-progress-bar\{/);
 assert.match(css, /\.update-progress-pct\{/);
 assert.match(src, /autoInstallTriedPath/);
 assert.match(src, /aria-valuenow/);
+// 1.9.14: تقدّم مسموع على مراحل لا كل نسبة + إلغاء لا يتكرر + تباين قسري
+assert.match(src, /aria-label', 'تقدّم تنزيل التحديث'/);
+assert.match(src, /aria-valuetext/);
+assert.match(src, /update-progress-live/);
+assert.match(src, /lastAnnouncedMilestone/);
+assert.match(src, /جاري الإلغاء/);
+assert.doesNotMatch(src, /card\.setAttribute\('role', 'status'\)/);
+assert.match(css, /forced-colors: active/);
 assert.match(nativeSrc, /signaturesMatch/);
 assert.match(nativeSrc, /got > total/);
 assert.match(nativeSrc, /\.part/);
@@ -96,8 +110,8 @@ function makeSandbox(updater) {
     document,
     fetch: async () => ({
       ok: true,
-      json: async () => ({ version: '1.9.14', notes: 'test',
-        apkUrl: 'https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.14.apk' }),
+      json: async () => ({ version: nextVersion, notes: 'test',
+        apkUrl: `https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v${nextVersion}.apk` }),
     }),
   };
   sandbox.window = sandbox;
@@ -138,7 +152,7 @@ const tick = () => new Promise(r => setTimeout(r, 10));
   assert.ok(body.children.find(c => c.id === 'update-progress'), 'progress card');
 
   // الاستدعاءات المتنافسة التي كانت تسبب busy + بديل يدوي
-  sandbox.NoorUpdate.startUpdate({ version: '1.9.14', notes: '' });
+  sandbox.NoorUpdate.startUpdate({ version: nextVersion, notes: '' });
   await sandbox.NoorUpdate.check(true);
   await tick();
   assert.equal(downloadCalls, 1, 'no second download');
@@ -148,7 +162,7 @@ const tick = () => new Promise(r => setTimeout(r, 10));
 
   // اكتمل في الخلفية: لا تثبيت حتى العودة للمقدمة
   document.hidden = true;
-  resolveDownload({ path: '/cache/updates/noor-al-islam-v1.9.14.apk' });
+  resolveDownload({ path: `/cache/updates/noor-al-islam-v${nextVersion}.apk` });
   await tick();
   assert.equal(installCalls, 0, 'install deferred while hidden');
   assert.ok(store.has('noorUpdate.pendingApk'), 'pending apk persisted');
@@ -163,8 +177,8 @@ const tick = () => new Promise(r => setTimeout(r, 10));
   let polls = 0; let installCalls = 0;
   const updater = {
     canInstall: async () => ({ granted: true, downloading: ++polls < 3 }),
-    status: async () => ({ path: '/cache/updates/noor-al-islam-v1.9.14.apk',
-      name: 'noor-al-islam-v1.9.14.apk', bytes: 123 }),
+    status: async () => ({ path: `/cache/updates/noor-al-islam-v${nextVersion}.apk`,
+      name: `noor-al-islam-v${nextVersion}.apk`, bytes: 123 }),
     addListener: async () => ({ remove() {} }),
     download: async () => { const e = new Error('busy'); e.code = 'busy'; throw e; },
     install: async () => { installCalls++; return { launched: true }; },
@@ -190,7 +204,7 @@ const tick = () => new Promise(r => setTimeout(r, 10));
     download: async () => {
       downloadCalls++;
       if (downloadCalls === 1) { const e = new Error('bad'); e.code = 'bad-file'; throw e; }
-      return { path: '/cache/updates/noor-al-islam-v1.9.14.apk' };
+      return { path: `/cache/updates/noor-al-islam-v${nextVersion}.apk` };
     },
     install: async () => { installCalls++; return { launched: true }; },
     cancel() {}, openInstallSettings() {},
@@ -213,10 +227,10 @@ const tick = () => new Promise(r => setTimeout(r, 10));
   let installCalls = 0;
   const updater = {
     canInstall: async () => ({ granted: true, downloading: false }),
-    status: async () => ({ path: '/cache/updates/noor-al-islam-v1.9.14.apk',
-      name: 'noor-al-islam-v1.9.14.apk', bytes: 123 }),
+    status: async () => ({ path: `/cache/updates/noor-al-islam-v${nextVersion}.apk`,
+      name: `noor-al-islam-v${nextVersion}.apk`, bytes: 123 }),
     addListener: async () => ({ remove() {} }),
-    download: async () => ({ path: '/cache/updates/noor-al-islam-v1.9.14.apk' }),
+    download: async () => ({ path: `/cache/updates/noor-al-islam-v${nextVersion}.apk` }),
     install: async () => {
       installCalls++;
       const e = new Error('bad'); e.code = 'bad-file'; throw e;

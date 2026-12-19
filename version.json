@@ -1,5 +1,5 @@
 {
-  "apkUrl": "https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.13.apk",
-  "notes": "إصلاح اختبارات الإصدار ومسارات ويندوز، رابط تخطي للمحتوى، ومساحة سفلية تتكيف مع شريط الصوت. بياناتك تبقى كما هي.",
-  "version": "1.9.13"
+  "apkUrl": "https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v1.9.14.apk",
+  "notes": "تحسين إمكانية الوصول في تنزيل التحديث: قارئ الشاشة يسمع التقدم على مراحل بدل كل نسبة، وزر إلغاء أوضح، ودعم وضع التباين القسري. بياناتك تبقى كما هي.",
+  "version": "1.9.14"
 }

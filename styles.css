@@ -3115,3 +3115,12 @@ details.prayer-details .disclosure-body > .card { margin-block: var(--space-2); 
 .skip-link{position:fixed;inset-block-start:-64px;inset-inline-start:12px;z-index:100;background:var(--surface);color:var(--text);padding:10px 14px;border:2px solid var(--gold);border-radius:10px}
 .skip-link:focus{inset-block-start:12px}
 body:has(.audio-bar:not(.hidden)){padding-bottom:calc(var(--nav-h) + 88px + env(safe-area-inset-bottom))}
+
+/* 1.9.14: وضع التباين القسري (Windows High Contrast) */
+@media (forced-colors: active){
+  :focus-visible{outline-color:Highlight}
+  .update-banner,.update-progress{border:1px solid ButtonText}
+  .update-progress-track{border:1px solid ButtonText}
+  .update-progress-bar{forced-color-adjust:none;background:Highlight}
+  .skip-link{border-color:ButtonText}
+}
