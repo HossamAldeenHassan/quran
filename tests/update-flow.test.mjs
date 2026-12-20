@@ -16,7 +16,7 @@ assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
 assert.equal(versionJson.version, pkg.version);
 // APP_VERSION يطابق package.json ديناميكيًا (لا رقم ثابت يبلى كل إصدار)
 const appVersionMatch = src.match(/APP_VERSION = '([^']+)'/);
-assert.ok(appVersionMatch, 'APP_VERSION present`);
+assert.ok(appVersionMatch, 'APP_VERSION present');
 assert.equal(appVersionMatch[1], pkg.version);
 // الإصدار «الجديد» في المحاكاة = الحالي + ١ دائمًا، فلا تنكسر
 // السيناريوهات عند كل رفع إصدار (كانت ثابتة برقم يبلى).

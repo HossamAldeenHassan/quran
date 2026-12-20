@@ -710,11 +710,31 @@
     renderWorship(ctx.dateKey || today);
   }
 
+  // ملخص «مطلوب النهارده» الموحد: أرقام اليوم فقط، بلا سلسلة
+  // ولا عدّاد صفر موتّر — الواجهة تقرر الصياغة الهادئة.
+  function todaySummary() {
+    const w = store();
+    const today = todayKey();
+    const rec = dayRecord(today);
+    return {
+      dateKey: today,
+      prayed: dayPrayedCount(rec),
+      prayersTotal: PRAYERS.length,
+      goalsDone: dayGoalsDone(rec, w.goals),
+      goalsTotal: w.goals.length,
+      rawatibRakah: dayRawatib(rec).rakah,
+      rawatibTotal: RAWATIB_TOTAL_RAKAH,
+      qadaTotal: qadaTotal(),
+      excused: rec.x === true
+    };
+  }
+
   window.NoorWorship = {
     sanitize: sanitize,
     todayKey: todayKey,
     renderWorship: renderWorship,
     todayBoardHtml: todayBoardHtml,
+    todaySummary: todaySummary,
     setPrayer: setPrayer,
     cyclePrayer: cyclePrayer,
     toggleGoal: toggleGoal,

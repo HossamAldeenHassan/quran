@@ -3124,3 +3124,10 @@ body:has(.audio-bar:not(.hidden)){padding-bottom:calc(var(--nav-h) + 88px + env(
   .update-progress-bar{forced-color-adjust:none;background:Highlight}
   .skip-link{border-color:ButtonText}
 }
+
+/* 1.9.15: «مطلوب النهارده» الموحد + مدير التنزيلات الصريح */
+.today-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 0;border-top:1px solid var(--border)}
+.today-row:first-of-type{margin-top:6px}
+.dl-row{padding:10px 0;border-top:1px solid var(--border)}
+.dl-row:first-of-type{margin-top:6px}
+.linklike{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer;min-height:44px}

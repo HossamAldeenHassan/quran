@@ -564,7 +564,7 @@
     const { N, icon } = window.NoorApp;
     const surahs = stats.surahs || [];
     if (!surahs.length) {
-      out.innerHTML = '<div class="card mut">التلاوة تعمل بالإنترنت، ونزّل السورة لسماعها دون إنترنت. لا توجد سور منزّلة بعد — افتح أي سورة واضغط <b>«نزّل السورة»</b> (سيظهر حجمها التقديري قبل التنزيل).</div>';
+      out.innerHTML = '<div class="card mut">التلاوة تعمل بالإنترنت، ونزّل السورة لسماعها دون إنترنت. لا توجد سور منزّلة بعد — افتح أي سورة واضغط <b>«نزّل السورة»</b> (سيظهر حجمها التقديري ومصدرها قبل التنزيل)، أو افتح <button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'downloads\')">مدير التنزيلات</button></div>';
       return;
     }
     const mb = (stats.estBytes / (1024 * 1024)).toFixed(1);
@@ -572,7 +572,7 @@
     const completeSurahs = surahs.filter(function (it) { return it.complete; }).map(function (it) { return it.surah; });
     out.innerHTML =
       (completeSurahs.length ? '<div class="card row"><div><b>المنزّلة كاملة (' + N(completeSurahs.length) + ')</b><div class="mut">تشغيلها بالتتابع دون إنترنت</div></div><button class="btn" type="button" onclick="NoorAudio.playQueue([' + completeSurahs.join(',') + '],0,\'المنزّلة\')">' + icon('play', 16) + ' شغّل الكل</button></div>' : '') +
-      '<div class="card mut">إجمالي التلاوات المحفوظة: <b>' + N(stats.fileCount) + '</b> مقطعًا (~<bdi dir="ltr">' + N(mb) + ' MB</bdi> تقديرًا بالعينة' + (stats.sampleCount ? ' من ' + N(stats.sampleCount) + ' ملفًا' : '') + '). «مكتملة» تعني وجود كل آيات السورة في الذاكرة؛ غير المكتملة تحتاج إكمال تنزيل.</div>' +
+      '<div class="card mut">إجمالي التلاوات المحفوظة: <b>' + N(stats.fileCount) + '</b> مقطعًا (~<bdi dir="ltr">' + N(mb) + ' MB</bdi> تقديرًا بالعينة' + (stats.sampleCount ? ' من ' + N(stats.sampleCount) + ' ملفًا' : '') + '). المصدر: everyayah.com. «مكتملة» تعني وجود كل آيات السورة في الذاكرة؛ غير المكتملة تُستكمل من هنا أو من <button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'downloads\')">مدير التنزيلات</button></div>' +
       surahs.map(function (item) {
         const sObj = data.surahs[item.surah - 1];
         if (!sObj) return '';
@@ -583,10 +583,11 @@
           <div class="card row">
             <div>
               <b class="quran-text" translate="no">${sObj.name}</b>
-              <div class="mut">${window.NoorSearch ? window.NoorSearch.escapeHtml(recName) : recName} · ${N(item.files)} / ${N(sObj.ayahCount)} آية · ${item.files >= sObj.ayahCount ? 'مكتملة أوفلاين ✓' : 'غير مكتملة — أكمل التنزيل من صفحة السورة'} · ~${N(itemMb)} MB تقديريًا</div>
+              <div class="mut">${window.NoorSearch ? window.NoorSearch.escapeHtml(recName) : recName} · ${N(item.files)} / ${N(sObj.ayahCount)} آية (${N(Math.min(100, Math.floor((item.files / sObj.ayahCount) * 100)))}%) · ${item.files >= sObj.ayahCount ? 'مكتملة أوفلاين ✓' : 'غير مكتملة — استكملها'} · ~${N(itemMb)} MB تقديريًا · المصدر: everyayah.com</div>
             </div>
             <div class="actions-row" style="margin-top:0">
-              <button class="btn" type="button" onclick="NoorAudio.setReciter('${safeRec}');NoorAudio.play(${item.surah},1)">${icon('play', 16)} استماع</button>
+              ${item.files >= sObj.ayahCount ? '' : `<button class="btn" type="button" onclick="NoorAudio.downloadSurah(${item.surah},null,'${safeRec}').then(function(){NoorQuran.renderDownloadedSurahs();})">استكمال</button>`}
+              <button class="btn btn-outline" type="button" onclick="NoorAudio.setReciter('${safeRec}');NoorAudio.play(${item.surah},1)">${icon('play', 16)} استماع</button>
               <button class="btn btn-outline" type="button" onclick="NoorApp.go('quran','${item.surah}')">قراءة</button>
               <button class="btn btn-outline" type="button" onclick="NoorAudio.deleteSurahDownload('${safeRec}',${item.surah}).then(function(deleted){NoorQuran.renderDownloadedSurahs();if(deleted>0)NoorApp.toast('تم حذف تلاوة السورة');})">حذف</button>
             </div>

@@ -63,6 +63,7 @@
     rangeEnd: 7,
     sleepSec: 0,
     dlProgress: '',
+    dlPct: null, // 0-100 أثناء تنزيل صريح، null بلا تنزيل
     queue: null,      // { items:[surah..], idx, name } تشغيل قائمة بالتتابع
     pausedForAdhan: false
   };
@@ -1315,7 +1316,7 @@
           readerBtn.innerHTML = window.NoorApp.icon('check', 18) + ' متاحة أوفلاين ✓';
         } else if (st.files > 0) {
           readerBtn.classList.remove('active');
-          readerBtn.innerHTML = window.NoorApp.icon('download', 18) + ' منزّلة جزئيًا ' + N(st.files) + '/' + N(st.expected || st.files) + ' — أكمل التنزيل';
+          readerBtn.innerHTML = window.NoorApp.icon('download', 18) + ' منزّلة جزئيًا ' + N(st.expected ? Math.floor((st.files / st.expected) * 100) : 0) + '% (' + N(st.files) + '/' + N(st.expected || st.files) + ') — أكمل التنزيل';
         } else {
           readerBtn.classList.remove('active');
           readerBtn.innerHTML = window.NoorApp.icon('download', 18) + ' نزّل السورة';
@@ -1582,11 +1583,13 @@
     } catch (e) { return 0; }
   }
 
-  async function downloadSurah(surahNum, btnEl) {
+  async function downloadSurah(surahNum, btnEl, reciterOverride) {
     const S = window.NoorApp.S;
     const N = window.NoorApp.N;
     const ic = window.NoorApp.icon;
-    const rec = normalizeReciter(S.rec);
+    // مدير التنزيلات يستكمل سورة قارئ بعينه دون تغيير قارئك الافتراضي.
+    const rec = reciterOverride && RECITERS[reciterOverride]
+      ? reciterOverride : normalizeReciter(S.rec);
     const key = rec + ':' + surahNum;
     if (downloadingKey === key) return;
 
@@ -1600,14 +1603,33 @@
     if (!s) return;
     const total = s.ayahCount;
 
-    function updateDlLabel(txt, active) {
+    function updateDlLabel(txt, active, pct) {
       state.dlProgress = txt;
+      state.dlPct = (typeof pct === 'number') ? Math.max(0, Math.min(100, Math.round(pct))) : null;
       const readerBtn = btnEl || document.getElementById('dl-surah-btn');
-      if (readerBtn) {
+      if (readerBtn && readerBtn.id !== 'dl-manager-start') {
         readerBtn.classList.toggle('active', !!active);
         readerBtn.innerHTML = ic(active ? 'check' : 'download', 18) + ' ' + txt;
       }
+      // مدير التنزيلات: شريط 0-100 حيّ إن كانت الصفحة مفتوحة.
+      const live = document.getElementById('dl-live');
+      if (live) {
+        if (state.dlPct === null) { live.hidden = true; }
+        else {
+          live.hidden = false;
+          const fill = document.getElementById('dl-live-fill');
+          const txtEl = document.getElementById('dl-live-text');
+          const bar = document.getElementById('dl-live-bar');
+          if (fill) fill.style.width = state.dlPct + '%';
+          if (bar) bar.setAttribute('aria-valuenow', String(state.dlPct));
+          if (txtEl) txtEl.textContent = txt;
+        }
+      }
       renderBar();
+    }
+    function dlLabel(doneCount) {
+      const pct = total ? Math.floor((Math.min(doneCount, total) / total) * 100) : 0;
+      return { pct: pct, txt: 'جاري التنزيل ' + N(pct) + '% (' + N(Math.min(doneCount, total)) + '/' + N(total) + ' آية)…' };
     }
 
     // Revalidate first: an already-complete set needs no download, and
@@ -1643,7 +1665,9 @@
         : '';
       const okDl = (typeof window !== 'undefined' && typeof window.confirm === 'function')
         ? window.confirm('التلاوة تعمل بالإنترنت، ونزّل السورة لسماعها دون إنترنت.\n' +
-            'تنزيل سورة ' + surahNum + ' (' + remaining + ' آية متبقية). ' + sizeTxt + 'متابعة؟')
+            'تنزيل سورة ' + surahNum + ' بصوت ' + ((RECITERS[rec] && RECITERS[rec].name) || rec) +
+            ' (' + remaining + ' آية متبقية من ' + total + '). ' + sizeTxt +
+            'المصدر: everyayah.com. متابعة؟')
         : true;
       if (!okDl) return;
     }
@@ -1658,7 +1682,7 @@
     let projectedFiles = curStats.fileCount;
     let firstError = null;
 
-    updateDlLabel('جاري التنزيل ' + N(done) + '/' + N(total) + '…', false);
+    { const l0 = dlLabel(done); updateDlLabel(l0.txt, false, l0.pct); }
 
     try {
       if (typeof caches === 'undefined') throw new Error('Cache API unavailable');
@@ -1709,7 +1733,7 @@
           })(a));
         }
         await Promise.all(tasks);
-        updateDlLabel('جاري التنزيل ' + N(Math.min(done, total)) + '/' + N(total) + '…', false);
+        { const lb = dlLabel(done); updateDlLabel(lb.txt, false, lb.pct); }
       }
       if (firstError) throw firstError;
 
@@ -1718,6 +1742,7 @@
       const status = getDownloadStatus(s.number, rec);
       downloadingKey = '';
       state.dlProgress = '';
+      state.dlPct = null;
       if (status.complete && status.files >= total) {
         if (!S.dlAudio || typeof S.dlAudio !== 'object') S.dlAudio = {};
         S.dlAudio[key] = true;
@@ -1725,16 +1750,17 @@
         updateDlLabel('متاحة أوفلاين ✓', true);
         window.NoorApp.toast('تم تنزيل السورة كاملة للاستماع دون إنترنت ✓');
       } else {
-        updateDlLabel('منزّلة جزئيًا ' + N(status.files) + '/' + N(total) + ' — أكمل التنزيل', false);
+        updateDlLabel('منزّلة جزئيًا ' + N(Math.floor((status.files / total) * 100)) + '% (' + N(status.files) + '/' + N(total) + ') — أكمل التنزيل', false);
         window.NoorApp.toast('التنزيل غير مكتمل (' + N(status.files) + '/' + N(total) + ' آية) — اضغط «أكمل التنزيل» عند عودة الاتصال.');
       }
     } catch (e) {
       downloadingKey = '';
       state.dlProgress = '';
+      state.dlPct = null;
       await syncDownloadedFlags().catch(function () {});
       const status = getDownloadStatus(s.number, rec);
       const partialLabel = status.files > 0
-        ? 'منزّلة جزئيًا ' + N(status.files) + '/' + N(total) + ' — أكمل التنزيل'
+        ? 'منزّلة جزئيًا ' + N(Math.floor((status.files / total) * 100)) + '% (' + N(status.files) + '/' + N(total) + ') — أكمل التنزيل'
         : 'نزّل السورة';
       updateDlLabel(partialLabel, false);
       if (e && e.code === 'cap') {
@@ -2325,7 +2351,7 @@
     const dlLabel = state.dlProgress || (isDl
       ? 'متاحة أوفلاين ✓'
       : (dlStatus.files > 0
-        ? 'منزّلة جزئيًا ' + N(dlStatus.files) + '/' + N(dlStatus.expected || state.ayahCount) + ' — أكمل التنزيل'
+        ? 'منزّلة جزئيًا ' + N(Math.floor((dlStatus.files / (dlStatus.expected || state.ayahCount)) * 100)) + '% (' + N(dlStatus.files) + '/' + N(dlStatus.expected || state.ayahCount) + ') — أكمل التنزيل'
         : 'نزّل السورة'));
     bar.classList.remove('hidden');
 

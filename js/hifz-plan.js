@@ -3,8 +3,9 @@
 
   // «ماذا أفعل اليوم؟» — محرك خطة الحفظ اليومية: سبق (جديد) +
   // سبقي (مراجعة قريبة هشّة) + منزل (مراجعة قديمة ثابتة بالتناوب)،
-  // بجدولة متباعدة خفيفة (FSRS-lite: stability/difficulty لكل وحدة
-  // ومحطات 0/+1/+4/+11/+25/+55 يومًا تُعدَّل بالتقدير).
+  // بجدولة مراجعة بعد الحفظ في 7 محطات صريحة: نفس اليوم ثم
+  // +1/+3/+7/+14/+30/+60 يومًا، تُعدَّل بالتقدير (صعب يقصّر،
+  // سهل يتخطى محطة، أعدها تعيد اليوم) وبعدها نمو استقرار خفيف.
   // كل البيانات محلية في localStorage (noor_hifz_plan_v1) وتدخل
   // النسخة الاحتياطية بعد التنقيح. لا حسابات ولا تتبع ولا شبكة:
   // أسماء السور وعدد آياتها وبدايات الصفحات مدمجة هنا حتى يعمل
@@ -15,7 +16,8 @@
   const MAX_LOG = 200;
   // محطات التباعد: الفجوة بالأيام حتى المراجعة التالية بعد إتمام
   // المحطة الحالية بتقدير «جيد». المحطة 0 = تثبيت في نفس اليوم.
-  const STATIONS = [0, 1, 4, 11, 25, 55];
+  const STATIONS = [0, 1, 3, 7, 14, 30, 60];
+  const STATION_LABELS = ['نفس اليوم', '+1 يوم', '+3 أيام', '+7 أيام', '+14 يومًا', '+30 يومًا', '+60 يومًا'];
   const GRADES = ['again', 'hard', 'good', 'easy'];
   const GRADE_AR = { again: 'أعدها', hard: 'صعب', good: 'جيد', easy: 'سهل' };
 
@@ -348,9 +350,10 @@
       return unit;
     }
     let gap;
-    if (unit.station < STATIONS.length) {
-      // الفجوة هي قيمة المحطة الحالية (0،1،4،11،25،55): سبق اليوم
-      // (محطة 0) يُثبَّت في نفس اليوم سبقيًا، ثم +1 فـ+4 وهكذا.
+    const inStations = unit.station < STATIONS.length;
+    if (inStations) {
+      // الفجوة هي قيمة المحطة الحالية (0،1،3،7،14،30،60): سبق اليوم
+      // (محطة 0) يُثبَّت في نفس اليوم سبقيًا، ثم +1 فـ+3 وهكذا.
       // «سهل» يتخطى محطة، و«صعب» يقصّر الفجوة ولا يتقدم من محطة 0.
       if (grade === 'easy') {
         gap = Math.round(STATIONS[Math.min(STATIONS.length - 1, unit.station + 1)] * 1.3);
@@ -372,8 +375,9 @@
     }
     gap = Math.round(gap * mistakeFactor);
     if (gap > 0) gap = Math.max(1, gap);
-    // المنزل سقف: لا وحدة ثابتة تنام أطول من دورة المنزل.
-    if (unit.state === 'review' || unit.station >= 3) gap = Math.min(gap, manzilCap);
+    // المنزل سقف بعد إتمام المحطات السبع فقط: لا وحدة ثابتة تنام
+    // أطول من دورة المنزل، أما محطتا +30/+60 فموعدان مقصودان.
+    if (!inStations) gap = Math.min(gap, manzilCap);
     unit.stability = clampNum(Math.max(unit.stability, gap || 0.5), 0.1, 365, 1);
     if (unit.station >= 3 || unit.stability >= 11) unit.state = 'review';
     else if (unit.state === 'new') unit.state = 'learning';
@@ -639,18 +643,18 @@
     return { segments: segmentsOf(cursorLin, endLin), endLin: endLin };
   }
 
-  // إعادة توزيع رحيمة بعد غياب: الفائض المتأخر عن سقف اليوم يُرحَّل
-  // موزعًا على أيام قادمة بسقف يومي، بدل كومة عقابية في يوم العودة.
+  // إعادة جدولة المتأخر صراحة: الأشد حاجة حتى سقف اليوم يبقى
+  // مستحقًا اليوم، والفائض يُوزَّع على أيام قادمة بسقف يومي بدل
+  // كومة عقابية — سواء كان التأخر يومًا أو غيابًا طويلًا. لا تُمسّ
+  // محطة الوحدة ولا تقديرها، يتغير موعدها فقط.
   function gentleReturn(state, today) {
     const config = state.config;
-    const cap = config.dailyReviewCap;
+    const cap = Math.max(1, config.dailyReviewCap);
     const overdue = state.units.filter(function (u) {
       return u.state !== 'new' && u.dueAt < today;
     }).sort(urgency);
-    const absence = state.lastSeenDate
-      ? dayNum(today) - dayNum(state.lastSeenDate) : 0;
     if (overdue.length <= cap) return 0;
-    if (absence < 3 && overdue.length <= cap * 3) return 0;
+    overdue.slice(0, cap).forEach(function (u) { u.dueAt = today; });
     const excess = overdue.slice(cap);
     excess.forEach(function (u, i) {
       u.dueAt = shiftKey(today, 1 + Math.floor(i / cap));
@@ -763,8 +767,10 @@
       returnPlan: state.returnPlan,
       cursor: state.cursor,
       unitsCount: state.units.length,
+      stations: STATIONS.slice(),
+      stationLabels: STATION_LABELS.slice(),
       note: state.returnPlan
-        ? 'عودة رحيمة: وُزّع المتأخر على أيام قادمة، لا كومة اليوم'
+        ? 'أُعيدت جدولة المتأخر: الأهم اليوم والباقي موزّع على أيام قادمة، لا كومة اليوم'
         : (restDay ? 'يوم راحة من الجديد، المراجعة فقط إن أردت' : '')
     };
   }
@@ -976,6 +982,7 @@
   window.NoorPlan = {
     STORAGE_KEY: STORAGE_KEY,
     STATIONS: STATIONS,
+    STATION_LABELS: STATION_LABELS,
     GRADE_AR: GRADE_AR,
     SURAH_NAMES: SURAH_NAMES,
     sanitize: sanitize,

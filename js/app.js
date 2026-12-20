@@ -96,9 +96,13 @@
 
   const ACCENTS = ['gold', 'teal', 'indigo', 'rose'];
   const ACCENT_LABELS = { gold: 'ذهبي', teal: 'فيروزي', indigo: 'نيلي', rose: 'وردي' };
-  // بطاقات الرئيسية القابلة للإظهار/الإخفاء والترتيب (بطاقة الصلاة ثابتة أولًا).
-  const HOME_CARDS = ['plan', 'worship', 'adhkar', 'athar', 'khatmah', 'continue', 'ayah', 'tasmie', 'daily'];
+  // بطاقات الرئيسية القابلة للإظهار/الإخفاء والترتيب (بطاقة الصلاة
+  // ثابتة أولًا). الافتراضي: الأساسيات أولًا — «مطلوب النهارده»
+  // الموحد ثم متابعة القراءة والورد والأذكار ويومي وخطة الحفظ —
+  // و«محاسبة النفس» ليست بطاقة رئيسية أصلًا: آخر خدمة في الصفحة.
+  const HOME_CARDS = ['today', 'continue', 'khatmah', 'adhkar', 'worship', 'plan', 'ayah', 'athar', 'tasmie', 'daily'];
   const HOME_CARD_LABELS = {
+    today: 'مطلوب النهارده (موحد)',
     plan: 'ماذا أفعل اليوم؟ (خطة الحفظ)',
     worship: 'يومي (الصلوات والأهداف)', adhkar: 'أذكار الصباح/المساء',
     athar: 'وقفة مع آية', khatmah: 'ورد اليوم والختمة',
@@ -289,6 +293,12 @@
     if (S.planCardSeen !== true) {
       if (S.homeCards.indexOf('plan') === -1) S.homeCards.unshift('plan');
       S.planCardSeen = true;
+    }
+    // بطاقة «مطلوب النهارده» الموحدة جديدة: تظهر مرة واحدة في
+    // المقدمة للمستخدمين الحاليين، ثم يُحترم إخفاؤها/ترتيبها.
+    if (S.todayCardSeen !== true) {
+      if (S.homeCards.indexOf('today') === -1) S.homeCards.unshift('today');
+      S.todayCardSeen = true;
     }
     S.playlists = sanitizePlaylists(S.playlists);
     S.bmMeta = sanitizeBmMeta(S.bmMeta);
@@ -770,6 +780,7 @@
     if (typeof raw.accent === 'string' && ACCENTS.indexOf(raw.accent) !== -1) out.accent = raw.accent;
     if (Array.isArray(raw.homeCards)) out.homeCards = sanitizeHomeCards(raw.homeCards);
     if (typeof raw.planCardSeen === 'boolean') out.planCardSeen = raw.planCardSeen;
+    if (typeof raw.todayCardSeen === 'boolean') out.todayCardSeen = raw.todayCardSeen;
     if (Array.isArray(raw.playlists)) out.playlists = sanitizePlaylists(raw.playlists);
     if (Array.isArray(raw.favSurahs)) {
       const seenFs = {};
@@ -1242,7 +1253,7 @@
         }).join('');
         return '<div class="card hm-plan-card">' +
           '<b style="font-size:0.95rem">' + icon('target', 17) + ' ماذا أفعل اليوم؟</b>' +
-          '<p class="mut" style="margin:4px 0 8px;font-size:0.85rem">خطة حفظ يومية هادئة. اختر البداية والمقدار:</p>' +
+          '<p class="mut" style="margin:4px 0 8px;font-size:0.85rem">خطة حفظ يومية هادئة، ومراجعة بعد الحفظ في 7 محطات: نفس اليوم ثم +1 و+3 و+7 و+14 و+30 و+60 يومًا. اختر البداية والمقدار:</p>' +
           '<div class="plan-setup">' +
             '<label>سورة البداية<select id="plan-start-surah" aria-label="سورة البداية">' + surahOpts + '</select></label>' +
             '<label>من آية<input id="plan-start-ayah" type="number" min="1" max="286" value="1" aria-label="آية البداية"></label>' +
@@ -1292,6 +1303,7 @@
             : '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.planShrink(true)">يوم خفيف</button>') +
         '</div>' +
         (today.note ? '<p class="mut" style="margin:4px 0 0;font-size:0.82rem">' + escHtml(today.note) + '</p>' : '') +
+        '<p class="mut" style="margin:4px 0 0;font-size:0.8rem">محطات المراجعة السبع: نفس اليوم ← +1 ← +3 ← +7 ← +14 ← +30 ← +60 يومًا. المتأخر يُعاد توزيعه بهدوء، لا كومة في يوم واحد.</p>' +
         rows + customRows + (rows || customRows ? '' : emptyNote) + planEditor +
       '</div>';
     } catch (e) {
@@ -1367,6 +1379,90 @@
     window.NoorPlan.resetToday();
     toast('أُعيد ضبط اليوم: لا تخفيف ولا تأجيلات');
     renderHome();
+  }
+
+
+  // «مطلوب النهارده» الموحد: لمحة واحدة هادئة من يومي + الورد +
+  // خطة الحفظ + الأذكار + الوقفة. لا عدّاد صفر ولا سلسلة موتّرة،
+  // وكل سطر زر يفتح مكانه. أي وحدة غائبة تُحذف سطرها بصمت.
+  function todayCardHtml() {
+    try {
+      const rows = [];
+      let pending = 0;
+      function row(label, sub, route, btn) {
+        rows.push('<div class="today-row"><div style="flex:1;min-width:160px"><b>' + label + '</b>' +
+          '<div class="mut" style="font-size:0.83rem">' + sub + '</div></div>' +
+          '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'' + route + '\')">' + btn + '</button></div>');
+      }
+      if (window.NoorWorship && window.NoorWorship.todaySummary) {
+        const w = window.NoorWorship.todaySummary();
+        if (w.excused) {
+          row('الصلوات والأهداف', 'اليوم عذر — موقوفة دون ضغط', 'worship', 'يومي');
+        } else {
+          const leftP = Math.max(0, w.prayersTotal - w.prayed);
+          const leftG = Math.max(0, w.goalsTotal - w.goalsDone);
+          if (leftP || leftG) pending++;
+          row('الصلوات والأهداف',
+            'صلوات <bdi dir="ltr">' + N(w.prayed) + ' / ' + N(w.prayersTotal) + '</bdi>' +
+            (w.goalsTotal ? ' · أهداف <bdi dir="ltr">' + N(w.goalsDone) + ' / ' + N(w.goalsTotal) + '</bdi>' : '') +
+            (w.qadaTotal > 0 ? ' · قضاء متبقٍّ ' + N(w.qadaTotal) : ''),
+            'worship', 'افتح يومي');
+        }
+      }
+      if (window.NoorQuran && window.NoorQuran.getKhatmahSummary) {
+        const ks = window.NoorQuran.getKhatmahSummary();
+        if (ks.active && !ks.isDone) {
+          pending++;
+          row('ورد الختمة', 'اليوم: صـ <bdi dir="ltr">' + N(ks.fromPage) + ' – ' + N(ks.toPage) +
+            '</bdi> · أتممت <bdi dir="ltr">' + N(ks.pct) + '%</bdi>', 'khatmah', 'الورد');
+        } else if (ks.active && ks.isDone) {
+          row('ورد الختمة', 'مبارك إتمام الختمة ✓', 'khatmah', 'الختمة');
+        }
+      }
+      if (window.NoorPlan) {
+        const t = window.NoorPlan.getToday();
+        if (t.hasPlan) {
+          const parts = [];
+          if (t.sabqi) parts.push('سبقي: ' + escHtml(t.sabqi.rangeLabel));
+          if (t.manzil) parts.push('منزل: ' + escHtml(t.manzil.rangeLabel));
+          if (t.sabaq) parts.push('سبق جديد: ' + escHtml(t.sabaq.rangeLabel));
+          const customLeft = (t.custom || []).filter(function (c) { return !c.done; }).length;
+          if (customLeft) parts.push(N(customLeft) + ' مهمة خاصة');
+          if (parts.length) pending++;
+          const firstTask = t.sabqi || t.manzil || t.sabaq;
+          rows.push('<div class="today-row"><div style="flex:1;min-width:160px"><b>حفظ ومراجعة اليوم</b>' +
+            '<div class="mut" style="font-size:0.83rem">' +
+            (parts.length ? parts.join(' · ') + ' (~' + N(t.totalEstMinutes) + ' دقيقة)'
+              : (t.restDay ? 'يوم راحة من الجديد، ولا مراجعة مستحقة' : 'لا شيء مستحق اليوم — أحسنت')) +
+            '</div></div>' +
+            (firstTask
+              ? '<a class="btn btn-outline hm-sm-btn" href="' + escHtml(firstTask.href) + '">ابدأ</a>'
+              : '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'mushaf\')">المصحف</button>') +
+            '</div>');
+        }
+      }
+      if (window.NoorAdhkar && window.NoorAdhkar.getTimeAdhkarProgress) {
+        const a = window.NoorAdhkar.getTimeAdhkarProgress();
+        if (a.total > 0) {
+          if (a.done < a.total) pending++;
+          row(a.label, a.done >= a.total ? 'أتممتها ✓ تقبّل الله'
+            : 'أتممت <bdi dir="ltr">' + N(a.done) + ' / ' + N(a.total) + '</bdi> (' + N(a.pct) + '%)',
+            'adhkar', 'الأذكار');
+        } else {
+          rows.push('<div class="today-row"><div style="flex:1;min-width:160px"><b>أذكار الوقت</b>' +
+            '<div class="mut" id="today-adhkar-sub" style="font-size:0.83rem">أذكار الصباح والمساء بعدّاد هادئ</div></div>' +
+            '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'adhkar\')">الأذكار</button></div>');
+        }
+      }
+      row('وقفة مع آية', 'تدبر قصير: قراءة ← فهم ← عمل ← تأمل', 'athar', 'الوقفة');
+      return '<div class="card hm-today-card">' +
+        '<div class="row" style="gap:8px"><b style="font-size:0.98rem">' + icon('target', 17) +
+        ' مطلوب النهارده</b><span class="mut" style="font-size:0.83rem">' +
+        (pending ? 'خطوات هادئة، واحدة واحدة' : 'يومك مكتمل في الأساسيات ✓') + '</span></div>' +
+        rows.join('') + '</div>';
+    } catch (e) {
+      return '';
+    }
   }
 
   function serviceTile(route, label, sub, ic, keywords) {
@@ -1590,6 +1686,7 @@
       '</div>';
 
     const homeCardHtml = {
+      today: todayCardHtml(),
       plan: sanitizeHomeCards(S.homeCards).indexOf('plan') !== -1 ? planCardHtml() : '',
       worship: window.NoorWorship ? window.NoorWorship.todayBoardHtml() : '',
       adhkar: timeAdhkarCard,
@@ -1670,6 +1767,8 @@
       '</div></details>' +
       '<details class="service-group service-disclosure calm-disclosure" data-service-group><summary>الإعدادات</summary><div class="service-grid">' +
         serviceTile('settings','الإعدادات','مظهر وبيانات',icon('settings',22)) +
+        serviceTile('downloads','التنزيلات','تلاوات وحديث أوفلاين',icon('download',22),'تنزيل تحميل أوفلاين مساحة حذف استكمال') +
+        serviceTile('sources','المصادر والتراخيص','من أين جاء المحتوى',icon('bookOpen',22),'مصدر ترخيص خصوصية Tanzil') +
       '</div></details>' +
       // «محاسبة النفس» آخر خدمة في الصفحة بطلب المالك: موجودة
       // وقابلة للوصول والبحث، لكن لا تتصدر الواجهة ولا توتّر.
@@ -1735,6 +1834,9 @@
           const barEl = document.getElementById('home-adhkar-bar');
           if (barEl) barEl.setAttribute('aria-valuenow', String(p.pct));
             if (sEl) sEl.textContent = p.done >= p.total ? 'مبارك! أتممت ورد هذا الوقت اليوم' : 'متبقي ' + N(p.total - p.done) + ' من أذكار الحصن';
+            const tEl = document.getElementById('today-adhkar-sub');
+            if (tEl) tEl.textContent = p.done >= p.total ? 'أتممتها ✓ تقبّل الله'
+              : 'أتممت ' + N(p.done) + ' / ' + N(p.total) + ' (' + N(p.pct) + '%)';
           }
           const d = window.NoorAdhkar.getDailyDhikr(dayIdx);
           const el = document.getElementById('home-dhikr');
@@ -1863,7 +1965,7 @@
       (window.NoorPrayer && window.NoorPrayer.transparencyHtml ? window.NoorPrayer.transparencyHtml() : '') +
       '<div class="card">' +
         '<b>' + icon('home', 18) + ' تخصيص بطاقات الرئيسية</b>' +
-        '<p class="mut">أول 3 بطاقات تظهر مباشرة، والباقي داخل «المزيد».</p>' +
+        '<p class="mut">أول 3 بطاقات تظهر مباشرة، والباقي داخل «المزيد». الافتراضي يبدأ بالأساسيات («مطلوب النهارده» أولًا)، و«محاسبة النفس» آخر خدمة دائمًا ولا تصعد للرئيسية.</p>' +
         HOME_CARDS.slice().sort(function (a, b) {
           const list = sanitizeHomeCards(S.homeCards);
           const ia = list.indexOf(a), ib = list.indexOf(b);
@@ -1910,6 +2012,7 @@
         '<p class="mut" style="margin-bottom:8px">المحتوى الأساسي محلي، والإضافي يُنزَّل عند أول استخدام.</p>' +
         '<div id="storage-panel-body" class="mut">جاري فحص المساحة والبيانات المحفوظة…</div>' +
         '<div class="actions-row" style="margin-top:10px">' +
+          '<button class="btn" type="button" onclick="NoorApp.go(\'downloads\')">' + icon('download', 18) + ' فتح مدير التنزيلات</button>' +
           '<button class="btn btn-outline" type="button" onclick="NoorApp.clearAudioCache()">مسح ذاكرة الصوت</button>' +
           '<button class="btn btn-outline" type="button" onclick="NoorApp.clearTafsirCache()">مسح التفاسير المحفوظة</button>' +
         '</div>' +
@@ -1987,7 +2090,7 @@
       '<div class="storage-row" style="display:block;margin-top:8px">' +
         '<div class="row"><b>مكتبة الحديث أوفلاين (عند الطلب)</b><span>' + N(hadithStats.cachedCount) + ' / ' + N(hadithStats.totalBooks) + ' كتابًا (' + N(hPct) + '%)</span></div>' +
         '<div class="mut" style="margin-top:4px;font-size:0.82rem">البخاري: ' + N(hadithStats.bukhariCached) + '/' + N(hadithStats.bukhariTotal) + ' · مسلم: ' + N(hadithStats.muslimCached) + '/' + N(hadithStats.muslimTotal) + '</div>' +
-        '<div id="hadith-dl-status" class="mut" style="margin-top:4px;font-size:0.82rem"></div>' +
+        '<div class="mut hadith-dl-status" style="margin-top:4px;font-size:0.82rem" role="status" aria-live="polite"></div>' +
         '<div class="actions-row" style="margin-top:8px">' +
           '<button class="btn btn-outline" type="button" onclick="NoorApp.startHadithOfflineDl(\'ara-bukhari\')">تحميل صحيح البخاري</button>' +
           '<button class="btn btn-outline" type="button" onclick="NoorApp.startHadithOfflineDl(\'ara-muslim\')">تحميل صحيح مسلم</button>' +
@@ -2015,13 +2118,16 @@
     }
     const title = ed === 'ara-muslim' ? 'صحيح مسلم' : 'صحيح البخاري';
     try {
+      const setHadithStatus = function (html) {
+        document.querySelectorAll('.hadith-dl-status').forEach(function (el) { el.innerHTML = html; });
+      };
+      setHadithStatus('جاري تحميل ' + title + ': 0%…');
       const res = await window.NoorHadith.downloadEditionOffline(ed, function (prog) {
-        const el = document.getElementById('hadith-dl-status');
-        if (el) {
-          el.innerHTML = 'جاري تحميل ' + title + ': حُفظ ' + N(prog.done) + ' / ' + N(prog.total) + ' كتابًا' +
-            (prog.failed ? ' · فشل ' + N(prog.failed) : '') + '… ' +
-            '<button class="btn btn-outline" style="min-height:44px;padding:2px 8px;margin-inline-start:6px" type="button" onclick="NoorApp.cancelHadithOfflineDl()">إيقاف</button>';
-        }
+        const pct = prog.total ? Math.floor((prog.done / prog.total) * 100) : 100;
+        setHadithStatus('جاري تحميل ' + title + ': ' + N(pct) + '% — حُفظ ' + N(prog.done) + ' / ' + N(prog.total) + ' كتابًا' +
+          (prog.failed ? ' · فشل ' + N(prog.failed) : '') + '… ' +
+          '<span class="progress-bar" role="progressbar" aria-label="تقدم تحميل ' + title + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" style="display:block;height:8px;margin:6px 0"><span class="progress-fill" style="display:block;height:100%;width:' + pct + '%"></span></span>' +
+          '<button class="btn btn-outline" style="min-height:44px;padding:2px 8px" type="button" onclick="NoorApp.cancelHadithOfflineDl()">إيقاف</button>');
       });
       if (res && res.reason === 'busy') {
         toast('يوجد تحميل قيد التنفيذ بالفعل');
@@ -2034,7 +2140,8 @@
       // refreshStoragePanel rebuilds the panel; write the final,
       // truthful summary after it so failures stay visible by name.
       await refreshStoragePanel();
-      const el = document.getElementById('hadith-dl-status');
+      if (location.hash === '#downloads') await renderDownloads();
+      const el = document.querySelector('.hadith-dl-status');
       const failNote = res && res.failures && res.failures.length
         ? ' فشل: ' + res.failures.map(function (f) {
             return (f.ar || ('كتاب ' + N(f.bookId))) + ' (' + f.message + ')';
@@ -2054,7 +2161,7 @@
         toast('تم حفظ ' + title + ' للقراءة دون إنترنت ✓');
       }
     } catch (e) {
-      const el = document.getElementById('hadith-dl-status');
+      const el = document.querySelector('.hadith-dl-status');
       if (el) el.textContent = 'تعذّر إكمال التحميل — تحقق من اتصال الإنترنت والمساحة المتاحة.';
       toast('تعذّر إكمال تحميل كتب الحديث');
       refreshStoragePanel();
@@ -2090,6 +2197,112 @@
     }
   }
 
+
+  // مدير تنزيلات صريح: كل تنزيل اختياري ظاهر بمصدره وحجمه
+  // ونسبته، ويُستكمل من حيث وقف ويُحذف سورةً سورة. لا تنزيل
+  // صامت: الحجم التقديري والمصدر يظهران في تأكيد قبل البدء.
+  async function renderDownloads() {
+    const app = document.getElementById('app');
+    const myGen = routeGen;
+    app.innerHTML = '<h1 class="page-title">' + icon('download', 22) + ' مدير التنزيلات</h1>' +
+      '<div class="card mut">جاري فحص ما على جهازك…</div>';
+    let audioStats = { fileCount: 0, estBytes: 0, surahs: [], maxBytes: 250 * 1024 * 1024 };
+    let hadithStats = { bukhariCached: 0, bukhariTotal: 97, muslimCached: 0, muslimTotal: 56, cachedCount: 0, totalBooks: 153, idbCount: 0 };
+    try {
+      if (window.NoorAudio && window.NoorAudio.getAudioCacheStats) audioStats = await window.NoorAudio.getAudioCacheStats();
+    } catch (e) {}
+    try {
+      if (window.NoorHadith && window.NoorHadith.getOfflineStats) hadithStats = await window.NoorHadith.getOfflineStats();
+    } catch (e) {}
+    if (myGen !== routeGen) return;
+    const reciters = (window.NoorAudio && window.NoorAudio.RECITERS) || {};
+    const surahNames = (window.NoorPlan && window.NoorPlan.SURAH_NAMES) || [];
+    const normRec = window.NoorAudio ? window.NoorAudio.normalizeReciter(S.rec) : S.rec;
+    const audioMb = (audioStats.estBytes / (1024 * 1024)).toFixed(1);
+    const maxMb = Math.round((audioStats.maxBytes || (250 * 1024 * 1024)) / (1024 * 1024));
+    const audioPct = Math.min(100, Math.round((audioStats.estBytes / (audioStats.maxBytes || (250 * 1024 * 1024))) * 100));
+    const recOpts = Object.entries(reciters).map(function (kv) {
+      return '<option value="' + escHtml(kv[0]) + '"' + (kv[0] === normRec ? ' selected' : '') + '>' + escHtml(kv[1].name) + '</option>';
+    }).join('');
+    const surahOpts = surahNames.map(function (name, i) {
+      return '<option value="' + (i + 1) + '">' + N(i + 1) + ' · ' + escHtml(name) + '</option>';
+    }).join('');
+    const rows = (audioStats.surahs || []).map(function (it) {
+      const pct = it.expected ? Math.min(100, Math.floor((it.files / it.expected) * 100)) : 0;
+      const mb = ((it.exactBytes || it.estBytes || 0) / (1024 * 1024)).toFixed(1);
+      const recName = (reciters[it.reciter] && reciters[it.reciter].name) ? reciters[it.reciter].name : it.reciter;
+      return '<div class="dl-row">' +
+        '<div class="row" style="gap:8px"><b>سورة ' + escHtml(surahNames[it.surah - 1] || String(it.surah)) + '</b>' +
+        '<span class="badge">' + (it.complete ? 'مكتملة أوفلاين ✓' : N(pct) + '%') + '</span></div>' +
+        '<div class="mut" style="font-size:0.83rem">' + escHtml(recName) + ' · <bdi dir="ltr">' + N(it.files) + '/' + N(it.expected || it.files) +
+        '</bdi> آية · ~<bdi dir="ltr">' + N(mb) + ' MB</bdi>' + (it.exactBytes ? '' : ' تقديريًا') +
+        ' · المصدر: everyayah.com</div>' +
+        '<div class="progress-bar" role="progressbar" aria-label="اكتمال سورة ' + escHtml(surahNames[it.surah - 1] || String(it.surah)) +
+        '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" style="height:8px;margin:6px 0"><div class="progress-fill" style="width:' + pct + '%"></div></div>' +
+        '<div class="actions-row" style="margin-top:2px">' +
+        (it.complete ? '' : '<button class="btn hm-sm-btn" type="button" onclick="NoorApp.resumeSurahDownload(\'' + escHtml(it.reciter) + '\',' + it.surah + ')">استكمال التنزيل</button>') +
+        '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorAudio.setReciter(\'' + escHtml(it.reciter) + '\');NoorAudio.play(' + it.surah + ',1)">استماع</button>' +
+        '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.deleteSurahFromDownloads(\'' + escHtml(it.reciter) + '\',' + it.surah + ')">حذف</button>' +
+        '</div></div>';
+    }).join('');
+    const hPct = hadithStats.totalBooks ? Math.round((hadithStats.cachedCount / hadithStats.totalBooks) * 100) : 0;
+    app.innerHTML =
+      '<h1 class="page-title">' + icon('download', 22) + ' مدير التنزيلات</h1>' +
+      '<p class="page-lead">التلاوة تعمل بالإنترنت، والتنزيل اختيارك لسماعها دون إنترنت. كل تنزيل يظهر حجمه التقديري ومصدره قبل البدء، وتقدّمه من 0% إلى 100%، ويُستكمل من حيث وقف.</p>' +
+      '<div id="dl-live" class="card" hidden><div id="dl-live-text" role="status" aria-live="polite">جاري التنزيل 0%…</div>' +
+      '<div id="dl-live-bar" class="progress-bar" role="progressbar" aria-label="تقدم التنزيل" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="height:10px;margin-top:8px">' +
+      '<div id="dl-live-fill" class="progress-fill" style="width:0%"></div></div></div>' +
+      '<div class="card"><b>تنزيل سورة جديدة</b>' +
+      '<div class="plan-setup" style="margin-top:8px">' +
+      '<label>القارئ<select id="dl-reciter" aria-label="قارئ التنزيل">' + recOpts + '</select></label>' +
+      '<label>السورة<select id="dl-surah" aria-label="سورة التنزيل">' + surahOpts + '</select></label>' +
+      '<button id="dl-manager-start" class="btn hm-sm-btn" type="button" onclick="NoorApp.startSurahDownload()">نزّل السورة</button></div>' +
+      '<p class="mut" style="margin:8px 0 0;font-size:0.83rem">المصدر: everyayah.com — ترخيص التسجيلات غير موثّق، وحقوقها لأصحابها (التفاصيل في <button class="linklike" type="button" onclick="NoorApp.go(\'sources\')">المصادر والتراخيص</button>). الحجم التقديري يظهر في رسالة التأكيد قبل أي تنزيل.</p></div>' +
+      '<div class="card"><div class="row"><b>التلاوات على جهازك</b><span class="mut"><bdi dir="ltr">' + N(audioStats.fileCount) +
+      '</bdi> آية · ~<bdi dir="ltr">' + N(audioMb) + ' / ' + N(maxMb) + ' MB</bdi> (' + N(audioPct) + '%)</span></div>' +
+      '<div class="storage-bar"><i style="width:' + audioPct + '%"></i></div>' +
+      (rows || '<p class="mut" style="margin:8px 0 0">لا تلاوات منزّلة بعد. اختر قارئًا وسورة أعلاه إن أردت السماع دون إنترنت.</p>') +
+      (audioStats.fileCount ? '<div class="actions-row"><button class="btn btn-outline" type="button" onclick="NoorApp.clearAudioCache().then(function(){NoorApp.renderDownloads();})">مسح كل التلاوات</button></div>' : '') +
+      '</div>' +
+      '<div class="card"><div class="row"><b>كتب الحديث أوفلاين</b><span class="mut"><bdi dir="ltr">' + N(hadithStats.cachedCount) +
+      ' / ' + N(hadithStats.totalBooks) + '</bdi> كتابًا (' + N(hPct) + '%)</span></div>' +
+      '<div class="mut" style="font-size:0.83rem;margin-top:4px">البخاري: <bdi dir="ltr">' + N(hadithStats.bukhariCached) + '/' + N(hadithStats.bukhariTotal) +
+      '</bdi> · مسلم: <bdi dir="ltr">' + N(hadithStats.muslimCached) + '/' + N(hadithStats.muslimTotal) +
+      '</bdi> · المصدر عند الطلب: cdn.jsdelivr.net (fawazahmed0/hadith-api). إعادة الضغط تستكمل الناقص فقط.</div>' +
+      '<div class="mut hadith-dl-status" style="margin-top:4px;font-size:0.83rem" role="status" aria-live="polite"></div>' +
+      '<div class="actions-row">' +
+      '<button class="btn btn-outline" type="button" onclick="NoorApp.startHadithOfflineDl(\'ara-bukhari\')">تنزيل/استكمال البخاري</button>' +
+      '<button class="btn btn-outline" type="button" onclick="NoorApp.startHadithOfflineDl(\'ara-muslim\')">تنزيل/استكمال مسلم</button>' +
+      (hadithStats.idbCount > 0 ? '<button class="btn btn-outline" type="button" onclick="NoorApp.clearHadithOfflineCache().then(function(){NoorApp.renderDownloads();})">حذف الكتب المنزّلة</button>' : '') +
+      '</div></div>' +
+      '<div class="card"><b>التفاسير الإضافية</b>' +
+      '<p class="mut" style="margin:6px 0 0">الميسّر مدمج محليًا. الستة الإضافية تُجلب عند أول فتح من cdn.jsdelivr.net وتُحفظ على الجهاز؛ حذفها لا يمسّ الميسّر ولا كتب الحديث.</p>' +
+      '<div class="actions-row"><button class="btn btn-outline" type="button" onclick="NoorApp.clearTafsirCache()">حذف التفاسير المحفوظة</button>' +
+      '<button class="btn btn-outline" type="button" onclick="NoorApp.go(\'sources\')">المصادر والتراخيص</button></div></div>';
+  }
+
+  async function startSurahDownload() {
+    const recEl = document.getElementById('dl-reciter');
+    const surahEl = document.getElementById('dl-surah');
+    if (!window.NoorAudio || !surahEl) return;
+    await window.NoorAudio.downloadSurah(Number(surahEl.value) || 1,
+      document.getElementById('dl-manager-start'), recEl ? recEl.value : null);
+    if (location.hash === '#downloads') renderDownloads();
+  }
+
+  async function resumeSurahDownload(reciter, surahNum) {
+    if (!window.NoorAudio) return;
+    await window.NoorAudio.downloadSurah(surahNum, null, reciter);
+    if (location.hash === '#downloads') renderDownloads();
+  }
+
+  async function deleteSurahFromDownloads(reciter, surahNum) {
+    if (!window.NoorAudio) return;
+    const deleted = await window.NoorAudio.deleteSurahDownload(reciter, surahNum);
+    if (deleted > 0) toast('تم حذف التلاوة من الجهاز');
+    if (location.hash === '#downloads') renderDownloads();
+  }
+
   function renderSources() {
     const app = document.getElementById('app');
     app.innerHTML =
@@ -2118,6 +2331,7 @@
         '<div class="source-item"><b>التلاوات والأذان</b><div class="mut">تلاوات الآيات لستة قرّاء من everyayah.com — الموقع لا ينشر رخصة عامة، وحقوق التسجيلات لأصحابها؛ هذا الاستخدام غير موثّق الترخيص وننسب الفضل للموقع والقرّاء. ملفا الأذان المدمجان (الحرم المكي ومحمد رفعت كما هو موسومان) مصدرهما الظاهر من بيانات الملف islamweb.net (2006) وترخيصهما غير موثّق. بحثنا عن أصوات مؤذنين بترخيص حر موثّق (Wikimedia Commons وFreesound): وُجدت تسجيلات ميدانية بتراخيص CC/CC0 لكنها أجواء مساجد بأصوات متداخلة لا أذانًا نظيفًا بمؤذن واحد، وادعاءات «ملكية عامة» لأصوات مشهورة لم نتحقق منها من مصدر أولي — فلم نضف صوتًا جديدًا حتى لا ندّعي ترخيصًا غير محسوم، وبقي الاختيار بين الصوتين الحاليين.</div></div>' +
         '<div class="source-item"><b>وضع رمضان والزكاة والحول والصدقة</b><div class="mut">وضع رمضان طبقة مؤقتة تُكشف بتقويم أم القرى (وقد يختلف ± يوم عن رؤية دار الإفتاء المصرية) وتختفي بعد عيد الفطر، مع معاينة/إيقاف يدوي من الإعدادات؛ وتيرة الختمة حساب صفحات متبقية ÷ أيام، وسجل التراويح/القيام محلي. حاسبة الزكاة تقدير بمعيار موضّح وليست فتوى: الافتراضي نصاب 85غ ذهب خالص (عيار 24) مع بديلين قابلين للاختيار (87.48غ خالص منقول عند بعض الهيئات الحنفية، أو 595غ فضة)، ونسبة 2.5%، وتحويل العيار صريح (الوزن × العيار ÷ 24) فلا تُعامل 85غ عيار 21 كنصاب خالص؛ يُنقل عن دار الإفتاء المصرية في بعض المصادر معيار 85غ عيار 21 بسعر يوم الإخراج، وهو معروض في الحاسبة للمقارنة فقط ولم يُعتمد تلقائيًا لحاجته للتحقق من الدار مباشرة. أسعار المعادن يدخلها المستخدم يدويًا بتاريخها ولا تُجلب من الإنترنت، وذكرى الحول تقريبية بسنة قمرية ≈ 354 يومًا. كل هذه البيانات محلية وتدخل النسخة الاحتياطية وتمسحها إعادة الضبط.</div></div>' +
         '<div class="source-item"><b>أوضاع الواجهة والقضاء والعذر وشفافية المواقيت</b><div class="mut">وضعا كبار السن والأطفال طبقة واجهة محلية قابلة للعكس (خط أكبر وأهداف لمس أوسع، وللأطفال مسارات محدودة وقصار سور من بيانات القرآن نفسها)؛ بوابة الوالدين سؤال حسابي بسيط لمنع الخروج باللمس العارض فقط وليست حماية أمنية ولا قفلًا. دفتر قضاء الصلوات وأيام «العذر» سجل محلي يدوي بالكامل: التطبيق لا يكتشف الفوات ولا يفتي في أحكام القضاء، ويوم العذر يوقف السلسلة دون كسرها ويخرج من النسب ولا يُحفظ له سبب أو تفصيل. قسم «كيف تُحسب مواقيتك؟» يعرض طريقة الحساب وزوايا الفجر والعشاء ومذهب العصر والارتفاع وخط العرض كما هي مضبوطة فعلًا، مع تنبيه خطوط العرض العالية صيفًا. كل هذه البيانات محلية وتدخل النسخة الاحتياطية وتمسحها إعادة الضبط.</div></div>' +
+        '<div class="source-item"><b>جدولة المراجعة ومدير التنزيلات</b><div class="mut">مراجعة ما بعد الحفظ في 7 محطات (نفس اليوم ثم +1 و+3 و+7 و+14 و+30 و+60 يومًا) جدولة تنظيمية من التطبيق تساعد على التثبيت، ليست حكمًا شرعيًا ولا منهجًا منقولًا عن مصدر بعينه؛ تُعدَّل بتقديرك (صعب/جيد/سهل) وبأخطاء التسميع، والمتأخر يُعاد توزيعه على أيام قادمة بسقف يومي بدل تراكمه. مدير التنزيلات يعرض كل تنزيل اختياري بمصدره وحجمه التقديري قبل البدء ونسبته من 0% إلى 100% أثناءه: التلاوات من everyayah.com (ترخيص غير موثّق كما في بند «التلاوات والأذان»)، وكتب الحديث والتفاسير الإضافية من cdn.jsdelivr.net كما في بنديهما. الاستكمال يكمل الناقص فقط ولا يعيد ما اكتمل، والحذف سورةً سورة أو كتابًا كتابًا من الجهاز نفسه.</div></div>' +
         '<div class="source-item"><b>التسميع والمواقيت</b><div class="mut">التسميع الذكي والبحث الصوتي: Tilawa (yazinsai/tilawa) — الكود برخصة MIT وبيانات تدريب النموذج موثقة عند المشروع، أما ترخيص أوزان النموذج نفسه فغير مصرّح به صراحة هناك. ملاحظاته مساعدة تجريبية ولا تقيّم أحكام التجويد. حساب المواقيت والقبلة: batoulapps/adhan-js برخصة MIT. ودجت الشاشة الرئيسية يعيد حساب مواقيت كل يوم أصلًا داخل أندرويد بنفس زوايا الطريقة المختارة وتعديلاتها من مدخلات يحفظها التطبيق (إحداثيات ومنطقة زمنية وطريقة ومذهب)، فلا يتجمد دون فتح التطبيق؛ وقد يختلف عن حساب التطبيق بدقيقة في حالات نادرة. نطق الكلمة المفردة مقطع من تلاوة الآية نفسها بتوقيتات cpfair/quran-align أعلاه. بطاقات صورة الآية والحديث والذكر تُرسم محليًا على الجهاز من النصوص المعروضة مع نسبتها، و«عن السورة» بيانات مصحف مدمجة فقط لا مقدمة مخترعة. متابعة السنن الرواتب في «يومي» سجل محلي يدخل النسخة الاحتياطية.</div></div>' +
       '</div>' +
       '<div class="card">' +
@@ -2276,6 +2490,7 @@
         season: function () { return window.NoorSeasonsZakat.renderSeason(); },
         zakat: function () { return window.NoorSeasonsZakat.renderZakat(); },
         sources: function () { return renderSources(); },
+        downloads: function () { return renderDownloads(); },
         settings: function () { return renderSettings(); }
       };
 
@@ -2543,6 +2758,10 @@
     back: back,
     renderSettings: renderSettings,
     renderSources: renderSources,
+    renderDownloads: renderDownloads,
+    startSurahDownload: startSurahDownload,
+    resumeSurahDownload: resumeSurahDownload,
+    deleteSurahFromDownloads: deleteSurahFromDownloads,
     refreshStoragePanel: refreshStoragePanel,
     deleteSurahFromSettings: deleteSurahFromSettings,
     startHadithOfflineDl: startHadithOfflineDl,
