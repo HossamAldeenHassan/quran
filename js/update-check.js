@@ -23,7 +23,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.9.15';
+  var APP_VERSION = '1.9.16';
   var VERSION_URL = 'https://raw.githubusercontent.com/HossamAldeenHassan/quran/main/version.json';
   // Fallback download page; also the only origin/prefix a remote
   // apkUrl is allowed to point at, so a tampered version.json cannot
@@ -41,6 +41,14 @@
   var LS_SNOOZE_UNTIL = 'noorUpdate.snoozeUntil';
   var LS_DISMISSED = 'noorUpdate.dismissedVersion';
   var LS_PENDING_APK = 'noorUpdate.pendingApk';
+  var LS_INSTALLING = 'noorUpdate.installing';
+  // جلسة تثبيت بدأت فعلًا: لا بانر تحديث ثانٍ ولا جلسة ثانية فوقها.
+  // علامة محفوظة لأن أندرويد قد يغلق التطبيق أثناء استبداله، وعند
+  // الإقلاع بالإصدار الجديد تُمسح وتُعلن النتيجة. إن بقيت أكثر من
+  // ١٠ دقائق ونحن على الإصدار القديم فالتثبيت أُلغي/تعثر، فنعود
+  // لعرض «تثبيت الآن» من الملف المنزَّل دون تنزيل جديد.
+  var INSTALLING_STALE_MS = 10 * 60 * 1000;
+  var INSTALL_POLL_MS = 1500;
 
   function isNative() { return NativeUpdateAdapter.isNative(); }
 
@@ -209,6 +217,10 @@
     }
     primary.className = 'btn btn-gold';
     primary.textContent = opts.primaryLabel;
+    if (opts.primaryDisabled) {
+      primary.disabled = true;
+      primary.setAttribute('aria-disabled', 'true');
+    }
     primary.addEventListener('click', function () {
       hideBanner();
       if (opts.onPrimary) opts.onPrimary();
@@ -248,6 +260,11 @@
 
   function showVersionBanner(remote) {
     currentRemote = remote;
+    if (installingApk && remote && remote.version === installingApk.version) {
+      showInstallingBanner();
+      pollInstallStatus();
+      return;
+    }
     // تنزيل جارٍ فعلًا: لا بانر جديد فوقه ولا استدعاء تنزيل ثانٍ يصطدم
     // بـ busy الأصلي فيُعامل كفشل نهائي (سبب رسالة «هناك تنزيل جارٍ
     // بالفعل» ثم التوجيه للتنزيل اليدوي). نعيد إظهار شريط التقدم فقط.
@@ -306,6 +323,11 @@
     return p;
   }
   function checkOnce(manual) {
+    if (installingApk) {
+      showInstallingBanner();
+      pollInstallStatus();
+      return Promise.resolve(currentRemote);
+    }
     if (updateState === 'downloading') {
       if (manual) {
         setStatus('جاري تنزيل التحديث… انتظر حتى تظهر شاشة التثبيت.');
@@ -382,7 +404,10 @@
   // العطل: الرجوع من شاشة الإذن أو الفحص اليدوي أثناء التنزيل كان
   // يبدأ تنزيلًا ثانيًا يرفضه الأصلي بـ busy، فتخفي الواجهة التقدم
   // وتعرض التنزيل اليدوي بينما التنزيل الحقيقي يكمل صامتًا.
-  var updateState = 'idle';
+  var completedUpdateVersion = null;
+  var installingApk = loadInstallingApk(); // {version, path, startedAt}
+  var updateState = installingApk ? 'installing' : 'idle';
+  var installPollTimer = null;
   var progressEl = null;
   var progressHandle = null;
   var resumeBound = false;
@@ -412,6 +437,103 @@
       if (pendingApk) lsSet(LS_PENDING_APK, JSON.stringify(pendingApk));
       else window.localStorage.removeItem(LS_PENDING_APK);
     } catch (e) {}
+  }
+  function loadInstallingApk() {
+    try {
+      var raw = lsGet(LS_INSTALLING);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (!parsed || !strictVersion(parsed.version)) {
+        window.localStorage.removeItem(LS_INSTALLING);
+        return null;
+      }
+      if (compareVersions(parsed.version, APP_VERSION) <= 0) {
+        // أقلعنا بالإصدار الذي كان يُثبَّت: نجح التحديث. نمسح
+        // العلامتين حتى لا يظهر بانر لنفس الإصدار أبدًا.
+        completedUpdateVersion = parsed.version;
+        window.localStorage.removeItem(LS_INSTALLING);
+        window.localStorage.removeItem(LS_PENDING_APK);
+        pendingApk = null;
+        return null;
+      }
+      if (!parsed.startedAt || Date.now() - Number(parsed.startedAt) > INSTALLING_STALE_MS) {
+        window.localStorage.removeItem(LS_INSTALLING);
+        return null;
+      }
+      return parsed;
+    } catch (e) { return null; }
+  }
+  function persistInstallingApk() {
+    try {
+      if (installingApk) lsSet(LS_INSTALLING, JSON.stringify(installingApk));
+      else window.localStorage.removeItem(LS_INSTALLING);
+    } catch (e) {}
+  }
+  function clearInstallingApk() {
+    installingApk = null;
+    persistInstallingApk();
+    if (installPollTimer) { clearInterval(installPollTimer); installPollTimer = null; }
+  }
+  // حالة التثبيت ليست زرًا: بانر توضيحي بلا «تحديث الآن» ثانية،
+  // لأن الضغطة الثانية كانت تفتح جلسة تثبيت فوق جلسة جارية.
+  function showInstallingBanner() {
+    if (!installingApk) return;
+    var msg = 'جاري تثبيت الإصدار ' + installingApk.version +
+      ' — اضغط «تثبيت» في شاشة أندرويد إن ظهرت، ولا تضغط تحديث مرة أخرى. ' +
+      'قد يغلق التطبيق لحظة أثناء استبداله ثم يفتح بالإصدار الجديد، وبياناتك تبقى كما هي.';
+    setStatus(msg);
+    showBanner({
+      kind: 'installing',
+      title: 'جاري تثبيت التحديث…',
+      body: msg,
+      primaryLabel: 'جاري التثبيت…',
+      primaryDisabled: true,
+      onPrimary: function () {}
+    });
+  }
+  function installFailureText(status) {
+    if (status === 3) return 'أُلغي التثبيت قبل اكتماله.';
+    if (status === 6) return 'المساحة على الجهاز لا تكفي لإتمام التثبيت.';
+    if (status === 2) return 'حجب أندرويد التثبيت.';
+    if (status === 5) return 'تعارض التثبيت مع نسخة موجودة.';
+    return 'لم يكتمل التثبيت.';
+  }
+  // النصف الأصلي يسجل نتيجة جلسة PackageInstaller الحقيقية؛ نقرؤها
+  // بدل تخمين أن العودة للمقدمة تعني إلغاءً (كانت تعيد البانر).
+  function pollInstallStatus() {
+    if (!installingApk || installPollTimer) return;
+    var up = updater();
+    if (!up || typeof up.installStatus !== 'function') return;
+    var tick = function () {
+      if (!installingApk) return;
+      if (Date.now() - Number(installingApk.startedAt || 0) > INSTALLING_STALE_MS) {
+        var staleVersion = installingApk.version;
+        clearInstallingApk();
+        updateState = 'idle';
+        showVersionBanner(currentRemote || { version: staleVersion, notes: '' });
+        return;
+      }
+      var asking;
+      try { asking = up.installStatus(); } catch (e) { return; }
+      if (!asking || typeof asking.then !== 'function') return;
+      asking.then(function (res) {
+        if (!installingApk || !res) return;
+        var at = Number(res.at || 0);
+        if (at && at < Number(installingApk.startedAt || 0) - 1000) return; // نتيجة قديمة
+        if (res.version && res.version !== installingApk.version) return;
+        var status = Number(res.status);
+        if (status === -1 || status === 0) { showInstallingBanner(); return; }
+        if (status >= 1) {
+          var failedVersion = installingApk.version;
+          clearInstallingApk();
+          updateState = 'idle';
+          showVersionBanner(currentRemote || { version: failedVersion, notes: '' });
+          toast(installFailureText(status) + ' الملف منزَّل، جرّب «تثبيت الآن».');
+        }
+      }).catch(function () {});
+    };
+    tick();
+    installPollTimer = setInterval(tick, INSTALL_POLL_MS);
   }
   // يسأل النصف الأصلي عن ملف منزَّل جاهز لهذا الإصدار (إن وُجدت
   // الدالة؛ النسخ الأقدم لا تعرفها فنكمل بلا اكتشاف).
@@ -700,6 +822,13 @@
   // يُستدعى عند عودة التطبيق للمقدمة. يفرّغ الانتظار قبل البدء حتى
   // لا يطلق حدثا عودة متتاليان تنزيلين متنافسين.
   function resumePending() {
+    if (installingApk) {
+      // عودة من شاشة تأكيد أندرويد أثناء جلسة جارية ليست إلغاءً:
+      // نوضّح الحالة ونراقب النتيجة، ولا نعيد البانر ولا التثبيت.
+      showInstallingBanner();
+      pollInstallStatus();
+      return;
+    }
     if (updateState === 'downloading' || updateState === 'installing' ||
         updateState === 'checking-permission') return;
     if (pendingApk) {
@@ -720,6 +849,7 @@
   }
 
   function installApk() {
+    if (installingApk) { showInstallingBanner(); pollInstallStatus(); return; }
     if (updateState === 'installing' || updateState === 'downloading') return;
     var up = updater();
     var apk = pendingApk;
@@ -729,29 +859,37 @@
     }
     updateState = 'installing';
     autoInstallTriedPath = apk.path;
+    installingApk = { version: apk.version, path: apk.path, startedAt: Date.now() };
+    persistInstallingApk();
+    showInstallingBanner();
     var installing;
     try {
       installing = up.install({ path: apk.path, expectedVersion: apk.version });
     } catch (e) {
+      clearInstallingApk();
       updateState = 'idle';
       showVersionBanner(currentRemote || { version: apk.version, notes: '' });
       return;
     }
     installing.then(function () {
-      // الشاشة فتحت. نبقي pendingApk محفوظًا: لو ألغى المستخدم
-      // التثبيت يجد «تثبيت الآن» جاهزًا دون إعادة تنزيل، ولو ثبّت
-      // فعلًا يُمسح عند إقلاع النسخة الجديدة (إصداره لم يعد أحدث).
-      updateState = 'idle';
+      // الجلسة التُزمت وشاشة التأكيد في طريقها. نبقي الحالة
+      // «installing» محفوظة ونراقب نتيجة النظام: العودة للمقدمة
+      // لا تعيد البانر، والإلغاء الحقيقي وحده يعيد «تثبيت الآن»
+      // من الملف المنزَّل دون تنزيل جديد.
       pendingRemote = null;
+      showInstallingBanner();
+      pollInstallStatus();
       toast('اضغط «تثبيت» في الشاشة التالية');
     }).catch(function (err) {
       var code = err && err.code ? String(err.code) : '';
       if (code === 'install-permission') {
+        clearInstallingApk();
         updateState = 'awaiting-permission';
         // الملف محفوظ: يكفي منح الإذن ثم يكمل تلقائيًا عند العودة.
         showInstallPermission(currentRemote || { version: apk.version });
         return;
       }
+      clearInstallingApk();
       updateState = 'idle';
       if (code === 'bad-file') {
         // الملف المحفوظ تالف وحذفه النصف الأصلي: نمسح الانتظار
@@ -879,6 +1017,7 @@
   function startUpdate(remote, opts) {
     if (!remote) return;
     if (updateState === 'downloading') { showProgressCard(); return; }
+    if (installingApk) { showInstallingBanner(); pollInstallStatus(); return; }
     if (updateState === 'checking-permission' || updateState === 'installing') return;
     currentRemote = remote;
     var up = updater();
@@ -948,6 +1087,13 @@
   // first paint or offline data warm-up.
   function scheduleAutoCheck() {
     bindResume();
+    if (completedUpdateVersion) {
+      setTimeout(function () {
+        toast('تم التحديث إلى الإصدار ' + completedUpdateVersion + ' ✓');
+        setStatus('أنت على أحدث إصدار (' + APP_VERSION + ') ✓');
+      }, 1200);
+    }
+    if (installingApk) { showInstallingBanner(); pollInstallStatus(); }
     setTimeout(function () { check(false); }, 4000);
     setInterval(function () { check(false); }, CHECK_INTERVAL_MS);
   }

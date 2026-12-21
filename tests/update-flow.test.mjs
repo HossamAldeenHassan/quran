@@ -98,6 +98,7 @@ function makeSandbox(updater) {
   const body = new El('body');
   const store = new Map();
   const docListeners = {};
+  const appListeners = {};
   const document = {
     body, hidden: false, readyState: 'complete',
     createElement: t => new El(t),
@@ -122,11 +123,11 @@ function makeSandbox(updater) {
   };
   sandbox.Capacitor = {
     isNativePlatform: () => true,
-    Plugins: { ApkUpdater: updater, App: { addListener() {} } },
+    Plugins: { ApkUpdater: updater, App: { addListener(ev, fn) { (appListeners[ev] ||= []).push(fn); } } },
   };
   vm.createContext(sandbox);
   vm.runInContext(src, sandbox);
-  return { sandbox, body, document, docListeners, store };
+  return { sandbox, body, document, docListeners, appListeners, store };
 }
 const tick = () => new Promise(r => setTimeout(r, 10));
 
@@ -249,6 +250,59 @@ const tick = () => new Promise(r => setTimeout(r, 10));
   assert.ok(again, 'banner re-shown');
   assert.equal(again.findButtons()[0].textContent, 'تحديث الآن', 'offers re-download');
 }
+
+
+// --- سيناريو ٥: عودة من شاشة التثبيت أثناء جلسة جارية (بلاغ 1.9.13->1.9.15)
+// لا بانر تحديث ثانٍ ولا جلسة ثانية؛ الإلغاء الحقيقي وحده يعيد «تثبيت الآن».
+{
+  let installCalls = 0;
+  let nativeStatus = { status: -1, message: '', at: Date.now(), version: nextVersion };
+  const updater = {
+    canInstall: async () => ({ granted: true, downloading: false }),
+    status: async () => ({ path: `/cache/updates/noor-al-islam-v${nextVersion}.apk`,
+      name: `noor-al-islam-v${nextVersion}.apk`, bytes: 123 }),
+    installStatus: async () => nativeStatus,
+    addListener: async () => ({ remove() {} }),
+    download: async () => ({ path: `/cache/updates/noor-al-islam-v${nextVersion}.apk` }),
+    install: async () => { installCalls++; return { launched: true, via: 'session' }; },
+    cancel() {}, openInstallSettings() {},
+  };
+  const { sandbox, body, docListeners, appListeners, store } = makeSandbox(updater);
+  await sandbox.NoorUpdate.check(true);
+  body.children.find(c => c.id === 'update-banner').findButtons()[0].click(); // تثبيت الآن
+  await tick(); await tick();
+  assert.equal(installCalls, 1);
+  assert.equal(sandbox.NoorUpdate._getState(), 'installing', 'state stays installing after launch');
+  assert.ok(store.has('noorUpdate.installing'), 'installing marker persisted');
+  let banner = body.children.find(c => c.id === 'update-banner');
+  assert.equal(banner.dataset.kind, 'installing');
+  assert.equal(banner.findButtons()[0].textContent, 'جاري التثبيت…');
+  assert.equal(banner.findButtons()[0].disabled, true, 'no second update action');
+
+  // عودة متكررة للمقدمة + فحص يدوي + startUpdate: لا شيء يعيد الجلسة
+  (appListeners.appStateChange || []).forEach(fn => fn({ isActive: true }));
+  (docListeners.visibilitychange || []).forEach(fn => fn());
+  await sandbox.NoorUpdate.check(true);
+  sandbox.NoorUpdate.startUpdate({ version: nextVersion, notes: '' });
+  await tick();
+  assert.equal(installCalls, 1, 'resume/check never start a second install session');
+  banner = body.children.find(c => c.id === 'update-banner');
+  assert.equal(banner.dataset.kind, 'installing', 'clarifying banner, not update banner again');
+
+  // إلغاء حقيقي من النظام (STATUS_FAILURE_ABORTED=3): يعود «تثبيت الآن» فقط
+  nativeStatus = { status: 3, message: 'aborted', at: Date.now(), version: nextVersion };
+  for (let i = 0; i < 20 && sandbox.NoorUpdate._getState() === 'installing'; i++)
+    await new Promise(r => setTimeout(r, 250));
+  assert.equal(sandbox.NoorUpdate._getState(), 'idle');
+  assert.equal(store.has('noorUpdate.installing'), false, 'marker cleared on abort');
+  banner = body.children.find(c => c.id === 'update-banner');
+  assert.equal(banner.findButtons()[0].textContent, 'تثبيت الآن', 'install from downloaded file, no re-download');
+  assert.equal(installCalls, 1);
+}
+assert.match(src, /LS_INSTALLING/);
+assert.match(src, /showInstallingBanner/);
+assert.match(src, /installStatus\(\)/);
+assert.match(nativeSrc, /noor_version/);
 
 console.log('update-flow tests passed');
 

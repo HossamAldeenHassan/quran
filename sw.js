@@ -1,4 +1,4 @@
-const CACHE_STATIC = 'noor-static-v89';
+const CACHE_STATIC = 'noor-static-v90';
 const CACHE_DATA = 'noor-data-v6';
 // Audio cache name intentionally unchanged: bumping it would delete
 // every recitation the user has already downloaded.

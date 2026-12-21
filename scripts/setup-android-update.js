@@ -577,6 +577,16 @@ public class ApkUpdaterPlugin extends Plugin {
             call.reject("التطبيق غير مسموح له بتثبيت التطبيقات", "install-permission");
             return;
         }
+        // امسح نتيجة جلسة سابقة حتى لا تقرأ الواجهة فشلًا قديمًا
+        // على أنه نتيجة هذه الجلسة.
+        try {
+            getContext().getSharedPreferences("noor_install_status", Context.MODE_PRIVATE)
+                .edit().putInt("status", -999).putString("message", "")
+                .putLong("at", 0L)
+                .putString("version", call.getString("expectedVersion") == null
+                    ? "" : call.getString("expectedVersion"))
+                .apply();
+        } catch (Throwable t) { /* ignore */ }
         // التثبيت عبر جلسة PackageInstaller الرسمية: نكتب بايتات الـAPK
         // للنظام مباشرة، فلا يعتمد المثبّت على قراءة content URI من
         // FileProvider. على جهاز حسام (سامسونج) كان الملف سليمًا
@@ -600,7 +610,7 @@ public class ApkUpdaterPlugin extends Plugin {
                     return;
                 }
                 try {
-                    installViaSession(apkFile);
+                    installViaSession(apkFile, installCall.getString("expectedVersion"));
                     main.post(new Runnable() {
                         @Override public void run() {
                             JSObject ret = new JSObject();
@@ -621,7 +631,7 @@ public class ApkUpdaterPlugin extends Plugin {
         });
     }
 
-    private void installViaSession(File file) throws Exception {
+    private void installViaSession(File file, String expectedVersion) throws Exception {
         Context ctx = getContext();
         PackageInstaller installer = ctx.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
@@ -644,6 +654,7 @@ public class ApkUpdaterPlugin extends Plugin {
             } finally { out.close(); }
             Intent statusIntent = new Intent(ctx, InstallStatusReceiver.class);
             statusIntent.setAction("com.nooralislam.app.INSTALL_STATUS");
+            statusIntent.putExtra("noor_version", expectedVersion == null ? "" : expectedVersion);
             int flags = PendingIntent.FLAG_UPDATE_CURRENT;
             if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
             PendingIntent pending = PendingIntent.getBroadcast(
@@ -706,6 +717,7 @@ public class ApkUpdaterPlugin extends Plugin {
         ret.put("status", sp.getInt("status", -999));
         ret.put("message", sp.getString("message", ""));
         ret.put("at", (double) sp.getLong("at", 0L));
+        ret.put("version", sp.getString("version", ""));
         call.resolve(ret);
     }
 
@@ -983,6 +995,8 @@ public class InstallStatusReceiver extends BroadcastReceiver {
                 .putInt("status", status)
                 .putString("message", message == null ? "" : message)
                 .putLong("at", System.currentTimeMillis())
+                .putString("version", intent.getStringExtra("noor_version") == null
+                    ? "" : intent.getStringExtra("noor_version"))
                 .apply();
         } catch (Throwable t) { /* ignore */ }
         Log.i("NoorApkUpdater", "install status=" + status + " " + message);
