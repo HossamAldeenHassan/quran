@@ -2611,7 +2611,7 @@ summary { min-height: 44px; }
 /* ===== وضع رمضان والزكاة والحول والصدقة (طبقة موسمية مؤقتة) =====
    زمردي وكريمي وذهبي — وقار المصحف؛ الرقم الأهم هو الأكبر،
    خصائص منطقية فقط، أهداف لمس ≥44px، بلا تجاوز عند 320px. */
-.sz-home-card, .sz-season-card, .sz-zakat-card { border-color: var(--gold); }
+.sz-home-card, .sz-season-card, .sz-zakat-card, .sz-countdown-card { border-color: var(--gold); }
 .sz-last10-card { border-inline-start: 5px solid var(--gold); background: linear-gradient(160deg, var(--surface) 55%, var(--surface-2)); }
 .sz-hawl-card { border-inline-start: 5px solid var(--accent); }
 .sz-note { margin: -4px 0 10px; }

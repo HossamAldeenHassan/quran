@@ -1,7 +1,8 @@
 (() => {
   'use strict';
 
-  /* وضع المواسم (رمضان/العشر الأواخر/عيد الفطر) + الزكاة والحول
+  /* عدّاد «باقي على رمضان» قبل الموسم + وضع المواسم
+     (رمضان/العشر الأواخر/عيد الفطر) + الزكاة والحول
      والصدقة. طبقة مؤقتة: تظهر البطاقة الموسمية في موسمها وتختفي
      بعده، بلا تبويبات دائمة. كل البيانات محلية في S.seasons
      وS.zakat داخل حالة التطبيق الرئيسية، فتدخل النسخة الاحتياطية
@@ -196,6 +197,98 @@
     return null;
   }
 
+  function hijriPartsAt(date) {
+    try {
+      if (window.NoorPrayer && window.NoorPrayer.getHijriNumericParts) {
+        return window.NoorPrayer.getHijriNumericParts(date);
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  /* عدّاد رمضان: نمشي يومًا بيوم في تقويم أم القرى نفسه
+     (Intl islamic-umalqura عبر prayer.js، بمنطقة مدينة المواقيت)
+     حتى أول 1 رمضان، فلا نفترض طول رجب/شعبان 29 أو 30 ولا
+     نثبّت تاريخًا ميلاديًا لسنة بعينها. «باقي 49 يومًا» تعني أن
+     أول رمضان بعد 49 يومًا من اليوم (لا يُحسب اليوم نفسه).
+     إن غاب تقويم أم القرى عن الجهاز فلا عدّاد أصلًا، بدل رقم
+     من تقويم بديل صامت. والبداية الفعلية للصيام بإعلان رؤية
+     الهلال في بلد المستخدم، وقد تختلف يومًا عن هذا الحساب. */
+  function computeRamadanCountdown(partsAtOffset) {
+    if (typeof partsAtOffset !== 'function') return null;
+    const first = partsAtOffset(0);
+    if (!first) return null;
+    if (first.month === 9) {
+      return { state: 'in', days: 0, hijriYear: first.year, hijriDay: first.day };
+    }
+    for (let offset = 1; offset <= 400; offset++) {
+      const p = partsAtOffset(offset);
+      if (!p) return null;
+      if (p.month === 9 && p.day === 1) {
+        return { state: 'before', days: offset, hijriYear: p.year };
+      }
+    }
+    return null;
+  }
+
+  let countdownCache = { key: '', value: null };
+  function ramadanCountdown() {
+    const today = todayKey();
+    const p = hijriParts();
+    if (!p) return null;
+    const key = today + '|' + p.year + '-' + p.month + '-' + p.day;
+    if (countdownCache.key === key) return countdownCache.value;
+    const now = Date.now();
+    const found = computeRamadanCountdown(function (offset) {
+      return offset === 0 ? p : hijriPartsAt(new Date(now + offset * 86400000));
+    });
+    const value = found && found.state === 'before'
+      ? Object.assign({}, found, { dateKey: shiftDateKey(today, found.days) })
+      : found;
+    countdownCache = { key: key, value: value };
+    return value;
+  }
+
+  function ramadanDaysWord(days) {
+    if (days === 1) return 'يوم واحد';
+    if (days === 2) return 'يومان';
+    if (days >= 3 && days <= 10) return 'أيام';
+    return 'يومًا';
+  }
+
+  function gregorianLabel(dateKey) {
+    if (!isDateKey(dateKey)) return '';
+    try {
+      const p = dateKey.split('-').map(Number);
+      return new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+        timeZone: 'UTC'
+      }).format(new Date(Date.UTC(p[0], p[1] - 1, p[2], 12)));
+    } catch (e) {
+      return dateKey;
+    }
+  }
+
+  // بطاقة هادئة واحدة: الرقم أولًا، ثم التاريخ المتوقع ومصدره
+  // وحذر الرؤية، بلا سلسلة ولا ضغط.
+  function countdownHtml(cd, withButton) {
+    if (!cd || cd.state !== 'before') return '';
+    const label = 'باقي على رمضان ' + cd.days + ' ' + ramadanDaysWord(cd.days);
+    return '<div class="card sz-countdown-card" aria-label="' + esc(label) + '">' +
+      '<div class="row"><b>' + icon('moon', 18) + ' باقي على رمضان</b>' +
+      '<span class="badge">1 رمضان <bdi dir="ltr">' + N(cd.hijriYear) + '</bdi> هـ</span></div>' +
+      '<div class="sz-pace"><span class="sz-pace-num"><bdi dir="ltr">' + N(cd.days) + '</bdi></span>' +
+      '<span class="sz-pace-unit">' + ramadanDaysWord(cd.days) + '</span>' +
+      '<span class="mut sz-pace-sub">أول يوم متوقع: <bdi dir="ltr">' + esc(gregorianLabel(cd.dateKey)) + '</bdi> ' +
+      'بتقويم أم القرى. البداية الفعلية تُعلن بعد رؤية الهلال في بلدك، وقد تختلف يومًا واحدًا — ' +
+      'فالعدّاد للاستعداد بهدوء، لا لإثبات دخول الشهر.</span></div>' +
+      (withButton
+        ? '<div class="actions-row"><button class="btn btn-outline hm-sm-btn" type="button" ' +
+          'onclick="NoorApp.go(\'season\')">وضع رمضان والاستعداد</button></div>'
+        : '') +
+      '</div>';
+  }
+
   function autoPhase() {
     const p = hijriParts();
     if (!p) return '';
@@ -296,7 +389,14 @@
   // بطاقة الرئيسية الموسمية: مؤقتة، تختفي بعد العيد أو بالإيقاف.
   function homeCardHtml() {
     const phase = currentPhase();
-    if (!phase) return '';
+    if (!phase) {
+      // قبل الموسم: عدّاد هادئ في آخر 60 يومًا فقط (رجب وشعبان
+      // تقريبًا)، ثم تتولى بطاقة الموسم نفسها من 1 رمضان. الإيقاف
+      // اليدوي يخفيه كما يخفي بطاقة الموسم.
+      if (seasonsStore().mode === 'off') return '';
+      const cd = ramadanCountdown();
+      return cd && cd.state === 'before' && cd.days <= 60 ? countdownHtml(cd, true) : '';
+    }
     const s = seasonsStore();
     const p = hijriParts();
     const hijriBadge = s.mode === 'preview'
@@ -341,10 +441,12 @@
       : '<p class="mut">لا سجل بعد — علّم تراويح الليلة أو قيامها وسيظهر هنا.</p>';
 
     if (!phase) {
+      const cd = ramadanCountdown();
       app.innerHTML =
         '<h1 class="page-title">' + icon('moon', 22) + ' وضع رمضان والمواسم</h1>' +
+        countdownHtml(cd, false) +
         '<div class="card"><b>الوضع هادئ الآن</b>' +
-        '<p class="mut">يظهر وضع رمضان تلقائيًا في رمضان والعشر الأواخر ويوم عيد الفطر (بتقويم أم القرى، وقد يختلف ± يوم عن رؤية دار الإفتاء المصرية)، ثم يختفي من الرئيسية. ' +
+        '<p class="mut">يظهر عدّاد «باقي على رمضان» في الرئيسية قبل الشهر بـ60 يومًا، ويظهر وضع رمضان تلقائيًا في رمضان والعشر الأواخر ويوم عيد الفطر (بتقويم أم القرى، وقد يختلف ± يوم عن رؤية دار الإفتاء المصرية)، ثم يختفي من الرئيسية. ' +
         (s.mode === 'off' ? 'وهو موقوف يدويًا من الإعدادات حاليًا.' : 'لسنا في الموسم بحسب التقويم الآن.') +
         ' يمكنك معاينته يدويًا من الإعدادات للتجربة.</p>' +
         '<div class="actions-row"><button class="btn btn-outline" type="button" onclick="NoorApp.go(\'settings\')">إعدادات المواسم</button>' +
@@ -473,9 +575,14 @@
       return '<button class="btn ' + (active ? 'btn-gold' : 'btn-outline') + '" type="button" aria-pressed="' + active +
         '" onclick="NoorSeasonsZakat.setSeasonMode(\'' + mode + '\')">' + label + '</button>';
     };
+    const cd = ramadanCountdown();
+    const cdText = cd && cd.state === 'before'
+      ? ' باقي على رمضان <bdi dir="ltr">' + N(cd.days) + '</bdi> ' + ramadanDaysWord(cd.days) +
+        ' (متوقع <bdi dir="ltr">' + esc(gregorianLabel(cd.dateKey)) + '</bdi>)، ويظهر عدّاده في الرئيسية قبل الشهر بـ60 يومًا.'
+      : '';
     return '<div class="card"><b>' + icon('moon', 18) + ' وضع رمضان والمواسم والزكاة</b>' +
       '<p class="mut">طبقة مؤقتة تظهر في رمضان والعشر الأواخر ويوم عيد الفطر ثم تختفي، بلا تبويب دائم. ' +
-      'الحالة الآن: <b>' + (phase ? PHASE_LABEL[phase] : 'هادئ (خارج الموسم أو موقوف)') + '</b>. ' +
+      'الحالة الآن: <b>' + (phase ? PHASE_LABEL[phase] : 'هادئ (خارج الموسم أو موقوف)') + '</b>.' + cdText + ' ' +
       'الكشف بتقويم أم القرى وقد يختلف ± يوم عن رؤية دار الإفتاء المصرية.</p>' +
       '<div class="sz-mode-row" role="group" aria-label="وضع رمضان">' +
         modeBtn('auto', 'تلقائي') + modeBtn('preview', 'معاينة يدوية') + modeBtn('off', 'إيقاف') +
@@ -764,6 +871,9 @@
     sanitizeZakat: sanitizeZakat,
     computeZakat: computeZakat,
     currentPhase: currentPhase,
+    ramadanCountdown: ramadanCountdown,
+    _computeRamadanCountdown: computeRamadanCountdown,
+    _countdownHtml: countdownHtml,
     homeCardHtml: homeCardHtml,
     hawlHomeHtml: hawlHomeHtml,
     settingsCardHtml: settingsCardHtml,
