@@ -36,7 +36,8 @@
     .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 10px; }
     .stat-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px; text-align: center; }
     .picker-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-    @media (max-width: 600px) { .picker-grid { grid-template-columns: 1fr 1fr; } .picker-grid #surah-select { grid-column: 1 / -1; } }
+    .picker-grid label { display: grid; gap: 4px; font-weight: 700; font-size: 0.85rem; min-width: 0; }
+    @media (max-width: 600px) { .picker-grid { grid-template-columns: 1fr 1fr; } .picker-grid label:first-child { grid-column: 1 / -1; } }
     .pos-status { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-weight: 700; color: var(--accent); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .pos-status.retracking { border-color: var(--gold); color: #9a6700; }
     body.dark .pos-status.retracking { color: #f6dc84; }
@@ -129,10 +130,11 @@
     <section id="panel-tasmie">
       <div class="card">
         <h3 style="margin-top:0">اختيار السورة ومدى الآيات (114 سورة)</h3>
+        <p class="mut" style="margin:0 0 8px">سمّع أي مدى داخل السورة — زي خمس آيات حفظتها النهارده — مش لازم سورة كاملة.</p>
         <div class="picker-grid">
-          <select id="surah-select" aria-label="اختر السورة"></select>
-          <select id="from-ayah" aria-label="من آية"></select>
-          <select id="to-ayah" aria-label="إلى آية"></select>
+          <label>السورة<select id="surah-select" aria-label="اختر السورة"></select></label>
+          <label>من آية<select id="from-ayah" aria-label="من آية"></select></label>
+          <label>إلى آية<select id="to-ayah" aria-label="إلى آية"></select></label>
         </div>
         <label style="display:inline-flex;align-items:center;gap:8px;min-height:48px;cursor:pointer">
           <input id="chk-hide" type="checkbox" style="width:20px;height:20px">

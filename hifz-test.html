@@ -26,6 +26,10 @@
   <script src="./js/muta-drills.js"></script>
   <style>
     .seg { display: grid; grid-auto-flow: column; gap: 8px; margin: 10px 0; }
+    .range-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; }
+    .range-grid label { display: grid; gap: 4px; font-weight: 700; font-size: 0.85rem; min-width: 0; }
+    @media (max-width: 600px) { .range-grid { grid-template-columns: 1fr 1fr; } .range-grid label:first-child { grid-column: 1 / -1; } }
+    #scope-summary { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin: 10px 0 0; font-weight: 700; }
     .seg button { min-height: 46px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-family: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer; padding: 6px 4px; -webkit-tap-highlight-color: transparent; }
     .seg button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
     .q-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 0.9rem; }
@@ -104,16 +108,23 @@
     <section id="setup">
       <div class="card">
         <h1 style="margin:0 0 4px;font-size:1.25rem">اختبر حفظك</h1>
-        <p class="mut" style="margin:0 0 6px">اختار المدى وطريقة الاختبار، وهنسألك ١٠ أسئلة.</p>
+        <p class="mut" style="margin:0 0 6px">اختار المدى وطريقة الاختبار، وهنسألك حتى ١٠ أسئلة — ولو اخترت آيات أقل، زي خمس آيات حفظتها النهارده، فالاختبار على قدّها بالظبط.</p>
 
         <div class="sec-head" style="margin-top:14px">المدى</div>
         <div class="seg" id="scope-tabs">
+          <button type="button" data-scope="range">آيات</button>
           <button type="button" data-scope="surah" class="active">سورة</button>
           <button type="button" data-scope="juz">جزء</button>
           <button type="button" data-scope="hizb">حزب</button>
           <button type="button" data-scope="rub">ربع</button>
         </div>
         <select id="scope-select" aria-label="اختر المدى"></select>
+        <div id="range-picker" class="range-grid" hidden>
+          <label>السورة<select id="range-surah" aria-label="سورة مدى الآيات"></select></label>
+          <label>من آية<select id="range-from" aria-label="من آية"></select></label>
+          <label>إلى آية<select id="range-to" aria-label="إلى آية"></select></label>
+        </div>
+        <p id="scope-summary" aria-live="polite">جاري تحميل القرآن الكريم…</p>
 
         <div class="sec-head" style="margin-top:16px">طريقة الاختبار</div>
         <div class="seg" id="mode-tabs">
@@ -136,8 +147,8 @@
       <div class="card">
         <h2 style="margin:0 0 6px;font-size:1.1rem">كيف يعمل الاختبار</h2>
         <ul class="how-list">
-          <li>اختر المدى أولًا: سورة أو جزء أو حزب أو ربع، ثم طريقة الاختبار.</li>
-          <li>الاختبار ١٠ أسئلة من المدى الذي اخترته.</li>
+          <li>اختر المدى أولًا: آيات من–إلى داخل سورة (زي خمس آيات حفظتها النهارده)، أو سورة أو جزء أو حزب أو ربع. كل حزب وربع مكتوب جنبه بيبدأ وينتهي فين بالظبط — الحزب 16 مثلًا من الأعراف 1 إلى الأعراف 87، و«الربع 16» حاجة تانية خالص (آخر ربع في الحزب 4، البقرة 243–252).</li>
+          <li>الاختبار حتى ١٠ أسئلة من المدى الذي اخترته بس، ولو مداك خمس آيات فالأسئلة من الخمسة دول.</li>
           <li><b>تسميع بالصوت:</b> يظهر أول كل آية وتكمّل الباقي بصوتك، والغلط يتعلّم بالأحمر ولا يتقدّم المؤشر حتى تصحّحه.</li>
           <li><b>اختيار من متعدد:</b> اختر التكملة الصحيحة من الاختيارات المعروضة.</li>
           <li>زر «ورّيني الكلمات» يكشف الكلمات، والكلمات المكشوفة تُحسب في النتيجة.</li>
@@ -183,6 +194,8 @@
     const setupEl = el('setup'), quizEl = el('quiz'), resEl = el('result');
     const scopeTabs = el('scope-tabs'), modeTabs = el('mode-tabs');
     const scopeSel = el('scope-select'), modeHint = el('mode-hint');
+    const rangePicker = el('range-picker'), rangeSurah = el('range-surah'), rangeFrom = el('range-from'), rangeTo = el('range-to');
+    const scopeSummary = el('scope-summary');
     const btnStart = el('btn-start'), btnQuit = el('btn-quit');
     const stageEl = el('q-stage'), qCount = el('q-count'), qScore = el('q-score'), qBar = el('q-bar-fill');
     const qAlert = el('q-alert');
@@ -249,27 +262,126 @@
 
     let AY = [];
 
+    /* تقسيم الأحزاب: hq في البيانات هو ربع الحزب (1–240)،
+       والحزب (1–60) = ceil(hq/4). الخلط بينهما هو اللغبطة
+       المشهورة: «الحزب 16» = الأعراف 1–87، أما «الربع 16»
+       فهو آخر ربع في الحزب 4 = البقرة 243–252. عشان كده كل
+       اختيار مكتوب جنبه بدايته ونهايته، وملخص المدى تحت
+       الاختيار بيأكد قبل ما تبدأ. الحدود مطابقة لبيانات
+       Tanzil (مصدر quran.json نفسه) — انظر
+       tests/hizb-range.test.mjs. */
+    function cleanSurahName(name) {
+      return String(name || '').replace(/^سُورَةُ\s*/, '').replace(/^سورة\s*/, '');
+    }
+    function refLabel(a) { return cleanSurahName(a.surahName) + ' ' + arN(a.ayah); }
+    function boundsLabel(list) {
+      if (!list.length) return '';
+      const f = list[0], l = list[list.length - 1];
+      return refLabel(f) + '–' + (f.surah === l.surah ? arN(l.ayah) : refLabel(l));
+    }
+    function ayahsOf(scope, key) {
+      if (scope === 'surah') return AY.filter(a => a.surah === key);
+      if (scope === 'juz') return AY.filter(a => a.juz === key);
+      if (scope === 'hizb') return AY.filter(a => Math.ceil(a.hq / 4) === key);
+      if (scope === 'rub') return AY.filter(a => a.hq === key);
+      return [];
+    }
+    function rangeSelection() {
+      const surah = Number(rangeSurah.value) || 1;
+      const from = Number(rangeFrom.value) || 1;
+      const to = Math.max(from, Number(rangeTo.value) || from);
+      return { surah, from, to };
+    }
     function scopeAyahs() {
+      if (S.scope === 'range') {
+        const r = rangeSelection();
+        return AY.filter(a => a.surah === r.surah && a.ayah >= r.from && a.ayah <= r.to);
+      }
       const key = Number(scopeSel.value) || 1;
-      if (S.scope === 'surah') return AY.filter(a => a.surah === key);
-      if (S.scope === 'juz') return AY.filter(a => a.juz === key);
-      if (S.scope === 'hizb') return AY.filter(a => Math.ceil(a.hq / 4) === key);
-      return AY.filter(a => a.hq === key);
+      return ayahsOf(S.scope, key);
+    }
+    function scopeName() {
+      const key = Number(scopeSel.value) || 1;
+      if (S.scope === 'range') {
+        const r = rangeSelection();
+        const s = quran && quran.surahs[r.surah - 1];
+        return 'آيات ' + arN(r.from) + '–' + arN(r.to) + ' من ' + (s ? cleanSurahName(s.name) : 'سورة ' + arN(r.surah));
+      }
+      if (S.scope === 'surah') {
+        const s = quran && quran.surahs[key - 1];
+        return s ? cleanSurahName(s.name) : 'سورة ' + arN(key);
+      }
+      if (S.scope === 'juz') return 'الجزء ' + arN(key);
+      if (S.scope === 'hizb') return 'الحزب ' + arN(key);
+      if (S.scope === 'rub') return 'الربع ' + arN(key) + ' من المصحف (من الحزب ' + arN(Math.ceil(key / 4)) + ')';
+      return 'المدى';
+    }
+    function updateScopeSummary() {
+      if (!scopeSummary) return;
+      if (!AY.length) { scopeSummary.textContent = 'جاري تحميل القرآن الكريم…'; return; }
+      const list = scopeAyahs();
+      if (!list.length) { scopeSummary.textContent = 'المدى ده فاضي — راجع اختيارك.'; return; }
+      const f = list[0], l = list[list.length - 1];
+      scopeSummary.textContent = 'المدى المختار: ' + scopeName() +
+        ' — من ' + cleanSurahName(f.surahName) + ' آية ' + arN(f.ayah) +
+        ' إلى ' + cleanSurahName(l.surahName) + ' آية ' + arN(l.ayah) +
+        ' (' + arN(list.length) + ' آية). الأسئلة من المدى ده بس.';
+    }
+    function fillRangeAyahs(reset) {
+      if (!quran) return;
+      const surah = Number(rangeSurah.value) || 1;
+      const total = quran.surahs[surah - 1].ayahCount;
+      const prevFrom = reset ? 1 : (Number(rangeFrom.value) || 1);
+      const prevTo = reset ? Math.min(5, total) : (Number(rangeTo.value) || prevFrom);
+      let fromHtml = '', toHtml = '';
+      for (let i = 1; i <= total; i++) {
+        fromHtml += '<option value="' + i + '">من آية ' + arN(i) + '</option>';
+        toHtml += '<option value="' + i + '">إلى آية ' + arN(i) + '</option>';
+      }
+      rangeFrom.innerHTML = fromHtml;
+      rangeTo.innerHTML = toHtml;
+      rangeFrom.value = String(Math.min(prevFrom, total));
+      rangeTo.value = String(Math.max(Number(rangeFrom.value), Math.min(prevTo, total)));
     }
 
     function fillScopeSelect() {
+      if (!quran) { updateScopeSummary(); return; }
+      const isRange = S.scope === 'range';
+      scopeSel.hidden = isRange;
+      rangePicker.hidden = !isRange;
+      if (isRange) {
+        if (!rangeSurah.options.length) {
+          rangeSurah.innerHTML = quran.surahs.map(s =>
+            '<option value="' + s.number + '">' + esc(s.name) + ' (' + arN(s.ayahCount) + ' آية)</option>').join('');
+          fillRangeAyahs(true);
+        }
+        updateScopeSummary();
+        return;
+      }
       let html = '';
       if (S.scope === 'surah') {
         html = quran.surahs.map(s => '<option value="' + s.number + '">' + esc(s.name) + ' (' + arN(s.ayahCount) + ' آية)</option>').join('');
       } else if (S.scope === 'juz') {
-        for (let i = 1; i <= 30; i++) html += '<option value="' + i + '">الجزء ' + arN(i) + '</option>';
+        for (let i = 1; i <= 30; i++) html += '<option value="' + i + '">الجزء ' + arN(i) + ' — ' + esc(boundsLabel(ayahsOf('juz', i))) + '</option>';
       } else if (S.scope === 'hizb') {
-        for (let i = 1; i <= 60; i++) html += '<option value="' + i + '">الحزب ' + arN(i) + '</option>';
-      } else {
-        for (let i = 1; i <= 240; i++) html += '<option value="' + i + '">الربع ' + arN(i) + '</option>';
+        for (let i = 1; i <= 60; i++) html += '<option value="' + i + '">الحزب ' + arN(i) + ' — ' + esc(boundsLabel(ayahsOf('hizb', i))) + '</option>';
+      } else if (S.scope === 'rub') {
+        for (let i = 1; i <= 240; i++) html += '<option value="' + i + '">الربع ' + arN(i) + ' (من الحزب ' + arN(Math.ceil(i / 4)) + ') — ' + esc(boundsLabel(ayahsOf('rub', i))) + '</option>';
       }
       scopeSel.innerHTML = html;
+      updateScopeSummary();
     }
+
+    scopeSel.addEventListener('change', updateScopeSummary);
+    rangeSurah.addEventListener('change', () => { fillRangeAyahs(true); updateScopeSummary(); });
+    rangeFrom.addEventListener('change', () => {
+      if (Number(rangeTo.value) < Number(rangeFrom.value)) rangeTo.value = rangeFrom.value;
+      updateScopeSummary();
+    });
+    rangeTo.addEventListener('change', () => {
+      if (Number(rangeTo.value) < Number(rangeFrom.value)) rangeFrom.value = rangeTo.value;
+      updateScopeSummary();
+    });
 
     scopeTabs.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
@@ -427,6 +539,9 @@
     function buildVoiceRun() {
       const list = scopeAyahs();
       if (!list.length) return [];
+      // مدى آيات اخترته بنفسك (زي خمس آيات النهارده): سمّعه
+      // من أوله بالترتيب، مش عيّنة عشوائية من جواه.
+      if (S.scope === 'range') return list.slice(0, TOTAL_Q);
       const byS = {};
       list.forEach(a => { (byS[a.surah] = byS[a.surah] || []).push(a); });
       const keys = Object.keys(byS).filter(k => byS[k].length >= 1);
@@ -833,6 +948,7 @@
 
     /* ============ التحكم ============ */
     async function startQuiz() {
+      if (!scopeAyahs().length) { alert('المدى المختار فاضي — راجع اختيار الآيات الأول'); return; }
       setupEl.hidden = true; resEl.hidden = true; quizEl.hidden = false;
       if (mcqTimer) { clearTimeout(mcqTimer); mcqTimer = null; }
       if (autoFinishTimer) { clearTimeout(autoFinishTimer); autoFinishTimer = null; }

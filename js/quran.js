@@ -253,6 +253,8 @@
     for (let p = 1; p <= 604; p++) pagesMap[p] = [];
     const seenJuz = {};
     const seenHizb = {};
+    const juzByNum = {};
+    const hizbByNum = {};
     juzIndex = [];
     hizbIndex = [];
     for (let i = 0; i < quranData.surahs.length; i++) {
@@ -265,26 +267,37 @@
         }));
         if (!seenJuz[a.juz]) {
           seenJuz[a.juz] = true;
-          juzIndex.push({
+          juzByNum[a.juz] = {
             juz: a.juz,
             surah: s.number,
             surahName: s.name,
             ayah: a.numberInSurah,
             page: a.page
-          });
+          };
+          juzIndex.push(juzByNum[a.juz]);
         }
+        // نهاية الجزء/الحزب تتحدّث مع كل آية، فالقائمة تعرض
+        // «من … إلى …» صراحة (الحزب 16: الأعراف 1 إلى 87) ولا
+        // يتلخبط الحزب مع الربع (الربع 16: البقرة 243–252).
+        Object.assign(juzByNum[a.juz], {
+          endSurah: s.number, endSurahName: s.name, endAyah: a.numberInSurah
+        });
         const hizb = Math.ceil((a.hizbQuarter || 1) / 4);
         if (!seenHizb[hizb]) {
           seenHizb[hizb] = true;
-          hizbIndex.push({
+          hizbByNum[hizb] = {
             hizb: hizb,
             juz: a.juz,
             surah: s.number,
             surahName: s.name,
             ayah: a.numberInSurah,
             page: a.page
-          });
+          };
+          hizbIndex.push(hizbByNum[hizb]);
         }
+        Object.assign(hizbByNum[hizb], {
+          endSurah: s.number, endSurahName: s.name, endAyah: a.numberInSurah
+        });
       }
     }
     return quranData;
@@ -470,7 +483,7 @@
         <div class="card row">
           <div>
             <b>الجزء ${N(j.juz)}</b>
-            <div class="mut">${j.surahName} · الآية ${N(j.ayah)} · صفحة ${N(j.page)}</div>
+            <div class="mut">من ${j.surahName} · الآية ${N(j.ayah)} إلى ${j.endSurahName} · الآية ${N(j.endAyah)} · صفحة ${N(j.page)}</div>
           </div>
           <div class="actions-row" style="margin-top:0">
             <button class="btn" type="button" onclick="NoorApp.go('quran','${j.surah}-${j.ayah}')">قراءة</button>
@@ -489,7 +502,7 @@
         <div class="card row">
           <div>
             <b>الحزب ${N(h.hizb)}</b> <span class="badge">الجزء ${N(h.juz)}</span>
-            <div class="mut">${h.surahName} · الآية ${N(h.ayah)} · صفحة ${N(h.page)}</div>
+            <div class="mut">من ${h.surahName} · الآية ${N(h.ayah)} إلى ${h.endSurahName} · الآية ${N(h.endAyah)} · صفحة ${N(h.page)}</div>
           </div>
           <div class="actions-row" style="margin-top:0">
             <button class="btn" type="button" onclick="NoorApp.go('quran','${h.surah}-${h.ayah}')">قراءة</button>
