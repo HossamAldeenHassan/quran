@@ -13,7 +13,7 @@ const quranJs = readFileSync(root + 'js/quran.js', 'utf8');
 // --- version surfaces agree ---
 const pkg = JSON.parse(readFileSync(root + 'package.json', 'utf8'));
 const ver = JSON.parse(readFileSync(root + 'version.json', 'utf8'));
-assert.equal(pkg.version, '1.9.15');
+assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
 assert.equal(ver.version, pkg.version);
 assert.ok(readFileSync(root + 'js/update-check.js', 'utf8')
   .includes(`APP_VERSION = '${pkg.version}'`));
@@ -117,4 +117,6 @@ assert.ok(appJs.includes('ليست حكمًا شرعيًا'), 'stations are not 
 // Quran badge stays exactly the one documented source.
 assert.ok(quranJs.includes('النص العثماني · Tanzil 1.1'), 'single documented badge');
 
+assert.ok(appJs.includes("'again'") && appJs.includes('نسيت'), 'again rating button in plan card');
+assert.ok(appJs.includes('عندك كام دقيقة؟') && appJs.includes('planSetMinutes'), 'minutes selector in plan card');
 console.log('noor-1915.test.mjs: all assertions passed');

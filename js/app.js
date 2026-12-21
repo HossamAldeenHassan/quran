@@ -1235,6 +1235,7 @@
       '<div class="actions-row plan-actions">' +
         '<a class="btn hm-sm-btn" href="' + escHtml(task.href) + '">' + icon('play', 14) + ' ابدأ</a>' +
         '<span class="mut" style="font-size:0.82rem">أتممتها:</span>' +
+        '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.planDone(\'' + task.kind + '\',\'again\')">نسيت</button>' +
         '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.planDone(\'' + task.kind + '\',\'hard\')">صعب</button>' +
         '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.planDone(\'' + task.kind + '\',\'good\')">جيد</button>' +
         '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.planDone(\'' + task.kind + '\',\'easy\')">سهل</button>' +
@@ -1265,7 +1266,40 @@
           '</div>' +
         '</div>';
       }
-      const rows = planTaskRow(today.sabqi) + planTaskRow(today.manzil) + planTaskRow(today.sabaq);
+      const PLAN_MIN_KEY = 'noor_plan_minutes_v1';
+      let maxMins = 0;
+      try { maxMins = Number(localStorage.getItem(PLAN_MIN_KEY)) || 0; } catch (e) {}
+      if ([5, 10, 20].indexOf(maxMins) === -1) maxMins = 0;
+      const allTasks = [today.sabqi, today.manzil, today.sabaq].filter(Boolean);
+      let shownTasks = allTasks;
+      let hiddenByTime = 0;
+      let exceedsPick = false;
+      if (maxMins > 0 && allTasks.length) {
+        shownTasks = [];
+        let acc = 0;
+        for (let i = 0; i < allTasks.length; i++) {
+          const t = allTasks[i];
+          if (shownTasks.length === 0 || acc + t.estMinutes <= maxMins) {
+            shownTasks.push(t);
+            acc += t.estMinutes;
+          }
+        }
+        hiddenByTime = allTasks.length - shownTasks.length;
+        exceedsPick = shownTasks[0].estMinutes > maxMins;
+      }
+      const rows = shownTasks.map(planTaskRow).join('');
+      const minsBar = allTasks.length
+        ? '<div class="actions-row plan-actions" style="margin-top:6px" role="group" aria-label="عندك كام دقيقة؟">' +
+            '<span class="mut" style="font-size:0.82rem">عندك كام دقيقة؟</span>' +
+            [0, 5, 10, 20].map(function (m) {
+              const label = m === 0 ? 'الكل' : N(m) + ' د';
+              const active = maxMins === m;
+              return '<button class="btn ' + (active ? '' : 'btn-outline ') + 'hm-sm-btn" type="button" aria-pressed="' + active + '" onclick="NoorApp.planSetMinutes(' + m + ')">' + label + '</button>';
+            }).join('') +
+          '</div>' +
+          (hiddenByTime > 0 ? '<p class="mut" style="margin:4px 0 0;font-size:0.8rem">عرضنا الأنسب لوقتك الآن وأخفينا ' + N(hiddenByTime) + ' مؤقتًا — خطتك كما هي.</p>' : '') +
+          (exceedsPick ? '<p class="mut" style="margin:4px 0 0;font-size:0.8rem">أول مهمة تزيد قليلًا عن ' + N(maxMins) + ' د؛ خذ منها ما تيسّر.</p>' : '')
+        : '';
       const customRows = (today.custom || []).map(function (t) {
         return '<div class="plan-task"><div class="row" style="gap:8px">' +
           '<b' + (t.done ? ' style="text-decoration:line-through;opacity:.65"' : '') + '>' + escHtml(t.title) + '</b>' +
@@ -1304,7 +1338,7 @@
         '</div>' +
         (today.note ? '<p class="mut" style="margin:4px 0 0;font-size:0.82rem">' + escHtml(today.note) + '</p>' : '') +
         '<p class="mut" style="margin:4px 0 0;font-size:0.8rem">محطات المراجعة السبع: نفس اليوم ← +1 ← +3 ← +7 ← +14 ← +30 ← +60 يومًا. المتأخر يُعاد توزيعه بهدوء، لا كومة في يوم واحد.</p>' +
-        rows + customRows + (rows || customRows ? '' : emptyNote) + planEditor +
+        minsBar + rows + customRows + (rows || customRows ? '' : emptyNote) + planEditor +
       '</div>';
     } catch (e) {
       return '';
@@ -1333,9 +1367,17 @@
     if (!window.NoorPlan) return;
     const res = window.NoorPlan.completeTask(kind, grade);
     if (!res.ok) { toast('لا مهمة مستحقة بهذا الاسم اليوم'); return; }
+    const msg = grade === 'again'
+      ? 'أُعيدت محطة المراجعة لتثبيتها اليوم بهدوء'
+      : 'أحسنت، جُدولت مراجعتها القادمة';
     toast(window.NoorPlan.lastWriteOk()
-      ? 'أحسنت، جُدولت مراجعتها القادمة'
+      ? msg
       : 'أُنجزت لكن تعذّر الحفظ على الجهاز (مساحة ممتلئة غالبًا)', 5000);
+    renderHome();
+  }
+  function planSetMinutes(mins) {
+    const v = [5, 10, 20].indexOf(Number(mins)) !== -1 ? Number(mins) : 0;
+    try { localStorage.setItem('noor_plan_minutes_v1', String(v)); } catch (e) {}
     renderHome();
   }
   function planPostpone(kind) {
@@ -2746,6 +2788,7 @@
     planSetup: planSetup,
     planDone: planDone,
     planPostpone: planPostpone,
+    planSetMinutes: planSetMinutes,
     planShrink: planShrink,
     planAddCustom: planAddCustom,
     planToggleCustom: planToggleCustom,

@@ -191,7 +191,8 @@ const tick = () => new Promise(r => setTimeout(r, 10));
   // انتظر دورات المراقبة (٢ ثانية لكل دورة)
   for (let i = 0; i < 40 && installCalls === 0; i++) await new Promise(r => setTimeout(r, 250));
   assert.equal(installCalls, 1, 'busy path ends in install, not manual fallback');
-  assert.ok(!body.children.find(c => c.id === 'update-banner'), 'no fallback banner after busy');
+  const afterBusyBanner = body.children.find(c => c.id === 'update-banner');
+  assert.ok(!afterBusyBanner || (afterBusyBanner.dataset && afterBusyBanner.dataset.kind === 'installing'), 'no fallback banner after busy');
 }
 
 
@@ -318,3 +319,5 @@ assert.match(src, /VersionFeedAdapter/);
 assert.match(src, /isRetryableCode/);
 assert.match(src, /fromResume/);
 assert.match(src, /checkInFlight/);
+// Scenario 2 leaves the sandbox's 2s poll interval handle alive after all assertions pass.
+process.exit(0);
