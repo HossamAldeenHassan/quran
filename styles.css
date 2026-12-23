@@ -3131,3 +3131,15 @@ body:has(.audio-bar:not(.hidden)){padding-bottom:calc(var(--nav-h) + 88px + env(
 .dl-row{padding:10px 0;border-top:1px solid var(--border)}
 .dl-row:first-of-type{margin-top:6px}
 .linklike{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer;min-height:44px}
+
+/* تجهيزات رمضان 1.9.21 */
+.sz-fast-line { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-weight: 700; color: var(--accent); }
+.sz-fast-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.sz-fast-grid > div { display: grid; gap: 2px; padding: 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); min-width: 0; }
+.sz-fast-grid b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.sz-dua { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.sz-dua p { margin: 4px 0; font-size: 1.12rem; line-height: 1.9; font-weight: 700; }
+.sz-dua:last-of-type { border-bottom: 0; }
+.sz-group-code { margin-top: 8px; padding: 12px; text-align: center; border: 1px dashed var(--gold); border-radius: var(--r-md); background: var(--surface-2); font-size: 1.35rem; font-weight: 800; letter-spacing: 2px; overflow-wrap: anywhere; }
+.sz-chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+@media (max-width: 560px) { .sz-fast-grid { grid-template-columns: minmax(0, 1fr); } }

@@ -1496,6 +1496,10 @@
             '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'adhkar\')">الأذكار</button></div>');
         }
       }
+      if (window.NoorSeasonsZakat && window.NoorSeasonsZakat.todayRowData) {
+        const ramadanRow = window.NoorSeasonsZakat.todayRowData();
+        if (ramadanRow) { pending++; row(ramadanRow.label, ramadanRow.sub, ramadanRow.route, ramadanRow.btn); }
+      }
       row('وقفة مع آية', 'تدبر قصير: قراءة ← فهم ← عمل ← تأمل', 'athar', 'الوقفة');
       return '<div class="card hm-today-card">' +
         '<div class="row" style="gap:8px"><b style="font-size:0.98rem">' + icon('target', 17) +

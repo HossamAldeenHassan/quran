@@ -107,7 +107,10 @@
 
   // ——— التنقيح (بيانات غير موثوقة: نسخة مستعادة/تخزين قديم) ———
   function sanitizeSeasons(raw) {
-    const out = { mode: 'auto', previewPhase: 'ramadan', targetDate: '', currentPage: 0, log: {} };
+    const out = { mode: 'auto', previewPhase: 'ramadan', targetDate: '', currentPage: 0, log: {},
+      fastLog: {}, qadaOwedBase: 0, qadaDone: 0,
+      reminders: { suhoor: false, taraweeh: false, suhoorMins: 30 },
+      group: { code: '', title: '', myJuz: 0, doneJuz: [] } };
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
     if (raw.mode === 'auto' || raw.mode === 'preview' || raw.mode === 'off') out.mode = raw.mode;
     if (PHASES.indexOf(raw.previewPhase) !== -1) out.previewPhase = raw.previewPhase;
@@ -122,10 +125,39 @@
         const rec = {
           taraweeh: d.taraweeh === true,
           qiyam: d.qiyam === true,
+          dua: d.dua === true,
+          sadaqa: d.sadaqa === true,
           rakah: Math.round(clampNum(d.rakah, 0, 200))
         };
-        if (rec.taraweeh || rec.qiyam || rec.rakah > 0) out.log[k] = rec;
+        if (rec.taraweeh || rec.qiyam || rec.dua || rec.sadaqa || rec.rakah > 0) out.log[k] = rec;
       });
+    }
+    if (raw.fastLog && typeof raw.fastLog === 'object' && !Array.isArray(raw.fastLog)) {
+      Object.keys(raw.fastLog).sort().reverse().slice(0, MAX_LOG_DAYS).forEach(function (k) {
+        if (isDateKey(k) && (raw.fastLog[k] === 'fasted' || raw.fastLog[k] === 'missed')) out.fastLog[k] = raw.fastLog[k];
+      });
+    }
+    out.qadaOwedBase = Math.round(clampNum(raw.qadaOwedBase, 0, 3660));
+    out.qadaDone = Math.round(clampNum(raw.qadaDone, 0, 3660));
+    if (raw.reminders && typeof raw.reminders === 'object' && !Array.isArray(raw.reminders)) {
+      out.reminders.suhoor = raw.reminders.suhoor === true;
+      out.reminders.taraweeh = raw.reminders.taraweeh === true;
+      const mins = Math.round(parseNum(raw.reminders.suhoorMins));
+      out.reminders.suhoorMins = [15, 30, 45, 60].indexOf(mins) !== -1 ? mins : 30;
+    }
+    if (raw.group && typeof raw.group === 'object' && !Array.isArray(raw.group)) {
+      out.group.code = String(raw.group.code || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24);
+      out.group.title = cleanLabel(raw.group.title, 60);
+      const mj = Math.round(parseNum(raw.group.myJuz));
+      out.group.myJuz = mj >= 1 && mj <= 30 ? mj : 0;
+      if (Array.isArray(raw.group.doneJuz)) {
+        const seen = {};
+        raw.group.doneJuz.forEach(function (j) {
+          const n = Math.round(parseNum(j));
+          if (n >= 1 && n <= 30 && !seen[n]) { seen[n] = true; out.group.doneJuz.push(n); }
+        });
+        out.group.doneJuz.sort(function (a, b) { return a - b; });
+      }
     }
     return out;
   }
@@ -386,6 +418,242 @@
       ' — حساب: المتبقي ÷ الأيام شاملة اليوم، مقربًا لأعلى (الدقيق <bdi dir="ltr">' + fmtNum(pace.exact, 1) + '</bdi>).</span></div>';
   }
 
+
+  // ——— تجهيزات رمضان 1.9.21: إمساك/إفطار، صيام وقضاء، أدعية
+  // موثقة، عشر أواخر، ختمة جماعية محلية بكود (لا حساب/سيرفر/مزامنة) ———
+  function fastingInfo() {
+    try {
+      if (window.NoorPrayer && window.NoorPrayer.fastingInfo) return window.NoorPrayer.fastingInfo();
+    } catch (e) {}
+    return null;
+  }
+  function durationLabel(ms) {
+    const totalMin = Math.max(0, Math.ceil(ms / 60000));
+    const h = Math.floor(totalMin / 60), m = totalMin % 60;
+    if (h > 0) return N(h) + ' ساعة و' + N(m) + ' دقيقة';
+    return N(m) + ' دقيقة';
+  }
+  function fastingLineHtml() {
+    const f = fastingInfo();
+    if (!f) return '';
+    return '<p class="sz-fast-line">' + icon('clock', 16) + ' ' +
+      (f.state === 'fasting'
+        ? 'الإفطار (المغرب) <bdi dir="ltr">' + esc(f.maghrib) + '</bdi> — باقي ' + durationLabel(f.remainingMs)
+        : 'الإمساك (الفجر) <bdi dir="ltr">' + esc(f.fajr) + '</bdi> — باقي ' + durationLabel(f.remainingMs)) +
+      '</p>';
+  }
+  function fastingCardHtml() {
+    const s = seasonsStore();
+    const f = fastingInfo();
+    const r = s.reminders;
+    return '<div class="card sz-fast-card"><b>' + icon('clock', 18) + ' الإمساك والإفطار</b>' +
+      (f
+        ? '<div class="sz-fast-grid">' +
+          '<div><span class="mut">الإمساك · الفجر</span><b><bdi dir="ltr">' + esc(f.fajr) + '</bdi></b></div>' +
+          '<div><span class="mut">الإفطار · المغرب</span><b><bdi dir="ltr">' + esc(f.maghrib) + '</bdi></b></div>' +
+          '<div><span class="mut">التراويح بعد العشاء</span><b><bdi dir="ltr">' + esc(f.isha) + '</bdi></b></div></div>' +
+          '<p class="mut" style="margin:8px 0 0">' +
+          (f.state === 'fasting' ? 'باقي على الإفطار ' : 'باقي على الإمساك ') + durationLabel(f.remainingMs) +
+          ' — من مواقيت مدينتك الحالية في التطبيق؛ راجع إمساكية بلدك عند الاختلاف.</p>'
+        : '<p class="mut">افتح صفحة الصلاة مرة لتحديد مدينتك ومواقيتك، ثم ارجع هنا.</p>') +
+      '<div class="sz-checks" role="group" aria-label="تنبيهات رمضان الاختيارية">' +
+        '<label class="sz-check"><input type="checkbox" ' + (r.suhoor ? 'checked ' : '') +
+          'onchange="NoorSeasonsZakat.setRamadanReminder(\'suhoor\',this.checked)"> <span>تنبيه السحور</span></label>' +
+        '<label class="sz-check"><input type="checkbox" ' + (r.taraweeh ? 'checked ' : '') +
+          'onchange="NoorSeasonsZakat.setRamadanReminder(\'taraweeh\',this.checked)"> <span>تنبيه التراويح</span></label>' +
+        '<label class="sz-rakah">السحور قبل الفجر بـ<select aria-label="دقائق تنبيه السحور" onchange="NoorSeasonsZakat.setSuhoorMins(this.value)">' +
+          [15, 30, 45, 60].map(function (m) {
+            return '<option value="' + m + '"' + (r.suhoorMins === m ? ' selected' : '') + '>' + N(m) + ' دقيقة</option>';
+          }).join('') + '</select></label></div>' +
+      '<p class="mut" style="margin:8px 0 0">التنبيهات اختيارية ومحلية على جهازك، وتعمل مع إشعارات الصلاة المفعّلة في التطبيق (الأندرويد يجدولها مقدمًا؛ الويب لا يجدول في الخلفية).</p></div>';
+  }
+  function setRamadanReminder(field, checked) {
+    if (field !== 'suhoor' && field !== 'taraweeh') return;
+    seasonsStore().reminders[field] = checked === true;
+    save();
+    try { if (window.NoorPrayer && window.NoorPrayer.scheduleNativeNotifications) window.NoorPrayer.scheduleNativeNotifications(); } catch (e) {}
+    if (window.NoorApp.toast) window.NoorApp.toast(checked ? 'فُعّل التنبيه — تأكد أن إشعارات الصلاة مفعّلة' : 'أُوقف التنبيه');
+    if (location.hash === '#season') renderSeason();
+  }
+  function setSuhoorMins(v) {
+    const mins = Math.round(parseNum(v));
+    seasonsStore().reminders.suhoorMins = [15, 30, 45, 60].indexOf(mins) !== -1 ? mins : 30;
+    save();
+    try { if (window.NoorPrayer && window.NoorPrayer.scheduleNativeNotifications) window.NoorPrayer.scheduleNativeNotifications(); } catch (e) {}
+    if (location.hash === '#season') renderSeason();
+  }
+  function qadaRemaining() {
+    const s = seasonsStore();
+    const missed = Object.keys(s.fastLog).filter(function (k) { return s.fastLog[k] === 'missed'; }).length;
+    return Math.max(0, s.qadaOwedBase + missed - s.qadaDone);
+  }
+  function fastTrackerHtml() {
+    const s = seasonsStore();
+    const today = todayKey();
+    const st = s.fastLog[today] || '';
+    const btn = function (value, label) {
+      return '<button class="btn ' + (st === value ? 'btn-gold' : 'btn-outline') + '" type="button" aria-pressed="' + (st === value) +
+        '" onclick="NoorSeasonsZakat.setFastToday(\'' + value + '\')">' + label + '</button>';
+    };
+    return '<div class="card"><b>' + icon('moon', 18) + ' صيام اليوم والقضاء</b>' +
+      '<p class="mut" style="margin:4px 0 8px">سجل هادئ على جهازك فقط — بلا سلسلة أيام وبلا رسائل ضغط. علّم حالتك إن أحببت.</p>' +
+      '<div class="sz-mode-row">' + btn('fasted', 'صمت اليوم ✓') + btn('missed', 'أفطرت بعذر') +
+        '<button class="btn btn-outline" type="button" onclick="NoorSeasonsZakat.setFastToday(\'\')">مسح اليوم</button></div>' +
+      '<div class="sz-form">' +
+        '<label>أيام قضاء قديمة عليّ (قبل هذا السجل)<input id="sz-qada-base" type="number" inputmode="numeric" min="0" max="3660" step="1" value="' +
+          (s.qadaOwedBase || '') + '" placeholder="0" onchange="NoorSeasonsZakat.saveQadaInputs()"></label>' +
+        '<label>أيام قضيتها فعلًا<input id="sz-qada-done" type="number" inputmode="numeric" min="0" max="3660" step="1" value="' +
+          (s.qadaDone || '') + '" placeholder="0" onchange="NoorSeasonsZakat.saveQadaInputs()"></label></div>' +
+      '<p class="mut" style="margin:8px 0 0">المتبقي عليك بحسب سجلّك: <b><bdi dir="ltr">' + N(qadaRemaining()) + '</bdi> يوم</b> ' +
+      '(القديم + أيام «أفطرت بعذر» المسجلة − ما قضيته). ترتيب القضاء ووقته يرجعان لحالتك؛ اسأل أهل العلم عند الشك.</p></div>';
+  }
+  function setFastToday(value) {
+    const s = seasonsStore();
+    const today = todayKey();
+    if (value === 'fasted' || value === 'missed') s.fastLog[today] = value;
+    else delete s.fastLog[today];
+    save();
+    if (location.hash === '#season') renderSeason();
+    else if (window.NoorApp.toast) window.NoorApp.toast(value === 'fasted' ? 'تقبّل الله صيامك ✓' : 'سُجّل بهدوء');
+  }
+  function saveQadaInputs() {
+    const s = seasonsStore();
+    const base = document.getElementById('sz-qada-base');
+    const done = document.getElementById('sz-qada-done');
+    s.qadaOwedBase = Math.round(clampNum(base ? base.value : 0, 0, 3660));
+    s.qadaDone = Math.round(clampNum(done ? done.value : 0, 0, 3660));
+    save(); renderSeason();
+  }
+  function duasHtml() {
+    return '<div class="card"><b>' + icon('heart', 18) + ' أدعية موثقة المصدر</b>' +
+      '<div class="sz-dua"><span class="mut">عند الإفطار</span>' +
+      '<p>«ذَهَبَ الظَّمَأُ، وَابْتَلَّتِ الْعُرُوقُ، وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ»</p>' +
+      '<small class="mut">عن عبد الله بن عمر رضي الله عنهما — سنن أبي داود (2357)؛ إسناده حسن عند جمع من المحدثين (الدارقطني وابن حجر والألباني).</small></div>' +
+      '<div class="sz-dua"><span class="mut">في ليلة القدر</span>' +
+      '<p>«اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي»</p>' +
+      '<small class="mut">علّمه النبي ﷺ عائشة رضي الله عنها — جامع الترمذي (3513) وقال: حسن صحيح؛ وسنن ابن ماجه (3850).</small></div>' +
+      '<p class="mut" style="margin-bottom:0">اكتفينا بما وثّقنا مصدره ودرجته هنا، ولم نضف أدعية منتشرة بلا تحقق.</p></div>';
+  }
+  function last10Html(phase) {
+    if (phase !== 'last10') return '';
+    const p = hijriParts();
+    const odd = p && p.month === 9 && p.day % 2 === 1;
+    const rec = seasonsStore().log[todayKey()] || {};
+    const box = function (field, label) {
+      return '<label class="sz-check"><input type="checkbox" ' + (rec[field] ? 'checked ' : '') +
+        'onchange="NoorSeasonsZakat.toggleLog(\'' + field + '\',this.checked)"> <span>' + label + '</span></label>';
+    };
+    return '<div class="card sz-last10-card"><b>' + icon('sparkles', 18) + ' ورد العشر الأواخر الليلة</b>' +
+      '<p class="mut" style="margin:4px 0 8px">' +
+      (odd ? 'الليلة وترية بحسب تقويم أم القرى — تُتحرّى فيها ليلة القدر، وقد تختلف الليلة ± يوم عن الرؤية في بلدك.'
+           : 'الليالي الوترية تُتحرّى فيها ليلة القدر؛ والتقويم قد يختلف ± يوم عن الرؤية في بلدك، فاجتهد في العشر كلها بهدوء.') +
+      '</p><div class="sz-checks" role="group" aria-label="ورد الليلة">' +
+      box('dua', 'دعاء ليلة القدر') + box('qiyam', 'قيام') + box('sadaqa', 'صدقة الليلة') + '</div>' +
+      '<div class="actions-row"><button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'zakat\')">تسجيل صدقة بمبلغ</button></div></div>';
+  }
+  function groupHtml() {
+    const g = seasonsStore().group;
+    const doneCount = g.doneJuz.length;
+    const juzOptions = ['<option value="0">اختر جزأك</option>'];
+    for (let j = 1; j <= 30; j++) {
+      juzOptions.push('<option value="' + j + '"' + (g.myJuz === j ? ' selected' : '') + '>الجزء ' + N(j) + '</option>');
+    }
+    return '<div class="card"><b>' + icon('moon', 18) + ' ختمة جماعية بكود — محلية بلا حساب</b>' +
+      '<p class="mut" style="margin:4px 0 8px">أنشئ كودًا وشاركه مع أهلك أو أصحابك، وكل واحد يختار جزأه على جهازه ويعلّم ما أتمّه. ' +
+      'لا سيرفر ولا مزامنة: الكود يجمعكم بالاسم فقط، والتقدم لا يصل تلقائيًا بين الأجهزة.</p>' +
+      (g.code
+        ? '<div class="sz-group-code" aria-label="كود الختمة الجماعية"><bdi dir="ltr">' + esc(g.code) + '</bdi></div>' +
+          (g.title ? '<p class="mut" style="margin:6px 0 0">' + esc(g.title) + '</p>' : '')
+        : '<p class="mut">لا كود بعد — أنشئ واحدًا أو الصق كودًا وصلك.</p>') +
+      '<div class="sz-form">' +
+        '<label>اسم الختمة (اختياري)<input id="sz-group-title" type="text" maxlength="60" value="' + esc(g.title) + '" placeholder="ختمة العائلة"></label>' +
+        '<label>الكود<input id="sz-group-code" type="text" maxlength="24" value="' + esc(g.code) + '" placeholder="NOOR-XXXXXX" dir="ltr"></label>' +
+        '<label>جزئي<select id="sz-group-juz" aria-label="جزئي في الختمة الجماعية">' + juzOptions.join('') + '</select></label>' +
+      '</div>' +
+      '<div class="actions-row">' +
+        '<button class="btn" type="button" onclick="NoorSeasonsZakat.createGroupCode()">إنشاء كود جديد</button>' +
+        '<button class="btn btn-outline" type="button" onclick="NoorSeasonsZakat.saveGroup()">حفظ الكود وجزئي</button>' +
+        (g.code ? '<button class="btn btn-outline" type="button" onclick="NoorSeasonsZakat.shareGroupCode()">مشاركة الكود</button>' : '') +
+      '</div>' +
+      (g.myJuz
+        ? '<div class="sz-checks"><label class="sz-check"><input type="checkbox" ' +
+          (g.doneJuz.indexOf(g.myJuz) !== -1 ? 'checked ' : '') +
+          'onchange="NoorSeasonsZakat.toggleMyJuzDone(this.checked)"> <span>أتممت الجزء ' + N(g.myJuz) + '</span></label></div>'
+        : '') +
+      '<p class="mut" style="margin:8px 0 0">أجزاء علّمتها منتهية على هذا الجهاز: <bdi dir="ltr">' + N(doneCount) + ' / 30</bdi>' +
+      (doneCount ? ' (' + g.doneJuz.map(function (j) { return N(j); }).join('، ') + ')' : '') + '.</p></div>';
+  }
+  function createGroupCode() {
+    const s = seasonsStore();
+    const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    let suffix = '';
+    try {
+      const buf = new Uint32Array(6);
+      (window.crypto || {}).getRandomValues ? window.crypto.getRandomValues(buf) : buf.forEach(function (_, i) { buf[i] = Math.floor(Math.random() * 4294967296); });
+      for (let i = 0; i < 6; i++) suffix += chars[buf[i] % chars.length];
+    } catch (e) {
+      for (let i = 0; i < 6; i++) suffix += chars[Math.floor(Math.random() * chars.length)];
+    }
+    s.group.code = 'NOOR-' + suffix;
+    const titleEl = document.getElementById('sz-group-title');
+    if (titleEl) s.group.title = cleanLabel(titleEl.value, 60);
+    save(); renderSeason();
+    if (window.NoorApp.toast) window.NoorApp.toast('أُنشئ كود ختمتك الجماعية ✓');
+  }
+  function saveGroup() {
+    const s = seasonsStore();
+    const codeEl = document.getElementById('sz-group-code');
+    const titleEl = document.getElementById('sz-group-title');
+    const juzEl = document.getElementById('sz-group-juz');
+    s.group.code = String(codeEl ? codeEl.value : '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24);
+    s.group.title = cleanLabel(titleEl ? titleEl.value : '', 60);
+    const mj = Math.round(parseNum(juzEl ? juzEl.value : 0));
+    s.group.myJuz = mj >= 1 && mj <= 30 ? mj : 0;
+    save(); renderSeason();
+    if (window.NoorApp.toast) window.NoorApp.toast('حُفظت ختمتك الجماعية على جهازك ✓');
+  }
+  function shareGroupCode() {
+    const g = seasonsStore().group;
+    if (!g.code) return;
+    const text = 'ختمة جماعية في تطبيق نور الإسلام' + (g.title ? ' — ' + g.title : '') +
+      '\nالكود: ' + g.code + '\nافتح «وضع رمضان» واختر جزأك. الكود محلي بلا حساب، والتقدم لا يتزامن تلقائيًا بين الأجهزة.';
+    if (navigator.share) { navigator.share({ title: 'ختمة جماعية', text: text }).catch(function () {}); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        if (window.NoorApp.toast) window.NoorApp.toast('نُسخ الكود ✓ الصقه لمن تشاء');
+      }).catch(function () {});
+    }
+  }
+  function toggleMyJuzDone(checked) {
+    const s = seasonsStore();
+    const j = s.group.myJuz;
+    if (!j) return;
+    const i = s.group.doneJuz.indexOf(j);
+    if (checked && i === -1) s.group.doneJuz.push(j);
+    if (!checked && i !== -1) s.group.doneJuz.splice(i, 1);
+    s.group.doneJuz.sort(function (a, b) { return a - b; });
+    save(); renderSeason();
+  }
+  function setKhatmahDays(days) {
+    const d = Math.round(parseNum(days));
+    if ([10, 15, 20, 30].indexOf(d) === -1) return;
+    seasonsStore().targetDate = shiftDateKey(todayKey(), d - 1);
+    save(); renderSeason();
+    if (window.NoorApp.toast) window.NoorApp.toast('خطة ختمة في ' + N(d) + ' يومًا من اليوم');
+  }
+  function todayRowData() {
+    const phase = currentPhase();
+    if (phase !== 'ramadan' && phase !== 'last10') return null;
+    const pace = khatmahPace(phase);
+    const f = fastingInfo();
+    const st = seasonsStore().fastLog[todayKey()] || '';
+    const parts = [];
+    if (f) parts.push(f.state === 'fasting' ? 'الإفطار ' + f.maghrib : 'الإمساك ' + f.fajr);
+    if (!pace.done) parts.push('ورد الختمة ' + N(pace.perDay) + ' صفحة');
+    parts.push(st === 'fasted' ? 'صيام اليوم مسجل ✓' : st === 'missed' ? 'أفطرت بعذر — مسجل بهدوء' : 'علّم صيام اليوم إن أحببت');
+    return { label: phase === 'last10' ? 'رمضان — العشر الأواخر' : 'رمضان اليوم', sub: parts.join(' · '), route: 'season', btn: 'وضع رمضان' };
+  }
+
   // بطاقة الرئيسية الموسمية: مؤقتة، تختفي بعد العيد أو بالإيقاف.
   function homeCardHtml() {
     const phase = currentPhase();
@@ -409,7 +677,7 @@
         '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'season\')">مراجعة سجل رمضان</button>' +
         '<button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'zakat\')">الزكاة والصدقة</button></div>';
     } else {
-      body = paceLineHtml(khatmahPace(phase)) +
+      body = fastingLineHtml() + paceLineHtml(khatmahPace(phase)) +
         (phase === 'last10'
           ? '<p class="sz-last10">العشر الأواخر: ركّز على القيام والدعاء ووردك — الليالي الوترية تُتحرّى فيها ليلة القدر، والتقويم قد يختلف ± يوم عن الرؤية.</p>'
           : '') +
@@ -434,6 +702,8 @@
           const parts = [];
           if (r.taraweeh) parts.push('تراويح');
           if (r.qiyam) parts.push('قيام');
+          if (r.dua) parts.push('دعاء');
+          if (r.sadaqa) parts.push('صدقة');
           if (r.rakah) parts.push(N(r.rakah) + ' ركعة');
           return '<div class="row sz-log-row"><span><bdi dir="ltr">' + esc(k) + '</bdi></span>' +
             '<span class="mut">' + esc(parts.join(' · ')) + '</span></div>';
@@ -451,6 +721,7 @@
         ' يمكنك معاينته يدويًا من الإعدادات للتجربة.</p>' +
         '<div class="actions-row"><button class="btn btn-outline" type="button" onclick="NoorApp.go(\'settings\')">إعدادات المواسم</button>' +
         '<button class="btn btn-outline" type="button" onclick="NoorApp.go(\'zakat\')">الزكاة والصدقة</button></div></div>' +
+        fastingCardHtml() + fastTrackerHtml() + duasHtml() + groupHtml() +
         '<div class="card"><b>سجلّك المحفوظ</b>' +
         '<p class="mut">تراويح: <bdi dir="ltr">' + N(counts.taraweeh) + '</bdi> ليلة · قيام: <bdi dir="ltr">' + N(counts.qiyam) + '</bdi> ليلة</p>' +
         recentHtml + '</div>';
@@ -483,10 +754,15 @@
             '<button class="btn btn-outline" type="button" onclick="NoorSeasonsZakat.resetPaceInputs()">هدف العيد وموضعي التلقائي</button>' +
             '<button class="btn btn-outline" type="button" onclick="NoorApp.go(\'mushaf\',\'' + Math.min(604, pace.currentPage) + '\')">اقرأ من صفحتي</button>' +
           '</div>' +
+          '<div class="sz-chip-row" role="group" aria-label="خطة ختمة سريعة"><span class="mut">خطة في:</span>' +
+            [10, 15, 20, 30].map(function (d) {
+              return '<button class="btn btn-outline sz-mini" type="button" onclick="NoorSeasonsZakat.setKhatmahDays(' + d + ')">' + N(d) + ' يومًا</button>';
+            }).join('') + '</div>' +
           (phase === 'last10'
             ? '<p class="sz-last10">العشر الأواخر: اجعل القيام والدعاء أولوية، وخفّف الوتيرة إن احتجت — الهدف الاستمرار لا الإنهاك. الليالي الوترية بحسب التقويم قد تختلف ± يوم عن الرؤية.</p>'
             : '<p class="mut" style="margin-bottom:0">قسّم صفحات اليوم على ما يناسبك (بعد الفجر وبعد التراويح مثلًا)؛ إن تأخرت يومًا أعد الحساب هنا فتتوزع البقية بهدوء.</p>') +
           '</div>') +
+      (phase === 'eid' ? '' : fastingCardHtml() + fastTrackerHtml() + last10Html(phase) + duasHtml() + groupHtml()) +
       '<div class="card"><b>ليلة اليوم — تراويح وقيام</b>' +
         '<p class="mut" style="margin:4px 0 8px">سجلّك الخاص على جهازك، بلا منافسة ولا مشاركة. علّم ما أتممته فقط.</p>' +
         todayChecklistHtml(false) +
@@ -497,12 +773,12 @@
   }
 
   function toggleLog(field, checked) {
-    if (field !== 'taraweeh' && field !== 'qiyam') return;
+    if (['taraweeh', 'qiyam', 'dua', 'sadaqa'].indexOf(field) === -1) return;
     const s = seasonsStore();
     const today = todayKey();
-    const rec = s.log[today] || { taraweeh: false, qiyam: false, rakah: 0 };
+    const rec = s.log[today] || { taraweeh: false, qiyam: false, dua: false, sadaqa: false, rakah: 0 };
     rec[field] = checked === true;
-    if (rec.taraweeh || rec.qiyam || rec.rakah > 0) s.log[today] = rec;
+    if (rec.taraweeh || rec.qiyam || rec.dua || rec.sadaqa || rec.rakah > 0) s.log[today] = rec;
     else delete s.log[today];
     save();
     if (location.hash === '#season') renderSeason();
@@ -882,6 +1158,16 @@
     toggleLog: toggleLog,
     setRakah: setRakah,
     savePaceInputs: savePaceInputs,
+    todayRowData: todayRowData,
+    setRamadanReminder: setRamadanReminder,
+    setSuhoorMins: setSuhoorMins,
+    setFastToday: setFastToday,
+    saveQadaInputs: saveQadaInputs,
+    createGroupCode: createGroupCode,
+    saveGroup: saveGroup,
+    shareGroupCode: shareGroupCode,
+    toggleMyJuzDone: toggleMyJuzDone,
+    setKhatmahDays: setKhatmahDays,
     resetPaceInputs: resetPaceInputs,
     setSeasonMode: setSeasonMode,
     setPreviewPhase: setPreviewPhase,

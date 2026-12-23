@@ -638,6 +638,34 @@
     return name + ' قبل ' + arDigits(mins) + ' دقيقة';
   }
 
+
+  // إمساك/إفطار من نفس مواقيت المدينة الحالية (فجر/مغرب اليوم،
+  // وفجر الغد بعد المغرب) — لا حساب منفصل ولا مصدر خارجي.
+  function fastingInfo() {
+    try {
+      if (!times.length) calculateToday();
+      if (!times.length) return null;
+      const fajr = times.find(function (x) { return x.name === 'الفجر'; });
+      const maghrib = times.find(function (x) { return x.name === 'المغرب'; });
+      const isha = times.find(function (x) { return x.name === 'العشاء'; });
+      if (!fajr || !maghrib || !isha) return null;
+      const nowMs = Date.now();
+      if (nowMs < fajr.date.getTime()) {
+        return { state: 'beforeFajr', fajr: fajr.time, maghrib: maghrib.time, isha: isha.time,
+          remainingMs: fajr.date.getTime() - nowMs };
+      }
+      if (nowMs < maghrib.date.getTime()) {
+        return { state: 'fasting', fajr: fajr.time, maghrib: maghrib.time, isha: isha.time,
+          remainingMs: maghrib.date.getTime() - nowMs };
+      }
+      const tomorrow = calculateForOffset(1);
+      const tomFajr = tomorrow && tomorrow.find(function (x) { return x.name === 'الفجر'; });
+      return { state: 'afterMaghrib', fajr: tomFajr ? tomFajr.time : fajr.time,
+        maghrib: maghrib.time, isha: isha.time,
+        remainingMs: tomFajr ? tomFajr.date.getTime() - nowMs : 0 };
+    } catch (e) { return null; }
+  }
+
   function getNextPrayerInfo() {
     if (!times.length) calculateToday();
     if (!times.length) return null;
@@ -829,6 +857,7 @@
       for (let id = 100; id < 140; id++) cancelList.push({ id: id });
       // النطاق الجديد: 14 يومًا × 5 صلوات × (الوقت + تنبيه مسبق) = 140 معرّفًا
       for (let id = 1000; id < 1140; id++) cancelList.push({ id: id });
+      for (let id = 2000; id < 2028; id++) cancelList.push({ id: id }); // تنبيهات رمضان الاختيارية
       await ln.cancel({ notifications: cancelList });
       if (!S.n || !S.n.on) { logScheduled(0, '', 0); return; }
 
@@ -897,6 +926,45 @@
               extra: { noorNightThird: 1 },
               schedule: { at: new Date(thirdMs), allowWhileIdle: true }
             });
+          }
+        }
+      }
+
+      // تنبيهات رمضان الاختيارية (سحور قبل الفجر / تراويح بعد العشاء
+      // بـ20 دقيقة): محلية، بلا صوت أذان، ومعرّفات مستقلة 2000+.
+      const ramadanReminders = S.seasons && S.seasons.reminders ? S.seasons.reminders : null;
+      if (ramadanReminders && (ramadanReminders.suhoor || ramadanReminders.taraweeh)) {
+        const suhoorMins = [15, 30, 45, 60].indexOf(Number(ramadanReminders.suhoorMins)) !== -1
+          ? Number(ramadanReminders.suhoorMins) : 30;
+        for (let dOff = 0; dOff < 14; dOff++) {
+          const dayTimes2 = calculateForOffset(dOff);
+          const fj2 = dayTimes2.find(function (x) { return x.name === 'الفجر'; });
+          const is2 = dayTimes2.find(function (x) { return x.name === 'العشاء'; });
+          if (ramadanReminders.suhoor && fj2) {
+            const atMs = fj2.date.getTime() - suhoorMins * 60000;
+            if (atMs > nowMs + 5000) {
+              items.push({
+                id: 2000 + dOff * 2,
+                title: 'وقت السحور',
+                body: 'بقي ' + N(suhoorMins) + ' دقيقة على الفجر (' + N(fj2.time) + ') – ' + loc.name,
+                channelId: 'noor-prayer-alert',
+                extra: { noorSuhoor: 1 },
+                schedule: { at: new Date(atMs), allowWhileIdle: true }
+              });
+            }
+          }
+          if (ramadanReminders.taraweeh && is2) {
+            const atMs2 = is2.date.getTime() + 20 * 60000;
+            if (atMs2 > nowMs + 5000) {
+              items.push({
+                id: 2000 + dOff * 2 + 1,
+                title: 'التراويح بعد العشاء',
+                body: 'العشاء ' + N(is2.time) + ' – ' + loc.name,
+                channelId: 'noor-prayer-alert',
+                extra: { noorTaraweeh: 1 },
+                schedule: { at: new Date(atMs2), allowWhileIdle: true }
+              });
+            }
           }
         }
       }
@@ -2466,6 +2534,7 @@
     openNearestMosque: openNearestMosque,
     syncWidgetData: syncWidgetData,
     getNextPrayerInfo: getNextPrayerInfo,
+    fastingInfo: fastingInfo,
     scheduleNativeNotifications: scheduleNativeNotifications,
     selectCity: selectCity,
     filterCityList: filterCityList,
