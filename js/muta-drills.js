@@ -1,7 +1,9 @@
 (() => {
   'use strict';
 
-  // تدريبات المتشابهات + اختبارات الاسترجاع المتنوعة والإخفاء التدريجي.
+  // تدريبات المتشابهات + اختبارات الاسترجاع المتنوعة والإخفاء التدريجي
+  // والامتحان الهادئ (بداية عشوائية، تلميح أول حرف مسجل كاستعانة،
+  // ومقارنة بآخر مرة في نفس المقطع من سجل الجلسات الحالي).
   // كلها محلية دون إنترنت ودون ميكروفون: النص من data/quran.json كما
   // تمرّره الصفحة (نفس عرض التطبيق)، والمتشابهات من
   // data/mutashabihat.json، والأولوية لمواضع أخطاء المستخدم ومواضعه
@@ -531,6 +533,7 @@
 
   /* ================= اختبارات الاسترجاع + الإخفاء التدريجي ================= */
   const RET_TYPES = [
+    { id: 'calm-exam', label: 'امتحان هادئ' },
     { id: 'mixed', label: 'متنوع (الكل)' },
     { id: 'random-complete', label: 'أكمل عشوائيًا' },
     { id: 'prev-ayah', label: 'آية سابقة' },
@@ -558,6 +561,42 @@
     return '…';
   }
 
+  /* ---- امتحان هادئ: دوال نقية قابلة للاختبار ---- */
+  // نسبة هادئة: آيات بلا تعثر من المقطع، والاستعانة بتلميح أول
+  // حرف تنقص ١٠ نقاط وتُسجَّل — لا تمرّ صامتة ولا تُسقط الامتحان.
+  function calmExamScore(total, stumbles, hintUsed) {
+    const t = Math.max(1, Number(total) || 1);
+    const s = Math.min(t, Math.max(0, Number(stumbles) || 0));
+    const base = Math.round(((t - s) / t) * 100);
+    return Math.max(0, base - (hintUsed ? 10 : 0));
+  }
+  // آخر امتحان هادئ في نفس المقطع بالضبط (سورة + من + إلى) من
+  // سجل الجلسات الحالي — المقارنة بغير نفس المقطع غير عادلة فلا تتم.
+  function previousCalmExam(sessions, surah, fromAyah, toAyah) {
+    if (!Array.isArray(sessions)) return null;
+    const sorted = sessions.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    for (let i = 0; i < sorted.length; i++) {
+      const s = sorted[i];
+      if (!s || s.kind !== 'retrieval') continue;
+      if (String(s.rangeLabel || '').indexOf('امتحان هادئ') !== 0) continue;
+      if (s.surah === surah && s.fromAyah === fromAyah && s.toAyah === toAyah) return s;
+    }
+    return null;
+  }
+  // مقطع متصل داخل سورة واحدة وداخل المدى المختار، حتى ٥ آيات.
+  function calmExamPassage(byKey, scopeKeys, start, count) {
+    const items = [];
+    if (!start) return items;
+    for (let a = start.ayah; items.length < (count || 5); a++) {
+      const k = start.surah + ':' + a;
+      if (scopeKeys && !scopeKeys[k]) break;
+      const obj = byKey[k];
+      if (!obj) break;
+      items.push(obj);
+    }
+    return items;
+  }
+
   function mountRetrieval(container, rawCtx) {
     const C = makeCtx(rawCtx);
     const S = {
@@ -570,7 +609,9 @@
         '<div class="card">' +
           '<h2 style="margin:0 0 6px;font-size:1.15rem">اختبارات استرجاع متنوعة</h2>' +
           '<p class="mut" style="margin:0 0 8px">على مدى الاختبار المختار في الأعلى، وبأولوية لمواضع ضعفك والمستحق عليك. ' +
-          'النتيجة نسبة مئوية لا رسوب بخطأ واحد، والتلميح يخصم من نقاط السؤال ويُسجَّل.</p>' +
+          'النتيجة نسبة مئوية لا رسوب بخطأ واحد، والتلميح يخصم من نقاط السؤال ويُسجَّل. ' +
+          '«امتحان هادئ»: بداية عشوائية من مداك، سمّع مقطعًا كاملًا من حفظك ثم اكشف وعلّم تعثرك، ' +
+          'وتلميح أول حرف يُسجَّل كاستعانة، والنتيجة تُقارن بآخر مرة في نفس المقطع.</p>' +
           (note ? '<div class="rev-row" style="margin:8px 0">' + esc(note) + '</div>' : '') +
           '<div class="sec-head" style="margin-top:10px">نوع الاختبار</div>' +
           '<div class="seg" id="ret-types" style="grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">' +
@@ -585,7 +626,9 @@
                 '<button type="button" data-pct="' + p + '"' +
                 (S.fillPct === p ? ' class="active"' : '') + '>' + arN(p) + '%</button>').join('') +
             '</div></div>' +
-          '<div class="actions-row"><button class="btn btn-gold" type="button" id="ret-start">ابدأ (' + arN(TOTAL_Q) + ' أسئلة)</button></div>' +
+          '<div class="actions-row"><button class="btn btn-gold" type="button" id="ret-start">' +
+          (S.mode === 'calm-exam' ? 'ابدأ الامتحان الهادئ' : 'ابدأ (' + arN(TOTAL_Q) + ' أسئلة)') +
+          '</button></div>' +
         '</div>';
       container.querySelectorAll('#ret-types button').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -594,6 +637,9 @@
             x.classList.toggle('active', x === btn));
           container.querySelector('#ret-fill-row').style.display =
             (S.mode === 'fill' || S.mode === 'mixed') ? '' : 'none';
+          container.querySelector('#ret-start').textContent =
+            S.mode === 'calm-exam' ? 'ابدأ الامتحان الهادئ'
+              : 'ابدأ (' + arN(TOTAL_Q) + ' أسئلة)';
         });
       });
       container.querySelectorAll('#ret-fill button').forEach(btn => {
@@ -616,6 +662,7 @@
     }
 
     function begin() {
+      if (S.mode === 'calm-exam') return beginCalmExam();
       if (S.mode === 'gradual') return beginGradual();
       const weights = weaknessWeights(C);
       const scope = C.scopeAyahs();
@@ -955,6 +1002,174 @@
       if (fin) fin.addEventListener('click', () => finish(true));
     }
 
+    /* ---- امتحان هادئ: بداية عشوائية من المحفوظ/المدى ---- */
+    function beginCalmExam() {
+      const weights = weaknessWeights(C);
+      const scope = C.scopeAyahs().filter(a => a.words.length >= 3);
+      const poolAll = scope.length ? scope : C.ayahs.filter(a => a.words.length >= 3);
+      const scopeKeys = {};
+      poolAll.forEach(a => { scopeKeys[a.surah + ':' + a.ayah] = true; });
+      // بداية تسمح بمقطع ٣ آيات على الأقل داخل المدى إن أمكن.
+      let pool = poolAll.filter(a =>
+        calmExamPassage(C.byKey, scopeKeys, a, 3).length >= 3);
+      if (!pool.length) pool = poolAll;
+      const start = weightedPick(pool,
+        a => 1 + (weights[a.surah + ':' + a.ayah] || 0), 1)[0];
+      const items = calmExamPassage(C.byKey, scopeKeys, start, 5);
+      if (!items.length) {
+        startScreen('لا آيات مناسبة للامتحان الهادئ في المدى المختار — وسّع المدى.');
+        return;
+      }
+      S.exam = { items: items, hintUsed: false, revealed: false, stumbles: {}, done: false };
+      S.points = 0; S.answered = 0; S.hints = 0; S.wrongItems = [];
+      renderCalmExam();
+    }
+    function examLabel(items) {
+      const first = items[0], last = items[items.length - 1];
+      return esc(first.surahName) + ' · الآيات ' + arN(first.ayah) + '–' + arN(last.ayah) +
+        (first.page ? ' · صفحة ' + arN(first.page) : '');
+    }
+    function renderCalmExam() {
+      const E = S.exam;
+      const first = E.items[0];
+      const prompt = esc(first.words.slice(0, 3).join(' ')) + ' …';
+      const hintHtml = E.hintUsed && !E.revealed
+        ? '<div class="rev-row" style="margin-top:10px"><div class="mut" ' +
+          'style="font-size:0.84rem;margin-bottom:6px">تلميح أول حرف من كل كلمة ' +
+          '(سُجّل كاستعانة):</div>' +
+          E.items.map(a =>
+            '<div class="q-ayah" translate="no"><span class="mut" style="font-size:0.8rem">' +
+            arN(a.ayah) + ' </span>' + esc(a.words.map(firstLetter).join(' ')) + '</div>').join('') +
+          '</div>'
+        : '';
+      const revealHtml = E.revealed
+        ? '<p class="mut" style="margin:12px 0 4px">علّم كل آية تعثرت فيها بصدق — ' +
+          'التعثر يُجدول للمراجعة القريبة، وبلا تعثر لا تُعلّم شيئًا:</p>' +
+          E.items.map((a, idx) => {
+            const marked = Boolean(E.stumbles[idx]);
+            return '<div class="hide-ayah">' +
+              '<div class="mut" style="font-size:0.84rem;margin-bottom:6px">' +
+              esc(a.surahName) + ' · الآية ' + arN(a.ayah) + '</div>' +
+              '<div class="q-ayah" translate="no">' + esc(a.words.join(' ')) + '</div>' +
+              '<div class="actions-row"><button class="btn ' +
+              (marked ? '' : 'btn-outline ') + '" type="button" data-stumble="' + idx +
+              '" aria-pressed="' + marked + '">' +
+              (marked ? '✓ تعثرت هنا' : 'تعثرت هنا') + '</button></div></div>';
+          }).join('') +
+          '<div class="actions-row"><button class="btn btn-gold" type="button" ' +
+          'id="exam-finish">إنهاء الامتحان</button></div>'
+        : '<div class="actions-row">' +
+          '<button class="btn btn-outline" type="button" id="exam-hint"' +
+          (E.hintUsed ? ' disabled' : '') + '>تلميح: أول حرف من كل كلمة (يُسجَّل كاستعانة)</button>' +
+          '<button class="btn btn-gold" type="button" id="exam-reveal">سمّعت — اكشف المقطع وعلّم تعثرك</button>' +
+          '</div>';
+      container.innerHTML =
+        '<div class="card">' +
+          '<h2 style="margin:0 0 6px;font-size:1.15rem">امتحان هادئ</h2>' +
+          '<p class="mut" style="margin:0 0 8px">بداية عشوائية من مداك، بأولوية لمواضع ضعفك. ' +
+          'سمّع المقطع كله بصوتك من حفظك انطلاقًا من أول كلمات الآية الأولى، بلا ميكروفون وبلا مؤقّت. ' +
+          'الاستعانة بتلميح أول حرف تنقص ١٠ من النسبة وتُسجَّل.</p>' +
+          '<div class="q-head"><span>' + examLabel(E.items) + '</span>' +
+          '<span>' + arN(E.items.length) + ' آيات</span></div>' +
+          '<div class="q-ayah" translate="no" style="margin-top:10px">' + prompt + '</div>' +
+          hintHtml + revealHtml +
+        '</div>';
+      const hintBtn = container.querySelector('#exam-hint');
+      if (hintBtn) hintBtn.addEventListener('click', () => {
+        if (E.done || E.hintUsed || E.revealed) return;
+        E.hintUsed = true;
+        S.hints = 1;
+        renderCalmExam();
+      });
+      const revealBtn = container.querySelector('#exam-reveal');
+      if (revealBtn) revealBtn.addEventListener('click', () => {
+        if (E.done) return;
+        E.revealed = true;
+        renderCalmExam();
+      });
+      container.querySelectorAll('[data-stumble]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (E.done) return;
+          const idx = Number(btn.dataset.stumble);
+          if (E.stumbles[idx]) delete E.stumbles[idx];
+          else E.stumbles[idx] = true;
+          renderCalmExam();
+        });
+      });
+      const fin = container.querySelector('#exam-finish');
+      if (fin) fin.addEventListener('click', finishCalmExam);
+    }
+    function finishCalmExam() {
+      const E = S.exam;
+      if (!E || E.done || !E.revealed) return;
+      E.done = true;
+      const items = E.items;
+      const first = items[0], last = items[items.length - 1];
+      const stumbleItems = items.filter((a, idx) => E.stumbles[idx]).map(a => ({
+        surah: a.surah, ayah: a.ayah, word: 0,
+        surahName: a.surahName, wordText: a.words[0] || '',
+        label: 'امتحان هادئ'
+      }));
+      const stumbles = stumbleItems.length;
+      const hints = E.hintUsed ? 1 : 0;
+      const score = calmExamScore(items.length, stumbles, E.hintUsed);
+      // المقارنة قبل التسجيل حتى لا نقارن الجلسة بنفسها.
+      let prev = null;
+      try {
+        if (window.NoorTasmieStore) {
+          prev = previousCalmExam(window.NoorTasmieStore.read().sessions,
+            first.surah, first.ayah, last.ayah);
+        }
+      } catch (e) {}
+      if (stumbleItems.length) feedPlan(stumbleItems, 'retrieval');
+      record('retrieval', {
+        surah: first.surah, surahName: first.surahName,
+        surahs: [first.surah],
+        rangeLabel: 'امتحان هادئ · ' + first.surahName + ' ' +
+          first.ayah + '–' + last.ayah + ' · تلميحات ' + hints,
+        fromAyah: first.ayah, toAyah: last.ayah,
+        score: score, correct: items.length - stumbles, total: items.length,
+        errors: stumbles, hints: hints,
+        mistakeItems: stumbleItems
+      });
+      let compareHtml;
+      if (!prev) {
+        compareHtml = 'أول امتحان هادئ مسجل في هذا المقطع — المرة القادمة فيه سنقارن تعثرك واستعانتك بهذه المرة.';
+      } else {
+        const prevErrors = Number(prev.errors) || 0;
+        const prevHints = Number(prev.hints) || 0;
+        const diff = prevErrors - stumbles;
+        const verdict = diff > 0
+          ? 'تعثرات أقل من المرة اللي فاتت في نفس المقطع (' + arN(prevErrors) + ' ← ' + arN(stumbles) + ') — تقدّم حقيقي.'
+          : diff < 0
+            ? 'تعثرات أكثر من المرة اللي فاتت في نفس المقطع (' + arN(prevErrors) + ' ← ' + arN(stumbles) + ') — جُدوِلت للمراجعة القريبة بهدوء.'
+            : 'نفس عدد التعثرات كالمرة اللي فاتت في نفس المقطع (' + arN(stumbles) + ').';
+        compareHtml = verdict + ' الاستعانة: المرة اللي فاتت ' +
+          (prevHints ? 'استعنت بتلميح أول حرف' : 'بلا استعانة') + '، والنهارده ' +
+          (hints ? 'استعنت به' : 'بلا استعانة') + '.';
+      }
+      container.innerHTML =
+        '<div class="card summary-card">' +
+          '<h2 style="margin:0 0 6px;font-size:1.15rem">نتيجة الامتحان الهادئ</h2>' +
+          '<p class="mut" style="margin:0 0 8px">' + examLabel(items) + '</p>' +
+          '<div class="summary-kpis">' +
+            '<div class="summary-kpi"><strong>' + arN(score) + '%</strong><span>النسبة الهادئة</span></div>' +
+            '<div class="summary-kpi"><strong>' + arN(stumbles) + '</strong><span>آيات تعثرت فيها</span></div>' +
+            '<div class="summary-kpi"><strong>' + (hints ? 'نعم' : 'لا') + '</strong><span>استعانة بأول حرف</span></div>' +
+          '</div>' +
+          '<p class="mut">' + esc(compareHtml) + '</p>' +
+          (stumbles
+            ? '<p class="mut">مواضع التعثر دخلت سجل أخطائك وجُدوِلت للمراجعة القريبة.</p>'
+            : '<p class="mut">مقطع ثابت بلا تعثر — أحسنت.</p>') +
+          '<div class="actions-row">' +
+          '<button class="btn btn-gold" type="button" id="exam-again">امتحان هادئ آخر</button>' +
+          '<button class="btn btn-outline" type="button" id="exam-back">كل الاختبارات</button></div>' +
+        '</div>';
+      container.querySelector('#exam-again').addEventListener('click', beginCalmExam);
+      container.querySelector('#exam-back').addEventListener('click', () => startScreen());
+      C.onDone();
+    }
+
     function finish(gradual) {
       const totalQ = gradual ? S.gradual.items.length : S.qs.length;
       const maxPoints = S.answered * POINTS;
@@ -995,5 +1210,11 @@
   }
 
   window.NoorMutaDrills = { mount: mountMuta, diffWords: diffWords };
-  window.NoorRetrievalTests = { mount: mountRetrieval };
+  window.NoorRetrievalTests = {
+    mount: mountRetrieval,
+    calmExamScore: calmExamScore,
+    previousCalmExam: previousCalmExam,
+    calmExamPassage: calmExamPassage,
+    firstLetter: firstLetter
+  };
 })();
