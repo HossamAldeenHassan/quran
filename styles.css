@@ -3143,3 +3143,15 @@ body:has(.audio-bar:not(.hidden)){padding-bottom:calc(var(--nav-h) + 88px + env(
 .sz-group-code { margin-top: 8px; padding: 12px; text-align: center; border: 1px dashed var(--gold); border-radius: var(--r-md); background: var(--surface-2); font-size: 1.35rem; font-weight: 800; letter-spacing: 2px; overflow-wrap: anywhere; }
 .sz-chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 @media (max-width: 560px) { .sz-fast-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ختمة جماعية بـQR محلي 1.9.22 */
+.sz-qr-figure { margin: 12px auto 4px; text-align: center; }
+.sz-qr-figure canvas { width: min(280px, 82vw); height: auto; background: #fff; border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px; box-sizing: border-box; }
+.sz-import-box { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.sz-file-btn { display: inline-flex; align-items: center; cursor: pointer; }
+.sz-scan { display: grid; gap: 8px; margin-top: 10px; }
+.sz-scan video { width: 100%; max-height: 340px; object-fit: cover; border-radius: var(--r-md); background: #000; }
+.sz-paste-label { display: grid; gap: 6px; margin-top: 10px; font-weight: 600; }
+.sz-paste-label textarea { width: 100%; box-sizing: border-box; font-family: monospace; }
+.sz-import-preview { margin-top: 12px; padding: 12px; border: 1px solid var(--gold); border-radius: var(--r-md); background: var(--surface-2); }
+.sz-import-warn { color: var(--danger, #b42318); font-weight: 700; }

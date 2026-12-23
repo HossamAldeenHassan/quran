@@ -23,6 +23,9 @@
   const MAX_LOG_DAYS = 800;
   const MAX_SADAQA = 500;
   const LUNAR_YEAR_DAYS = 354; // تقريب معلن لذكرى الحول
+  let pendingGroupImport = null; // معاينة استيراد QR قبل أي دمج
+  let groupScanStream = null;
+  let groupScanTimer = null;
 
   // ——— أدوات عامة ———
   function todayKey() {
@@ -551,6 +554,116 @@
       box('dua', 'دعاء ليلة القدر') + box('qiyam', 'قيام') + box('sadaqa', 'صدقة الليلة') + '</div>' +
       '<div class="actions-row"><button class="btn btn-outline hm-sm-btn" type="button" onclick="NoorApp.go(\'zakat\')">تسجيل صدقة بمبلغ</button></div></div>';
   }
+  // ——— ختمة جماعية بـQR محلي بالكامل (1.9.22) ———
+  // الحمولة نص صغير داخل QR نفسه: لا سيرفر ولا قاعدة بيانات ولا API.
+  // الدمج اتحادي فقط (لا يحذف تقدمًا) ولا يحدث إلا بعد معاينة وتأكيد.
+  function groupPayloadObject(g) {
+    return { v: 1, c: g.code || '', t: g.title || '', m: g.myJuz || 0,
+      d: (g.doneJuz || []).slice().sort(function (a, b) { return a - b; }) };
+  }
+  function b64UrlEncode(text) {
+    const bytes = new TextEncoder().encode(text);
+    let bin = '';
+    bytes.forEach(function (b) { bin += String.fromCharCode(b); });
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function b64UrlDecode(text) {
+    const b64 = String(text).replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64 + '='.repeat((4 - b64.length % 4) % 4));
+    const bytes = Uint8Array.from(bin, function (ch) { return ch.charCodeAt(0); });
+    return new TextDecoder().decode(bytes);
+  }
+  function groupChecksum(text) {
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(36);
+  }
+  function encodeGroupPayload(g) {
+    const body = b64UrlEncode(JSON.stringify(groupPayloadObject(g || seasonsStore().group)));
+    return 'NOORQR1:' + body + '.' + groupChecksum(body);
+  }
+  function sanitizeJuzList(list) {
+    const seen = {}, out = [];
+    (Array.isArray(list) ? list : []).forEach(function (j) {
+      const n = Math.round(parseNum(j));
+      if (n >= 1 && n <= 30 && !seen[n]) { seen[n] = true; out.push(n); }
+    });
+    return out.sort(function (a, b) { return a - b; });
+  }
+  function decodeGroupPayload(raw) {
+    const text = String(raw || '').trim();
+    const plain = text.toUpperCase().match(/NOOR-[A-Z0-9]{4,18}/);
+    if (!text.startsWith('NOORQR1:')) {
+      if (plain) return { code: plain[0], title: '', myJuz: 0, doneJuz: [], plainCode: true };
+      return null;
+    }
+    const rest = text.slice('NOORQR1:'.length).trim();
+    const dot = rest.lastIndexOf('.');
+    if (dot < 1) return null;
+    const body = rest.slice(0, dot), sum = rest.slice(dot + 1);
+    if (groupChecksum(body) !== sum) return null;
+    let obj;
+    try { obj = JSON.parse(b64UrlDecode(body)); } catch (e) { return null; }
+    if (!obj || obj.v !== 1) return null;
+    const code = String(obj.c || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24);
+    if (!code) return null;
+    const mj = Math.round(parseNum(obj.m));
+    return { code: code, title: cleanLabel(obj.t, 60),
+      myJuz: mj >= 1 && mj <= 30 ? mj : 0, doneJuz: sanitizeJuzList(obj.d), plainCode: false };
+  }
+  function drawGroupQr(canvas, payload, withCaption) {
+    if (!canvas || typeof window.qrcode !== 'function') return false;
+    const qr = window.qrcode(0, 'M');
+    qr.addData(payload); qr.make();
+    const count = qr.getModuleCount();
+    const quiet = 4, scale = Math.max(4, Math.floor(720 / (count + quiet * 2)));
+    const size = (count + quiet * 2) * scale;
+    canvas.width = size;
+    canvas.height = withCaption ? size + 150 : size;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#111111';
+    for (let r = 0; r < count; r++) for (let c = 0; c < count; c++) {
+      if (qr.isDark(r, c)) ctx.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+    }
+    if (withCaption) {
+      const g = seasonsStore().group;
+      ctx.fillStyle = '#17352b'; ctx.textAlign = 'center';
+      ctx.font = 'bold 44px sans-serif';
+      ctx.fillText('ختمة جماعية — نور الإسلام', size / 2, size + 58);
+      ctx.font = 'bold 40px monospace'; ctx.direction = 'ltr';
+      ctx.fillText(g.code || '', size / 2, size + 116);
+    }
+    return true;
+  }
+  function mountGroupQr() {
+    const canvas = document.getElementById('sz-group-qr');
+    const g = seasonsStore().group;
+    if (canvas && g.code) drawGroupQr(canvas, encodeGroupPayload(g), false);
+  }
+  function groupImportPreviewHtml() {
+    const inc = pendingGroupImport;
+    if (!inc) return '';
+    const cur = seasonsStore().group;
+    const merged = sanitizeJuzList((cur.doneJuz || []).concat(inc.doneJuz || []));
+    const added = merged.filter(function (j) { return cur.doneJuz.indexOf(j) === -1; });
+    const diffCode = cur.code && cur.code !== inc.code;
+    return '<div class="sz-import-preview" role="region" aria-label="معاينة استيراد الختمة">' +
+      '<b>معاينة قبل الدمج — لم يُحفظ شيء بعد</b>' +
+      '<p class="mut" style="margin:6px 0">الكود الوارد: <bdi dir="ltr">' + esc(inc.code) + '</bdi>' +
+      (inc.title ? ' — ' + esc(inc.title) : '') +
+      (inc.myJuz ? ' · الجزء المختار عند المُرسل: ' + N(inc.myJuz) : '') +
+      ' · أجزاء منتهية واردة: ' + N(inc.doneJuz.length) + ' / 30' +
+      (inc.doneJuz.length ? ' (' + inc.doneJuz.map(function (j) { return N(j); }).join('، ') + ')' : '') + '.</p>' +
+      (diffCode ? '<p class="sz-import-warn">تنبيه: هذا كود ختمة مختلف عن كودك الحالي (' + esc(cur.code) +
+        '). التأكيد سيستبدل الكود والاسم، لكنه لن يحذف أي جزء علّمته منتهيًا.</p>' : '') +
+      '<p class="mut" style="margin:6px 0">بعد الدمج: ' + N(merged.length) + ' / 30 جزءًا منتهيًا' +
+      (added.length ? '، وسيُضاف جديدًا: ' + added.map(function (j) { return N(j); }).join('، ') : '، ولا أجزاء جديدة') +
+      '. جزؤك المختار الحالي لا يتغير إلا إذا لم يكن لديك جزء مختار.</p>' +
+      '<div class="actions-row">' +
+      '<button class="btn" type="button" onclick="NoorSeasonsZakat.confirmGroupImport()">تأكيد الدمج محليًا</button>' +
+      '<button class="btn btn-outline" type="button" onclick="NoorSeasonsZakat.cancelGroupImport()">إلغاء</button></div></div>';
+  }
   function groupHtml() {
     const g = seasonsStore().group;
     const doneCount = g.doneJuz.length;
@@ -558,13 +671,17 @@
     for (let j = 1; j <= 30; j++) {
       juzOptions.push('<option value="' + j + '"' + (g.myJuz === j ? ' selected' : '') + '>الجزء ' + N(j) + '</option>');
     }
-    return '<div class="card"><b>' + icon('moon', 18) + ' ختمة جماعية بكود — محلية بلا حساب</b>' +
-      '<p class="mut" style="margin:4px 0 8px">أنشئ كودًا وشاركه مع أهلك أو أصحابك، وكل واحد يختار جزأه على جهازه ويعلّم ما أتمّه. ' +
-      'لا سيرفر ولا مزامنة: الكود يجمعكم بالاسم فقط، والتقدم لا يصل تلقائيًا بين الأجهزة.</p>' +
+    return '<div class="card"><b>' + icon('moon', 18) + ' ختمة جماعية بـQR — محلية بلا حساب</b>' +
+      '<p class="mut" style="margin:4px 0 8px">أنشئ كودًا وشارك صورة QR مع أهلك أو أصحابك، وكل واحد يختار جزأه على جهازه ويعلّم ما أتمّه. ' +
+      '<b>محلي فقط: لا سيرفر ولا قاعدة بيانات ولا API.</b> التحديث يصل عندما يشارك كل شخص QR جديدًا بعد إتمام جزئه، ' +
+      'وتظهر معاينة قبل أي دمج حتى لا يُكتب فوق تقدمك من غير تأكيدك.</p>' +
       (g.code
         ? '<div class="sz-group-code" aria-label="كود الختمة الجماعية"><bdi dir="ltr">' + esc(g.code) + '</bdi></div>' +
-          (g.title ? '<p class="mut" style="margin:6px 0 0">' + esc(g.title) + '</p>' : '')
-        : '<p class="mut">لا كود بعد — أنشئ واحدًا أو الصق كودًا وصلك.</p>') +
+          (g.title ? '<p class="mut" style="margin:6px 0 0">' + esc(g.title) + '</p>' : '') +
+          '<figure class="sz-qr-figure"><canvas id="sz-group-qr" width="360" height="360" role="img" ' +
+          'aria-label="رمز QR للختمة الجماعية وكودها وحالة الأجزاء"></canvas>' +
+          '<figcaption class="mut">هذا QR يحمل الكود وحالة الأجزاء الحالية على جهازك فقط.</figcaption></figure>'
+        : '<p class="mut">لا كود بعد — أنشئ واحدًا أو امسح QR وصلك أو الصق كوده.</p>') +
       '<div class="sz-form">' +
         '<label>اسم الختمة (اختياري)<input id="sz-group-title" type="text" maxlength="60" value="' + esc(g.title) + '" placeholder="ختمة العائلة"></label>' +
         '<label>الكود<input id="sz-group-code" type="text" maxlength="24" value="' + esc(g.code) + '" placeholder="NOOR-XXXXXX" dir="ltr"></label>' +
@@ -573,7 +690,8 @@
       '<div class="actions-row">' +
         '<button class="btn" type="button" onclick="NoorSeasonsZakat.createGroupCode()">إنشاء كود جديد</button>' +
         '<button class="btn btn-outline" type="button" onclick="NoorSeasonsZakat.saveGroup()">حفظ الكود وجزئي</button>' +
-        (g.code ? '<button class="btn btn-outline" type="button" onclick="NoorSeasonsZakat.shareGroupCode()">مشاركة الكود</button>' : '') +
+        (g.code ? '<button class="btn btn-outline" type="button" onclick="NoorSeasonsZakat.shareGroupQr()">مشاركة صورة QR</button>' +
+                  '<button class="btn btn-outline" type="button" onclick="NoorSeasonsZakat.shareGroupCode()">مشاركة الكود نصًا</button>' : '') +
       '</div>' +
       (g.myJuz
         ? '<div class="sz-checks"><label class="sz-check"><input type="checkbox" ' +
@@ -581,7 +699,20 @@
           'onchange="NoorSeasonsZakat.toggleMyJuzDone(this.checked)"> <span>أتممت الجزء ' + N(g.myJuz) + '</span></label></div>'
         : '') +
       '<p class="mut" style="margin:8px 0 0">أجزاء علّمتها منتهية على هذا الجهاز: <bdi dir="ltr">' + N(doneCount) + ' / 30</bdi>' +
-      (doneCount ? ' (' + g.doneJuz.map(function (j) { return N(j); }).join('، ') + ')' : '') + '.</p></div>';
+      (doneCount ? ' (' + g.doneJuz.map(function (j) { return N(j); }).join('، ') + ')' : '') + '.</p>' +
+      '<div class="sz-import-box"><b>استيراد QR أو كود وصلك</b>' +
+      '<p class="mut" style="margin:4px 0 8px">امسح بالكاميرا، أو اختر صورة QR، أو الصق النص. القراءة والدمج على جهازك فقط.</p>' +
+      '<div class="actions-row">' +
+      '<button class="btn btn-outline" type="button" onclick="NoorSeasonsZakat.startGroupScan()">مسح بالكاميرا</button>' +
+      '<label class="btn btn-outline sz-file-btn">اختيار صورة QR<input id="sz-group-qr-file" type="file" accept="image/*" hidden ' +
+      'onchange="NoorSeasonsZakat.importGroupQrFile(this)"></label></div>' +
+      '<div id="sz-group-scan" class="sz-scan" hidden><video id="sz-group-video" playsinline muted></video>' +
+      '<button class="btn btn-outline" type="button" onclick="NoorSeasonsZakat.stopGroupScan()">إيقاف الكاميرا</button></div>' +
+      '<label class="sz-paste-label">أو الصق كود QR هنا<textarea id="sz-group-paste" rows="3" dir="ltr" ' +
+      'placeholder="NOORQR1:... أو NOOR-XXXXXX"></textarea></label>' +
+      '<div class="actions-row"><button class="btn btn-outline" type="button" ' +
+      'onclick="NoorSeasonsZakat.previewGroupPaste()">معاينة الاستيراد</button></div>' +
+      groupImportPreviewHtml() + '</div></div>';
   }
   function createGroupCode() {
     const s = seasonsStore();
@@ -589,7 +720,8 @@
     let suffix = '';
     try {
       const buf = new Uint32Array(6);
-      (window.crypto || {}).getRandomValues ? window.crypto.getRandomValues(buf) : buf.forEach(function (_, i) { buf[i] = Math.floor(Math.random() * 4294967296); });
+      if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(buf);
+      else buf.forEach(function (_, i) { buf[i] = Math.floor(Math.random() * 4294967296); });
       for (let i = 0; i < 6; i++) suffix += chars[buf[i] % chars.length];
     } catch (e) {
       for (let i = 0; i < 6; i++) suffix += chars[Math.floor(Math.random() * chars.length)];
@@ -616,13 +748,149 @@
     const g = seasonsStore().group;
     if (!g.code) return;
     const text = 'ختمة جماعية في تطبيق نور الإسلام' + (g.title ? ' — ' + g.title : '') +
-      '\nالكود: ' + g.code + '\nافتح «وضع رمضان» واختر جزأك. الكود محلي بلا حساب، والتقدم لا يتزامن تلقائيًا بين الأجهزة.';
+      '\nالكود: ' + g.code + '\nنص QR للاستيراد داخل «وضع رمضان»:\n' + encodeGroupPayload(g) +
+      '\nمحلي فقط: لا سيرفر ولا قاعدة بيانات؛ التحديث يصل بمشاركة QR جديد.';
     if (navigator.share) { navigator.share({ title: 'ختمة جماعية', text: text }).catch(function () {}); return; }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () {
-        if (window.NoorApp.toast) window.NoorApp.toast('نُسخ الكود ✓ الصقه لمن تشاء');
+        if (window.NoorApp.toast) window.NoorApp.toast('نُسخ الكود ونص QR ✓');
       }).catch(function () {});
     }
+  }
+  async function shareGroupQr() {
+    const g = seasonsStore().group;
+    if (!g.code) return;
+    const canvas = document.createElement('canvas');
+    if (!drawGroupQr(canvas, encodeGroupPayload(g), true)) {
+      if (window.NoorApp.toast) window.NoorApp.toast('تعذّر توليد QR على هذا الجهاز');
+      return;
+    }
+    const fileName = 'noor-group-khatmah-qr.png';
+    const dataUrl = canvas.toDataURL('image/png');
+    try {
+      const cap = window.Capacitor;
+      const FS = cap && cap.Plugins && cap.Plugins.Filesystem;
+      const Share = cap && cap.Plugins && cap.Plugins.Share;
+      if (FS && Share) {
+        const res = await FS.writeFile({ path: fileName, data: dataUrl.split(',')[1], directory: 'CACHE', recursive: false });
+        await Share.share({ title: 'ختمة جماعية — نور الإسلام', dialogTitle: 'شارك صورة QR', url: res.uri });
+        return;
+      }
+    } catch (e) { /* نكمل لبديل الويب */ }
+    canvas.toBlob(async function (blob) {
+      if (!blob) return;
+      const file = new File([blob], fileName, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+        try { await navigator.share({ files: [file], title: 'ختمة جماعية — نور الإسلام' }); return; } catch (e) {}
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = fileName;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      if (window.NoorApp.toast) window.NoorApp.toast('حُفظت صورة QR ✓');
+    });
+  }
+  function previewGroupImport(raw) {
+    const decoded = decodeGroupPayload(raw);
+    if (!decoded) {
+      pendingGroupImport = null;
+      if (window.NoorApp.toast) window.NoorApp.toast('هذا ليس QR ختمة نور صالحًا');
+      renderSeason();
+      return false;
+    }
+    pendingGroupImport = decoded;
+    renderSeason();
+    if (window.NoorApp.toast) window.NoorApp.toast('راجع المعاينة ثم أكّد الدمج');
+    return true;
+  }
+  function previewGroupPaste() {
+    const el = document.getElementById('sz-group-paste');
+    previewGroupImport(el ? el.value : '');
+  }
+  function confirmGroupImport() {
+    const inc = pendingGroupImport;
+    if (!inc) return;
+    const s = seasonsStore();
+    s.group.doneJuz = sanitizeJuzList((s.group.doneJuz || []).concat(inc.doneJuz || []));
+    s.group.code = inc.code;
+    if (inc.title) s.group.title = inc.title;
+    if (!s.group.myJuz && inc.myJuz) s.group.myJuz = inc.myJuz;
+    pendingGroupImport = null;
+    save(); renderSeason();
+    if (window.NoorApp.toast) window.NoorApp.toast('دُمجت الختمة محليًا ✓ تقدمك السابق محفوظ');
+  }
+  function cancelGroupImport() {
+    pendingGroupImport = null;
+    renderSeason();
+  }
+  function decodeQrFromCanvas(canvas) {
+    if (typeof window.jsQR !== 'function' || !canvas.width || !canvas.height) return null;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const hit = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+    return hit && hit.data ? hit.data : null;
+  }
+  function importGroupQrFile(input) {
+    const file = input && input.files && input.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = function () {
+      const max = 1600;
+      const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      const raw = decodeQrFromCanvas(canvas);
+      if (raw) previewGroupImport(raw);
+      else if (window.NoorApp.toast) window.NoorApp.toast('لم أجد QR واضحًا في الصورة — جرّب صورة أقرب');
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      if (window.NoorApp.toast) window.NoorApp.toast('تعذّرت قراءة الصورة');
+    };
+    img.src = url;
+  }
+  async function startGroupScan() {
+    const box = document.getElementById('sz-group-scan');
+    const video = document.getElementById('sz-group-video');
+    if (!box || !video || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (window.NoorApp.toast) window.NoorApp.toast('الكاميرا غير متاحة هنا — اختر صورة QR أو الصق الكود');
+      return;
+    }
+    try {
+      groupScanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      video.srcObject = groupScanStream;
+      box.hidden = false;
+      await video.play();
+      const canvas = document.createElement('canvas');
+      groupScanTimer = setInterval(function () {
+        if (!video.videoWidth) return;
+        const scale = Math.min(1, 960 / video.videoWidth);
+        canvas.width = Math.round(video.videoWidth * scale);
+        canvas.height = Math.round(video.videoHeight * scale);
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+        const raw = decodeQrFromCanvas(canvas);
+        if (raw && decodeGroupPayload(raw)) {
+          stopGroupScan();
+          previewGroupImport(raw);
+        }
+      }, 350);
+    } catch (e) {
+      stopGroupScan();
+      if (window.NoorApp.toast) window.NoorApp.toast('لم تُفتح الكاميرا — اسمح بها أو اختر صورة QR');
+    }
+  }
+  function stopGroupScan() {
+    if (groupScanTimer) { clearInterval(groupScanTimer); groupScanTimer = null; }
+    if (groupScanStream) {
+      groupScanStream.getTracks().forEach(function (t) { t.stop(); });
+      groupScanStream = null;
+    }
+    const box = document.getElementById('sz-group-scan');
+    if (box) box.hidden = true;
   }
   function toggleMyJuzDone(checked) {
     const s = seasonsStore();
@@ -691,6 +959,7 @@
   }
 
   function renderSeason() {
+    stopGroupScan();
     const app = document.getElementById('app');
     const s = seasonsStore();
     const phase = currentPhase();
@@ -725,6 +994,7 @@
         '<div class="card"><b>سجلّك المحفوظ</b>' +
         '<p class="mut">تراويح: <bdi dir="ltr">' + N(counts.taraweeh) + '</bdi> ليلة · قيام: <bdi dir="ltr">' + N(counts.qiyam) + '</bdi> ليلة</p>' +
         recentHtml + '</div>';
+      mountGroupQr();
       return;
     }
 
@@ -770,6 +1040,7 @@
         '</bdi> ليلة · قيام <bdi dir="ltr">' + N(counts.qiyam) + '</bdi> ليلة</p>' +
       '</div>' +
       '<div class="card"><b>آخر لياليك المسجلة</b>' + recentHtml + '</div>';
+    mountGroupQr();
   }
 
   function toggleLog(field, checked) {
@@ -1166,6 +1437,15 @@
     createGroupCode: createGroupCode,
     saveGroup: saveGroup,
     shareGroupCode: shareGroupCode,
+    shareGroupQr: shareGroupQr,
+    previewGroupPaste: previewGroupPaste,
+    confirmGroupImport: confirmGroupImport,
+    cancelGroupImport: cancelGroupImport,
+    importGroupQrFile: importGroupQrFile,
+    startGroupScan: startGroupScan,
+    stopGroupScan: stopGroupScan,
+    _encodeGroupPayload: encodeGroupPayload,
+    _decodeGroupPayload: decodeGroupPayload,
     toggleMyJuzDone: toggleMyJuzDone,
     setKhatmahDays: setKhatmahDays,
     resetPaceInputs: resetPaceInputs,
