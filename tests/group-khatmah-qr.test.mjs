@@ -1,4 +1,4 @@
-// Noor 1.9.22 — local group-khatmah QR payload + bundled libraries.
+// Noor 1.9.23 — local group-khatmah QR payload + bundled libraries.
 // Run: node tests/group-khatmah-qr.test.mjs
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -8,10 +8,10 @@ import vm from 'node:vm';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const pkg = JSON.parse(readFileSync(root + 'package.json', 'utf8'));
 const ver = JSON.parse(readFileSync(root + 'version.json', 'utf8'));
-assert.equal(pkg.version, '1.9.22');
+assert.equal(pkg.version, '1.9.23');
 assert.equal(ver.version, pkg.version);
 assert.ok(readFileSync(root + 'js/update-check.js', 'utf8').includes(`APP_VERSION = '${pkg.version}'`));
-assert.ok(readFileSync(root + 'sw.js', 'utf8').includes('noor-static-v96'));
+assert.ok(readFileSync(root + 'sw.js', 'utf8').includes('noor-static-v97'));
 
 for (const lib of ['lib/qrcode-generator.js', 'lib/jsqr.min.js']) {
   assert.ok(existsSync(root + lib), lib);

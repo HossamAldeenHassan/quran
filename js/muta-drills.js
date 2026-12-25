@@ -169,6 +169,11 @@
         window.NoorPlan.noteMistakes(items, { source: source });
       }
     } catch (e) {}
+    try {
+      if (window.NoorErrorClosure && items.length) {
+        window.NoorErrorClosure.noteMistakes(items);
+      }
+    } catch (e) {}
   }
   function record(kind, entry) {
     try {
@@ -534,6 +539,8 @@
   /* ================= اختبارات الاسترجاع + الإخفاء التدريجي ================= */
   const RET_TYPES = [
     { id: 'calm-exam', label: 'امتحان هادئ' },
+    { id: 'error-closure', label: 'إغلاق الأخطاء' },
+    { id: 'link-drills', label: 'تدريبات الربط' },
     { id: 'mixed', label: 'متنوع (الكل)' },
     { id: 'random-complete', label: 'أكمل عشوائيًا' },
     { id: 'prev-ayah', label: 'آية سابقة' },
@@ -627,7 +634,10 @@
                 (S.fillPct === p ? ' class="active"' : '') + '>' + arN(p) + '%</button>').join('') +
             '</div></div>' +
           '<div class="actions-row"><button class="btn btn-gold" type="button" id="ret-start">' +
-          (S.mode === 'calm-exam' ? 'ابدأ الامتحان الهادئ' : 'ابدأ (' + arN(TOTAL_Q) + ' أسئلة)') +
+          (S.mode === 'calm-exam' ? 'ابدأ الامتحان الهادئ'
+            : S.mode === 'error-closure' ? 'ابدأ إغلاق الأخطاء'
+            : S.mode === 'link-drills' ? 'ابدأ تدريبات الربط (حتى ٥ اليوم)'
+            : 'ابدأ (' + arN(TOTAL_Q) + ' أسئلة)') +
           '</button></div>' +
         '</div>';
       container.querySelectorAll('#ret-types button').forEach(btn => {
@@ -639,6 +649,8 @@
             (S.mode === 'fill' || S.mode === 'mixed') ? '' : 'none';
           container.querySelector('#ret-start').textContent =
             S.mode === 'calm-exam' ? 'ابدأ الامتحان الهادئ'
+              : S.mode === 'error-closure' ? 'ابدأ إغلاق الأخطاء'
+              : S.mode === 'link-drills' ? 'ابدأ تدريبات الربط (حتى ٥ اليوم)'
               : 'ابدأ (' + arN(TOTAL_Q) + ' أسئلة)';
         });
       });
@@ -663,6 +675,8 @@
 
     function begin() {
       if (S.mode === 'calm-exam') return beginCalmExam();
+      if (S.mode === 'error-closure') return beginErrorClosure();
+      if (S.mode === 'link-drills') return beginLinkDrills();
       if (S.mode === 'gradual') return beginGradual();
       const weights = weaknessWeights(C);
       const scope = C.scopeAyahs();
@@ -1168,6 +1182,127 @@
       container.querySelector('#exam-again').addEventListener('click', beginCalmExam);
       container.querySelector('#exam-back').addEventListener('click', () => startScreen());
       C.onDone();
+    }
+
+
+    /* ---- إغلاق الأخطاء: إثباتان مؤجلان، لا إغلاق فوري ---- */
+    function beginErrorClosure() {
+      const EC = window.NoorErrorClosure;
+      if (!EC) { startScreen('إغلاق الأخطاء غير متاح في هذه النسخة.'); return; }
+      try {
+        if (window.NoorTasmieStore) EC.seedFromRecurring(window.NoorTasmieStore.read().recurring);
+      } catch (e) {}
+      S.closure = { items: EC.dueItems(null, 10), i: 0, revealed: false, msg: '' };
+      renderErrorClosure();
+    }
+    function renderErrorClosure() {
+      const EC = window.NoorErrorClosure;
+      const st = S.closure;
+      if (!st.items.length) {
+        const open = EC.openItems();
+        container.innerHTML = '<div class="card"><h2 style="margin:0 0 6px;font-size:1.15rem">إغلاق الأخطاء</h2>' +
+          '<p class="mut">لا أخطاء مستحقة اليوم. الغلطة لا تُغلق بإجابة صح فورية؛ ' +
+          'ترجع سؤالًا مؤجلًا وتحتاج إثباتين صحيحين في يومين مختلفين.</p>' +
+          (open.length ? '<p class="mut">أقرب استحقاق: ' + esc(open[0].surahName || '') +
+            ' · الآية ' + arN(open[0].ayah) + ' · يوم ' + esc(open[0].dueDay) + '.</p>'
+            : '<p class="mut">لا أخطاء مفتوحة مسجلة — أحسنت.</p>') +
+          '<div class="actions-row"><button class="btn btn-outline" type="button" id="ec-back">كل الاختبارات</button></div></div>';
+        container.querySelector('#ec-back').addEventListener('click', () => startScreen());
+        return;
+      }
+      if (st.i >= st.items.length) {
+        container.innerHTML = '<div class="card summary-card"><h2 style="margin:0 0 6px;font-size:1.15rem">انتهت جولة إغلاق الأخطاء</h2>' +
+          '<p class="mut">' + esc(st.msg || 'ما أثبتّه اليوم سيعود في موعده المؤجل التالي حتى يُغلق.') + '</p>' +
+          '<div class="actions-row"><button class="btn btn-gold" type="button" id="ec-back">كل الاختبارات</button></div></div>';
+        container.querySelector('#ec-back').addEventListener('click', () => startScreen());
+        C.onDone();
+        return;
+      }
+      const it = st.items[st.i];
+      const a = C.byKey[it.surah + ':' + it.ayah];
+      const prompt = a ? esc(a.words.slice(0, 3).join(' ')) + ' …' : esc(it.wordText || '');
+      container.innerHTML = '<div class="card"><h2 style="margin:0 0 6px;font-size:1.15rem">إغلاق الأخطاء</h2>' +
+        '<p class="mut" style="margin:0 0 8px">غلطة سابقة ترجع الآن سؤالًا مؤجلًا. سمّع الآية من حفظك ثم اكشف وقيّم بصدق. ' +
+        'الإغلاق يحتاج إثباتين صحيحين مؤجلين (' + arN(it.proofs || 0) + '/2 حتى الآن).</p>' +
+        '<div class="q-head"><span>' + esc(it.surahName || (a && a.surahName) || '') + ' · الآية ' + arN(it.ayah) + '</span>' +
+        '<span>' + arN(st.i + 1) + ' / ' + arN(st.items.length) + '</span></div>' +
+        '<div class="q-ayah" translate="no" style="margin-top:10px">' + prompt + '</div>' +
+        (st.msg ? '<p class="mut">' + esc(st.msg) + '</p>' : '') +
+        (st.revealed && a
+          ? '<div class="hide-ayah"><div class="q-ayah" translate="no">' + esc(a.words.join(' ')) + '</div></div>' +
+            '<div class="actions-row"><button class="btn btn-gold" type="button" id="ec-ok">سمّعتها صح</button>' +
+            '<button class="btn btn-outline" type="button" id="ec-wrong">تعثرت فيها</button></div>'
+          : '<div class="actions-row"><button class="btn btn-gold" type="button" id="ec-reveal">سمّعت — اكشف الآية</button></div>') +
+        '</div>';
+      const rev = container.querySelector('#ec-reveal');
+      if (rev) rev.addEventListener('click', () => { st.revealed = true; renderErrorClosure(); });
+      const ok = container.querySelector('#ec-ok');
+      if (ok) ok.addEventListener('click', () => {
+        const r = EC.grade(it.surah, it.ayah, true);
+        st.msg = r.closed ? 'أُغلقت هذه الغلطة بعد إثباتين مؤجلين ✓'
+          : r.counted ? 'إثبات أول مسجل — تعود بعد ٣ أيام للإثبات الثاني.'
+          : 'إجابة اليوم لا تُحسب إغلاقًا؛ تعود في موعدها المؤجل.';
+        st.i++; st.revealed = false; renderErrorClosure();
+      });
+      const wrong = container.querySelector('#ec-wrong');
+      if (wrong) wrong.addEventListener('click', () => {
+        EC.grade(it.surah, it.ayah, false);
+        feedPlan([{ surah: it.surah, ayah: it.ayah, surahName: it.surahName, wordText: it.wordText }], 'error-closure');
+        st.msg = 'أُعيد جدولتها لترجع غدًا بهدوء.';
+        st.i++; st.revealed = false; renderErrorClosure();
+      });
+    }
+
+    /* ---- تدريبات الربط: آخر آية ← أول التالية، سقف ٥ يوميًا ---- */
+    function beginLinkDrills() {
+      const EC = window.NoorErrorClosure;
+      if (!EC) { startScreen('تدريبات الربط غير متاحة في هذه النسخة.'); return; }
+      const done = EC.linkDoneToday();
+      const left = Math.max(0, EC.LINK_DAILY_CAP - done);
+      const stumbleKeys = EC.openItems().map(it => it.surah + ':' + it.ayah);
+      S.link = { items: EC.buildLinkDrills(C.ayahs, stumbleKeys, left), i: 0, revealed: false, done: done };
+      renderLinkDrills();
+    }
+    function renderLinkDrills() {
+      const EC = window.NoorErrorClosure;
+      const st = S.link;
+      if (!st.items.length || st.i >= st.items.length) {
+        container.innerHTML = '<div class="card summary-card"><h2 style="margin:0 0 6px;font-size:1.15rem">تدريبات الربط</h2>' +
+          '<p class="mut">سقف اليوم المعلن: ' + arN(EC.LINK_DAILY_CAP) + ' تدريبات ربط فقط، وقد أتممت ' +
+          arN(EC.linkDoneToday()) + ' اليوم. غدًا فواصل جديدة من أماكن تعثرك.</p>' +
+          '<div class="actions-row"><button class="btn btn-gold" type="button" id="ld-back">كل الاختبارات</button></div></div>';
+        container.querySelector('#ld-back').addEventListener('click', () => startScreen());
+        return;
+      }
+      const seam = st.items[st.i];
+      container.innerHTML = '<div class="card"><h2 style="margin:0 0 6px;font-size:1.15rem">تدريب ربط</h2>' +
+        '<p class="mut" style="margin:0 0 8px">آخر آية في ' + (seam.kind === 'surah' ? 'السورة' : 'الصفحة') +
+        ' ثم أول التالية — الفواصل التي يتعثر عندها الحفظ. سقف اليوم ' + arN(EC.LINK_DAILY_CAP) + '.</p>' +
+        '<div class="q-head"><span>' + esc(seam.from.surahName) + ' · الآية ' + arN(seam.from.ayah) +
+        ' ← ' + esc(seam.to.surahName) + ' · الآية ' + arN(seam.to.ayah) + '</span>' +
+        '<span>' + arN(st.i + 1) + ' / ' + arN(st.items.length) + '</span></div>' +
+        '<div class="hide-ayah"><div class="mut" style="font-size:0.84rem;margin-bottom:6px">آخر آية:</div>' +
+        '<div class="q-ayah" translate="no">' + esc(seam.from.words.join(' ')) + '</div></div>' +
+        (st.revealed
+          ? '<div class="hide-ayah"><div class="mut" style="font-size:0.84rem;margin-bottom:6px">أول التالية:</div>' +
+            '<div class="q-ayah" translate="no">' + esc(seam.to.words.join(' ')) + '</div></div>' +
+            '<div class="actions-row"><button class="btn btn-gold" type="button" id="ld-ok">ربطتها صح</button>' +
+            '<button class="btn btn-outline" type="button" id="ld-wrong">تعثرت عند الفاصل</button></div>'
+          : '<p class="mut">سمّع أول الآية التالية من حفظك، ثم اكشفها.</p>' +
+            '<div class="actions-row"><button class="btn btn-gold" type="button" id="ld-reveal">اكشف أول التالية</button></div>') +
+        '</div>';
+      const rev = container.querySelector('#ld-reveal');
+      if (rev) rev.addEventListener('click', () => { st.revealed = true; renderLinkDrills(); });
+      const next = wrong => {
+        EC.noteLinkDone();
+        if (wrong) feedPlan([{ surah: seam.to.surah, ayah: seam.to.ayah,
+          surahName: seam.to.surahName, wordText: seam.to.words[0] || '' }], 'link-drill');
+        st.i++; st.revealed = false; renderLinkDrills();
+      };
+      const ok = container.querySelector('#ld-ok');
+      if (ok) ok.addEventListener('click', () => next(false));
+      const wr = container.querySelector('#ld-wrong');
+      if (wr) wr.addEventListener('click', () => next(true));
     }
 
     function finish(gradual) {

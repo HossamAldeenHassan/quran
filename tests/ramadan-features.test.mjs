@@ -1,4 +1,4 @@
-// Noor 1.9.22 — Ramadan preparation features.
+// Noor 1.9.23 — Ramadan preparation features.
 // Run: node tests/ramadan-features.test.mjs
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -6,10 +6,10 @@ import assert from 'node:assert';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const pkg = JSON.parse(readFileSync(root + 'package.json', 'utf8'));
 const ver = JSON.parse(readFileSync(root + 'version.json', 'utf8'));
-assert.equal(pkg.version, '1.9.22');
+assert.equal(pkg.version, '1.9.23');
 assert.equal(ver.version, pkg.version);
 assert.ok(readFileSync(root + 'js/update-check.js', 'utf8').includes(`APP_VERSION = '${pkg.version}'`));
-assert.ok(readFileSync(root + 'sw.js', 'utf8').includes('noor-static-v96'));
+assert.ok(readFileSync(root + 'sw.js', 'utf8').includes('noor-static-v97'));
 const seasons = readFileSync(root + 'js/seasons-zakat.js', 'utf8');
 const prayer = readFileSync(root + 'js/prayer.js', 'utf8');
 const app = readFileSync(root + 'js/app.js', 'utf8');

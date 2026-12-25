@@ -15,13 +15,13 @@ const hifzHtml = readFileSync(root + 'hifz-test.html', 'utf8');
 // --- version surfaces agree (the three named files + direct apkUrl) ---
 const pkg = JSON.parse(readFileSync(root + 'package.json', 'utf8'));
 const ver = JSON.parse(readFileSync(root + 'version.json', 'utf8'));
-assert.equal(pkg.version, '1.9.20');
+assert.ok(pkg.version >= '1.9.20', 'version at least 1.9.20');
 assert.equal(ver.version, pkg.version);
 assert.ok(readFileSync(root + 'js/update-check.js', 'utf8')
   .includes(`APP_VERSION = '${pkg.version}'`));
 assert.equal(ver.apkUrl,
   `https://github.com/HossamAldeenHassan/quran/releases/latest/download/noor-al-islam-v${pkg.version}.apk`);
-assert.ok(readFileSync(root + 'sw.js', 'utf8').includes('noor-static-v94'),
+assert.ok(/noor-static-v(9[4-9]|\d{3,})/.test(readFileSync(root + 'sw.js', 'utf8')),
   'static cache bumped so web/PWA picks up the new drills code');
 
 // --- pure helpers, loaded without a DOM ---

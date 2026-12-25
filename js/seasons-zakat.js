@@ -113,7 +113,7 @@
     const out = { mode: 'auto', previewPhase: 'ramadan', targetDate: '', currentPage: 0, log: {},
       fastLog: {}, qadaOwedBase: 0, qadaDone: 0,
       reminders: { suhoor: false, taraweeh: false, suhoorMins: 30 },
-      group: { code: '', title: '', myJuz: 0, doneJuz: [] } };
+      group: { code: '', title: '', myJuz: 0, doneJuz: [], handedOverJuz: [], lastMark: null, reminder: true, lastWirdDay: '', lastActiveDay: '' } };
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
     if (raw.mode === 'auto' || raw.mode === 'preview' || raw.mode === 'off') out.mode = raw.mode;
     if (PHASES.indexOf(raw.previewPhase) !== -1) out.previewPhase = raw.previewPhase;
@@ -161,6 +161,25 @@
         });
         out.group.doneJuz.sort(function (a, b) { return a - b; });
       }
+      if (Array.isArray(raw.group.handedOverJuz)) {
+        const seen2 = {};
+        raw.group.handedOverJuz.forEach(function (j) {
+          const n = Math.round(parseNum(j));
+          if (n >= 1 && n <= 30 && !seen2[n]) { seen2[n] = true; out.group.handedOverJuz.push(n); }
+        });
+        out.group.handedOverJuz.sort(function (a, b) { return a - b; });
+      }
+      const lm = raw.group.lastMark;
+      if (lm && typeof lm === 'object' && !Array.isArray(lm)) {
+        const lj = Math.round(parseNum(lm.juz));
+        const at = Math.round(parseNum(lm.at));
+        if (lj >= 1 && lj <= 30 && at > 0) {
+          out.group.lastMark = { juz: lj, at: at, wasDone: lm.wasDone === true };
+        }
+      }
+      out.group.reminder = raw.group.reminder !== false;
+      if (isDateKey(raw.group.lastWirdDay)) out.group.lastWirdDay = raw.group.lastWirdDay;
+      if (isDateKey(raw.group.lastActiveDay)) out.group.lastActiveDay = raw.group.lastActiveDay;
     }
     return out;
   }
@@ -664,6 +683,59 @@
       '<button class="btn" type="button" onclick="NoorSeasonsZakat.confirmGroupImport()">تأكيد الدمج محليًا</button>' +
       '<button class="btn btn-outline" type="button" onclick="NoorSeasonsZakat.cancelGroupImport()">إلغاء</button></div></div>';
   }
+
+  // لمسات ختمة جماعية محلية (1.9.23): تسليم عند حد حزب/جزء،
+  // تراجع قصير، عدادات منفصلة، تذكير يهدأ بعد الورد ويخف بعد الغياب.
+  const GROUP_UNDO_MS = 10 * 60 * 1000;
+  function groupCounters(g, ownPage) {
+    const done = sanitizeJuzList(g.doneJuz || []);
+    const handed = sanitizeJuzList(g.handedOverJuz || []);
+    return {
+      groupDone: done.length, groupTotal: 30,
+      myShareDone: handed.length + (g.myJuz && done.indexOf(g.myJuz) !== -1 && handed.indexOf(g.myJuz) === -1 ? 1 : 0),
+      myJuz: g.myJuz || 0,
+      ownPage: Math.min(604, Math.max(0, Math.round(parseNum(ownPage)))),
+      ownTotal: 604
+    };
+  }
+  function groupReminderState(g, today, wirdDoneToday) {
+    if (!g || g.reminder === false || !g.code) return 'off';
+    if (wirdDoneToday || g.lastWirdDay === today) return 'quiet';
+    if (g.lastActiveDay && dayNumber(today) - dayNumber(g.lastActiveDay) >= 3) return 'soft';
+    return 'normal';
+  }
+  function nextGroupJuz(g) {
+    const done = sanitizeJuzList(g.doneJuz || []);
+    for (let j = 1; j <= 30; j++) if (done.indexOf(j) === -1) return j;
+    return 0;
+  }
+
+  function groupCountersHtml(g) {
+    if (!g.code) return '';
+    const pace = khatmahPace(currentPhase() || 'ramadan');
+    const c = groupCounters(g, pace ? pace.currentPage : 0);
+    const wirdDone = g.lastWirdDay === todayKey();
+    const state = groupReminderState(g, todayKey(), wirdDone);
+    const canUndo = g.lastMark && (Date.now() - g.lastMark.at) <= GROUP_UNDO_MS;
+    const myDone = g.myJuz && g.doneJuz.indexOf(g.myJuz) !== -1;
+    return '<div class="sz-group-counters" role="group" aria-label="عدادات الختمة المنفصلة">' +
+      '<div><span class="mut">تقدم المجموعة</span><b><bdi dir="ltr">' + N(c.groupDone) + ' / 30</bdi> جزءًا</b></div>' +
+      '<div><span class="mut">حصتي</span><b>' + (c.myJuz ? 'الجزء ' + N(c.myJuz) + (myDone ? ' ✓' : '') : 'لم أختر بعد') +
+      ' · سلّمت ' + N(c.myShareDone) + '</b></div>' +
+      '<div><span class="mut">قراءتي الخاصة</span><b>صفحة <bdi dir="ltr">' + N(c.ownPage) + ' / 604</bdi></b></div></div>' +
+      '<div class="actions-row">' +
+      (myDone ? '<button class="btn" type="button" onclick="NoorSeasonsZakat.handOverGroupShare()">سلّم حصتي عند حد الجزء/الحزب وخذ التالي</button>' : '') +
+      (canUndo ? '<button class="btn btn-outline" type="button" onclick="NoorSeasonsZakat.undoGroupMark()">تراجع عن آخر تعليم (١٠ دقائق)</button>' : '') +
+      '<button class="btn btn-outline" type="button" onclick="NoorSeasonsZakat.markGroupWirdDone()">' +
+      (wirdDone ? 'ورد اليوم مسجل ✓' : 'علّم ورد اليوم') + '</button></div>' +
+      '<label class="sz-check"><input type="checkbox" ' + (g.reminder !== false ? 'checked ' : '') +
+      'onchange="NoorSeasonsZakat.setGroupReminder(this.checked)"> <span>تذكير هادئ بالختمة الجماعية</span></label>' +
+      '<p class="mut" style="margin:6px 0 0">' +
+      (state === 'quiet' ? 'التذكير هادئ الآن لأن ورد اليوم تم — لا إزعاج بعد الورد.'
+        : state === 'soft' ? 'غبت أيامًا، فخفّفنا التذكير: ورد صغير اليوم يكفي، بلا ضغط ولا تعويض متراكم.'
+        : state === 'normal' ? 'تذكير واحد هادئ بورد حصتك، ويصمت بعد تعليم ورد اليوم.'
+        : 'التذكير موقوف.') + '</p>';
+  }
   function groupHtml() {
     const g = seasonsStore().group;
     const doneCount = g.doneJuz.length;
@@ -700,6 +772,7 @@
         : '') +
       '<p class="mut" style="margin:8px 0 0">أجزاء علّمتها منتهية على هذا الجهاز: <bdi dir="ltr">' + N(doneCount) + ' / 30</bdi>' +
       (doneCount ? ' (' + g.doneJuz.map(function (j) { return N(j); }).join('، ') + ')' : '') + '.</p>' +
+      groupCountersHtml(g) +
       '<div class="sz-import-box"><b>استيراد QR أو كود وصلك</b>' +
       '<p class="mut" style="margin:4px 0 8px">امسح بالكاميرا، أو اختر صورة QR، أو الصق النص. القراءة والدمج على جهازك فقط.</p>' +
       '<div class="actions-row">' +
@@ -897,9 +970,48 @@
     const j = s.group.myJuz;
     if (!j) return;
     const i = s.group.doneJuz.indexOf(j);
+    s.group.lastMark = { juz: j, at: Date.now(), wasDone: i !== -1 };
+    s.group.lastActiveDay = todayKey();
     if (checked && i === -1) s.group.doneJuz.push(j);
     if (!checked && i !== -1) s.group.doneJuz.splice(i, 1);
     s.group.doneJuz.sort(function (a, b) { return a - b; });
+    save(); renderSeason();
+  }
+
+  function handOverGroupShare() {
+    const s = seasonsStore();
+    const g = s.group;
+    if (!g.myJuz || g.doneJuz.indexOf(g.myJuz) === -1) return;
+    if (g.handedOverJuz.indexOf(g.myJuz) === -1) g.handedOverJuz.push(g.myJuz);
+    g.handedOverJuz.sort(function (a, b) { return a - b; });
+    g.lastActiveDay = todayKey();
+    g.myJuz = nextGroupJuz(g);
+    save(); renderSeason();
+    if (window.NoorApp.toast) window.NoorApp.toast(g.myJuz
+      ? 'سُلّمت حصتك عند حد الجزء/الحزب — جزؤك التالي ' + N(g.myJuz) + '. شارك QR جديدًا ليصل التحديث'
+      : 'اكتملت الأجزاء الثلاثون — تقبّل الله. شارك QR الأخير');
+  }
+  function undoGroupMark() {
+    const s = seasonsStore();
+    const lm = s.group.lastMark;
+    if (!lm || (Date.now() - lm.at) > GROUP_UNDO_MS) return;
+    const i = s.group.doneJuz.indexOf(lm.juz);
+    if (lm.wasDone && i === -1) s.group.doneJuz.push(lm.juz);
+    if (!lm.wasDone && i !== -1) s.group.doneJuz.splice(i, 1);
+    s.group.doneJuz.sort(function (a, b) { return a - b; });
+    s.group.lastMark = null;
+    save(); renderSeason();
+    if (window.NoorApp.toast) window.NoorApp.toast('تراجعنا عن آخر تعليم ✓');
+  }
+  function markGroupWirdDone() {
+    const s = seasonsStore();
+    s.group.lastWirdDay = todayKey();
+    s.group.lastActiveDay = todayKey();
+    save(); renderSeason();
+    if (window.NoorApp.toast) window.NoorApp.toast('سُجّل ورد اليوم — التذكير هادئ الآن ✓');
+  }
+  function setGroupReminder(checked) {
+    seasonsStore().group.reminder = checked === true;
     save(); renderSeason();
   }
   function setKhatmahDays(days) {
@@ -1447,6 +1559,13 @@
     _encodeGroupPayload: encodeGroupPayload,
     _decodeGroupPayload: decodeGroupPayload,
     toggleMyJuzDone: toggleMyJuzDone,
+    handOverGroupShare: handOverGroupShare,
+    undoGroupMark: undoGroupMark,
+    markGroupWirdDone: markGroupWirdDone,
+    setGroupReminder: setGroupReminder,
+    _groupCounters: groupCounters,
+    _groupReminderState: groupReminderState,
+    _nextGroupJuz: nextGroupJuz,
     setKhatmahDays: setKhatmahDays,
     resetPaceInputs: resetPaceInputs,
     setSeasonMode: setSeasonMode,
